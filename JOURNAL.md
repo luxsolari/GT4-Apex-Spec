@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Fuel, tyre, time-of-day and starting-fuel options across Arcade, GT events, quick race, creator, online
+
+- Asked as "restore the multipliers": the upstream merge had removed none of them. Arcade and Online had the full rate list; the event creator and Quick race's event setups had upstream's Default/1x/2x/4x.
+- Added: full list in Quick race and created events; time of day, clock speed and starting fuel on the Options Arcade/Race pages, Quick race, created events and the online lobby; per-event GT settings from the pre-race Options button.
+- Engine: event files carry the host game's keys through (`ModEventRace::host`).
+- Verified: disc 1127 run / 22 failed checks, no-disc 675 / 11 (same failures as before), engine 0 failures. New tests: page fit and per-event save, layering, lobby record.
+- Open: `gt4r.exe` not relinked (the game was running), so nothing has been seen on screen or driven. Lobby now has three more rows, layout unchecked; online untried between two machines. Campaign creator's all-races options still 1x/2x/4x.
+- Files: `race/conditions.h`, `app/{consumption_options.h,screen_race,screen_quick_race,screen_event_creator,screen_online_lobby,race_world}`, `net/lobby.*`, `formats/db/mod_events.*`.
+
 ## 2026-12-30 — Fixes from Lux's 14 screenshots
 
 - Running tail lamps after dark (full lighting only), brighter nearby cars, dim night dust, softer red glint on the bonnet.

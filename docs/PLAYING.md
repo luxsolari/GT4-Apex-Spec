@@ -129,11 +129,10 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
    of Gran Turismo mode's event lists (a championship's races one at a time), mod events' single races, the license tests
    (the test, or a free run on its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
-   then the car (by maker or every car by name) and its color, the gearbox, **Tire wear** (`Default`, `1x`, `2x` or
-   `4x`), **Fuel usage** (`Default`, `1x`, `2x` or `4x`), the event's opponents or none (you race alone, with the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
-   pages before and after it, and Exit there comes back to Quick race. `Default` keeps the race's own rule (including a mod event's
-   `tire_wear_scale` and `fuel_usage_scale`); a numeric choice forces wear or fuel use on for eligible races and scales its rate.
-   Dirt, snow and courses without pits stay without wear or fuel use under every choice. The event's entry rules are not asked for, and every
+   then the car (by maker or every car by name) and its color, the gearbox, the race's rates and conditions
+   (*Tire wear*, *Fuel consumption*, *Time of day*, *Time speed*, *Starting fuel*; see below), the event's opponents or none
+   (you race alone), and Start: the race runs with the game's own pages before and after it, and Exit there comes back to
+   Quick race. Dirt, snow and courses without pits stay without wear or fuel use. The event's entry rules are not asked for, and every
    of Gran Turismo mode's event lists (a championship's races one at a time), the license tests (the test, or a free run on
    its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
    then the car (by class, by maker, or every car by name: Class S, A, B, C and D are the road cars by their rating as sold in the
@@ -300,7 +299,16 @@ GT events, championships and practice use the native **Options → Race** page, 
 the pre-race menu's Options button. Those pages commit with **OK**; Cancel discards edits.
 Online has separate **Tire wear** and **Fuel consumption** rows in the lobby; the host chooses and
 guests see the shared values. Custom races in Quick race set the same two rates on their Tires page.
-Created events use **Options → Race** rates instead of a separate Tire wear row.
+
+The same Options pages, Quick race, the event creator and the online lobby also set:
+
+- **Time of day** and **Time speed** on daytime courses (a moving clock from the course's own light starts at midday).
+- **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. It applies to your
+  car; computer drivers plan their own loads. Online it applies to every car.
+
+Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`); an
+event left the same as the mode's settings follows them. The event creator can set all five per race (*Player's* leaves
+the player's choice). Order of precedence: your choice for the event, the event author's, the mode's.
 
 **Original** preserves the game's/event's rules. **Off** disables that consumption; a positive rate
 enables it, including in events that normally disable it. Tire wear scales the event's tread wear,
