@@ -3,13 +3,11 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/model/mdls.h"
 
-#include "base/config.h"
 #include "base/file.h"
 #include "formats/model/wheel_model.h"
 #include "vfs/mod_wheels.h"
 
 #include <algorithm>
-#include <filesystem>
 
 namespace gt4r::db {
 
@@ -17,15 +15,29 @@ namespace {
 
 constexpr std::string_view kTiles = "image/piece/wheel_mini/", kLogos = "image/gtmode/gtauto/logo/";
 
+constexpr size_t kRimHead = 0x80; // what is_glb_rim (12) and is_mdls (0x80) look at, sizes included
+
+// The first bytes of a rim's file, all its format is told by: a pack can hold hundreds of megabytes of rims, and a rim is
+// read when a car wears it. A file that does not open for reading in parts (one of no known size) is read whole; null when
+// it cannot be read at all.
+std::optional<Bytes> rim_head(const std::string& path) {
+    try {
+        if (const std::unique_ptr<gt3r::File> file = gt3r::File::open(path))
+            return file->read_at(0, size_t(std::min<u64>(file->size(), kRimHead)));
+    } catch (const std::exception&) {
+    }
+    return gt3r::read_host_file(path);
+}
+
 // Why a rim cannot be drawn by this game, else empty: a disc rim (the file layer checked it is there), a wheel model set
 // (MDLS), or a binary glTF rim (race/car_visual.cpp draws it as the engine loads it). Only a glTF rim can be reshaped.
 std::string rim_problem(const std::string& rim, bool shaped) {
     if (rim.empty()) return {};
     if (!gt3r::disc_rim(rim).empty()) return shaped ? "a disc rim cannot be reshaped ([shape]) here; only a glTF rim" : std::string();
-    const std::optional<Bytes> data = gt3r::read_host_file(rim);
-    if (!data) return "cannot read " + rim;
-    if (gt3r::is_glb_rim(*data)) return {};
-    if (mdls::is_mdls(*data)) return shaped ? "an MDLS rim cannot be reshaped ([shape]); only a glTF rim" : std::string();
+    const std::optional<Bytes> head = rim_head(rim);
+    if (!head) return "cannot read " + rim;
+    if (gt3r::is_glb_rim(*head)) return {};
+    if (mdls::is_mdls(*head)) return shaped ? "an MDLS rim cannot be reshaped ([shape]); only a glTF rim" : std::string();
     return rim + " is neither a binary glTF rim nor a Gran Turismo 4 wheel model (MDLS)";
 }
 
@@ -43,17 +55,8 @@ ModWheels ModWheels::build(const SpecDb::Reader& read, const Labels* disc_labels
         if (s.error.empty()) {
             ModWheel w;
             w.label = d.label, w.mod = d.mod_id, w.brand = d.brand, w.picture = d.picture, w.brand_logo = d.brand_logo, w.for_sale = d.for_sale;
-            // ([wheel] race_texture and race_blur, keys of this game's: read here, from the .ini itself; race_blur's path is
-            // the mod folder's, as model's is)
-            if (const auto ini = gt3r::IniDocument::load(d.file)) {
-                const std::string v = gt3r::to_lower(ini->get("wheel", "race_texture").value_or(""));
-                w.race_texture = v == "yes" || v == "true" || v == "on" || v == "1";
-                if (const std::string blur = ini->get("wheel", "race_blur").value_or(""); !blur.empty()) {
-                    const std::filesystem::path root = std::filesystem::u8path(d.file).parent_path().parent_path();
-                    const std::u8string p = (root / std::filesystem::u8path(blur)).u8string();
-                    w.race_blur.assign(reinterpret_cast<const char*>(p.data()), p.size());
-                }
-            }
+            w.race_texture = d.race_texture;
+            w.race_blur = d.race_blur;
             w.disc_rim = gt3r::disc_rim(d.menu_file());
             w.row = mod_row_id(d.label, "WHEEL", 0);
             if (std::any_of(out.wheels_.begin(), out.wheels_.end(), [&](const ModWheel& o) { return o.row == w.row; }))

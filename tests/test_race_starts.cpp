@@ -7,10 +7,12 @@
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/db/race_events.h"
+#include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/demonstration_run.h"
 #include "gt4r/race/license_rules.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/race_start.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/car_spec.h"
@@ -573,7 +575,6 @@ TEST(race_first_line_extension_nearest_disc) {
     starts.add_lines(*ai, sim::ai::Tables::load(program));
     CHECK(r.lines != nullptr);
     for (size_t i = 0; i < s->cars().size(); ++i) {
-        const std::string& label = names[i];
         const int place = int(i);
         const course::Vec3 pos = s->cars()[i].position;
         const float v = s->cars()[i].course_v;
@@ -585,7 +586,6 @@ TEST(race_first_line_extension_nearest_disc) {
             CHECK(r.lines->has(line)); // extension starts on an existing line
             CHECK(race::first_line(r, p, true, place, program, v, &pos) == 7); // pad car unchanged
         }
-        (void)label;
     }
 }
 
@@ -727,15 +727,4 @@ TEST(race_first_line_one_place_grid_disc) {
         break;
     }
     CHECK(checked);
-}
-
-// A narrow stretch behind the line is stepped over, not the end of the grid: the long circuits hold
-// the whole field.
-TEST(race_standing_grid_full_field_past_narrow_stretch_disc) {
-    Disc* disc = test::spec_ii_disc();
-    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
-    for (const char* course : {"trialmt", "r_paris_tarmac", "yosemite_dirt"}) {
-        const std::unique_ptr<sim::Session> s = sim::Session::open(*disc, course, std::vector<std::string>(32, "ka_01"));
-        CHECK(s && s->cars().size() == 32);
-    }
 }

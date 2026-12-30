@@ -34,16 +34,15 @@ struct StartRace {
 // The reading of a course's files for its starts: the sections, the split points, the goal, and (asked for) the driving lines.
 class StartCourse {
 public:
-    // `runway`: the course's road file (RNW4; the sections and split points); `section` -1: the whole road.
+    // `runway`: the course's road file (RNW4; the sections and split points).
     StartCourse(const course::Runway& road, ByteSpan runway, int way);
-    // The race of a conductor on it, with an event's row. The result points into this object.
+    // The race of a conductor on it, with an event's row; `section` -1: the whole road. The result points into this object.
     const StartRace& set_race(Conductor conductor, std::span<const u8> event_row, int section);
     // Whether a car of index below `cars` may start on a driving line by the row.
     bool may_need_lines(size_t cars) const;
     // The driving lines (once): from the course's driver file.
-    void add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size = 6);
+    void add_lines(const course::AiData& data, const sim::ai::Tables& tables);
     bool has_lines() const { return lines_ != nullptr; }
-    bool has_lines(size_t field_size) const { return lines_ && field_size_ == field_size; }
     const StartRace& race() const { return race_; }
 
 private:
@@ -52,7 +51,6 @@ private:
     std::vector<float> splits_;
     std::unique_ptr<sim::RoadGround> ground_;
     std::unique_ptr<sim::ai::CourseLines> lines_;
-    size_t field_size_ = 0;
     StartRace race_;
 };
 

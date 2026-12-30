@@ -39,13 +39,10 @@ bool StartCourse::may_need_lines(size_t cars) const {
     return false;
 }
 
-void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size) {
-    if (lines_ && field_size_ == field_size) return;
-    auto ground = std::make_unique<sim::RoadGround>(*road_);
-    auto lines = std::make_unique<sim::ai::CourseLines>(data, *ground, tables, field_size);
-    ground_ = std::move(ground);
-    lines_ = std::move(lines);
-    field_size_ = field_size;
+void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables) {
+    if (lines_) return;
+    ground_ = std::make_unique<sim::RoadGround>(*road_);
+    lines_ = std::make_unique<sim::ai::CourseLines>(data, *ground_, tables);
     race_.lines = lines_.get();
 }
 
@@ -59,10 +56,7 @@ PlannedStart plan_start(const StartRace& r, size_t car, int grid_place, std::opt
         // line; on a course without a lap no further than 20 m short of the last split point.
         int d = p.start.distance;
         const int whole = int(lap);
-        if (whole > 0) {
-            while (d >= whole && d > 0) d -= whole;
-            while (d <= -whole && d < 0) d += whole;
-        }
+        if (whole > 0) d %= whole;
         F s = gt3r::ee::int_to_f(d);
         const F twenty = F::raw(0x41A00000), least = -(F(lap) - twenty);
         if (s < least) s = least;
@@ -83,11 +77,11 @@ PlannedStart plan_start(const StartRace& r, size_t car, int grid_place, std::opt
         }
         p.start.kind = 0; // (no line: the grid)
     }
-    // A pit start (kinds 6 and 7, 0x363B10 by 0x46BEC0): the car in its service box, facing
-    // the box's heading. Expanded fields use their generated service slots; without one, its grid place.
+    // A pit start (kinds 6 and 7, 0x363B10 by 0x46BEC0): the car in its box, the stop line's point 8 less its index, facing the
+    // box's heading; without the line (or the point) its grid place.
     if ((p.start.kind == 6 || p.start.kind == 7) && r.lines) {
         sim::ai::CourseLines::StartPlace at;
-        if (r.lines->box_place(r.lines->box_for_place(int(car)), at)) {
+        if (r.lines->box_place(8 - int(car), at)) {
             sim::Entry::LineStart l;
             l.kind = p.start.kind, l.x = at.x, l.y = at.y, l.z = at.h, l.heading = at.heading, l.hint = at.hint;
             p.line = std::move(l);
@@ -169,7 +163,6 @@ int planned_back(const StartRace& r, const PlannedStart& p, float v) {
 }
 
 std::string machine_speed_line(gt3r::ee::F v, bool mph) {
-    using gt3r::ee::F;
     F u = v * F::raw(0x40666666); // (x 3.6)
     if (mph) u = u * F::raw(0x3F1F136A);
     const s32 tenths = std::clamp(gt3r::ee::to_int(u * F::raw(0x41200000)), 0, 9999);

@@ -9,6 +9,7 @@
 #include "gt4r/formats/model/mdls_skin.h"
 #include "gt4r/menu/model_motion.h"
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/posed_figure.h"
 #include "render/gpu_model.h"
 #include "render/view3d.h"
 
@@ -52,7 +53,7 @@ public:
         bool known = false;     // a car file was read
     };
 
-    // The filler and the flags of a car file (car/lod); the rest as given. Throws FormatError.
+    // The filler and its axis, the seat and the flags of a car file (car/lod), and `known`; the rest as given. Throws FormatError.
     static void read_car_file(ByteSpan car_file, CarSizes& s);
     // A car's frame and hubs as it stands (the body as drawn).
     static void place_car(Car& out, const CarVisual& visual, const CarState& s);
@@ -67,6 +68,10 @@ public:
     // A simulation step of `dt` for all the cars; `shown` the car watched (-1 none): its crew's sounds are told to
     // `sound` (the names of the race's effects).
     void step(std::span<const Car> cars, int shown, float dt, const std::function<void(const char*)>& sound);
+    // A man's clock after a step from `before` to `t` (the sequence's own step) toward the number `want`. The marks a man waits
+    // at (the entries numbered `want`, two frames long) loop on their own, turning between their two frames each 1/60 s step;
+    // a man who has reached a mark's end stands still in its last frame, the pose the next movement begins from.
+    static float hold_at_mark(const menu::SkeletonMotion::Sequence& q, float before, float t, int want);
     // A hose runs (the held refuelling sound).
     bool hose() const { return hose_; }
 
@@ -105,6 +110,8 @@ public:
         bool done = false;                    // the tires' men: past their "tire_end"
     };
     const Man& man(size_t car, int k) const { return cars_[car].men[size_t(k)]; }
+    // How many times a man's or his shadow's vertices have been moved.
+    size_t skinned() const { return skin_.made() + shadow_skin_.made(); }
 
 private:
     struct Stop {
@@ -175,25 +182,23 @@ private:
     float tire1_z_[4] = {1, 1, 1, 1};           // the new wheel's place along its axis at a motion's start
     std::vector<mdls::Bone> bones_;
     std::vector<mdls::Symbol> symbols_;
-    mdls::SkinTable skin_;
+    FigureSkin skin_;
     int skinned_ = -1;
     std::vector<std::unique_ptr<render::GpuModel>> models_;
-    gt3r::scene::Model stored_;
-    std::array<std::unique_ptr<render::GpuModel>, kMen> posed_;
+    std::array<PosedFigure, kMen> posed_;
     // The shadow's figure, and the air hoses.
     std::vector<mdls::Bone> shadow_bones_;
     std::vector<mdls::Symbol> shadow_symbols_;
-    mdls::SkinTable shadow_skin_;
+    FigureSkin shadow_skin_;
     int shadow_skinned_ = -1;
     std::vector<std::unique_ptr<render::GpuModel>> shadow_models_;
-    gt3r::scene::Model shadow_stored_;
-    std::array<std::unique_ptr<render::GpuModel>, kMen> shadow_posed_;
+    std::array<PosedFigure, kMen> shadow_posed_;
     render::Vec3 shear_{0, 0, 0};
     bool shadows_ = false;
     std::unique_ptr<render::GpuModel> hose_model_, hose_lines_;
     void add_hoses(std::vector<render::DrawItem>& items, const Stop& c, const std::array<render::Vec3, 4>& guns, const std::array<bool, 4>& with);
-    void build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vector<mdls::Symbol>& symbols, mdls::SkinTable& skin, int& skinned,
-                   std::vector<std::unique_ptr<render::GpuModel>>& models, gt3r::scene::Model& stored, const char* name);
+    void build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vector<mdls::Symbol>& symbols, FigureSkin& skin, int& skinned,
+                   std::vector<std::unique_ptr<render::GpuModel>>& models, const char* name);
     std::vector<Stop> cars_;
     u32 seed_ = 1;
     bool hose_ = false;

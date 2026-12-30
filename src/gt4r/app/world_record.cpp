@@ -2,6 +2,7 @@
 
 #include "base/gzip.h"
 #include "gt4r/race/replay_file.h"
+#include "gt4r/formats/db/event_paints.h"
 
 #include <cstring>
 
@@ -89,7 +90,7 @@ sim::ai::Pace get_pace(ByteReader& r) {
     return p;
 }
 
-void put_setup(ByteWriter& w, const WorldSetup& s) {
+void put_setup(ByteWriter& w, const WorldSetup& s, u32 version) {
     w.str(s.course);
     w.u32v(u32(s.entries.size()));
     for (const WorldEntry& e : s.entries) put_entry(w, e);
@@ -114,8 +115,10 @@ void put_setup(ByteWriter& w, const WorldSetup& s) {
         else w.str(std::get<std::string>(value));
     }
     w.u8v(s.your_music), w.u8v(s.remember_song);
+    if (version >= WorldRecord::kVersionTireWear) w.u8v(u8(s.tire_wear));
+    if (version >= WorldRecord::kVersionFuelUsage) w.u8v(u8(s.fuel_usage));
 }
-WorldSetup get_setup(ByteReader& r) {
+WorldSetup get_setup(ByteReader& r, u32 version) {
     WorldSetup s;
     s.course = r.str(256);
     const u32 n = r.u32v();
@@ -153,16 +156,33 @@ WorldSetup get_setup(ByteReader& r) {
         else throw FormatError("race record: an option of a kind not known");
     }
     s.your_music = r.u8v(), s.remember_song = r.u8v();
+    if (version >= WorldRecord::kVersionTireWear) {
+        const u8 setting = r.u8v();
+        if (setting > u8(TireWearSetting::Four)) throw FormatError("race record: a tire wear setting not known");
+        s.tire_wear = TireWearSetting(setting);
+    }
+    if (version >= WorldRecord::kVersionFuelUsage) {
+        const u8 setting = r.u8v();
+        if (setting > u8(FuelUsageSetting::Four)) throw FormatError("race record: a fuel usage setting not known");
+        s.fuel_usage = FuelUsageSetting(setting);
+    }
     return s;
 }
 
 constexpr char kMagic[] = "GT4RWREC";
+constexpr u8 kForkBlock = 0xFE; // starts our own settings after the log
 
 } // namespace
 
-Bytes WorldRecord::encode() const {
+Bytes WorldRecord::encode() const { return encode_with_log(log); }
+
+Bytes WorldRecord::encode_with_log(ByteSpan bytes) const {
+    const u32 version = setup.behavior ? kEventVersion
+                        : setup.fuel_usage != FuelUsageSetting::Default ? kVersionFuelUsage
+                        : setup.tire_wear != TireWearSetting::Default ? kVersionTireWear
+                                                                    : kVersion;
     ByteWriter w;
-    put_setup(w, setup);
+    put_setup(w, setup, version);
     w.u32v(u32(overrides.size()));
     for (const std::optional<WorldEntry>& o : overrides) {
         w.u8v(o.has_value());
@@ -179,37 +199,57 @@ Bytes WorldRecord::encode() const {
     w.u32v(steps);
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
-    w.u32v(u32(log.size())), w.bytes(log);
-    if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
-    // (after the log, ours, each behind its tag: 1 the opponents' skill when any car has one, 2 the time of day; a record
-    // without them reads as none)
-    if (setup.pace.has_skill()) w.u8v(1), w.bytes(setup.pace.skill_corner), w.bytes(setup.pace.skill_brake), w.bytes(setup.pace.skill_throttle);
-    if (setup.tod_hour >= 0) w.u8v(2), w.f(setup.tod_hour), w.f(setup.tod_speed);
-    // (3 the fuel rules, each entry's tank and start fuel; a record without it ran by the game's own)
+    // Version 4 adds the event definition after the step rate. All versions
+    // can end with livery references for the initial grid and replacements.
+    ByteWriter paints;
+    auto remember = [&](size_t i, const WorldEntry& e) {
+        if (auto p = db::installed_event_paint(e.label, int(e.paint))) {
+            paints.u8v(u8(i)), paints.u8v(u8(p->finish)), paints.str(p->id);
+        }
+    };
+    for (size_t i = 0; i < setup.entries.size(); ++i) remember(i, setup.entries[i]);
+    for (size_t i = 0; i < overrides.size(); ++i)
+        if (overrides[i]) remember(i + 32, *overrides[i]);
+    // Ours, behind kForkBlock and ahead of the liveries (no car index is that high), each behind its tag and ended by 0:
+    // 1 the opponents' skill when any car has one, 2 the time of day, 3 the fuel rules with each entry's tank and start fuel.
+    ByteWriter fork;
+    if (setup.pace.has_skill()) fork.u8v(1), fork.bytes(setup.pace.skill_corner), fork.bytes(setup.pace.skill_brake), fork.bytes(setup.pace.skill_throttle);
+    if (setup.tod_hour >= 0) fork.u8v(2), fork.f(setup.tod_hour), fork.f(setup.tod_speed);
     if (setup.fuel_rules != sim::kFuelRulesOriginal) {
-        w.u8v(3), w.u8v(setup.fuel_rules), w.u8v(u8(setup.entries.size()));
-        for (const WorldEntry& e : setup.entries) w.u8v(e.tank_litres), w.u8v(e.start_litres);
+        fork.u8v(3), fork.u8v(setup.fuel_rules), fork.u8v(u8(setup.entries.size()));
+        for (const WorldEntry& e : setup.entries) fork.u8v(e.tank_litres), fork.u8v(e.start_litres);
     }
+    const bool rate = setup.rate.hz != 60 || setup.behavior || !paints.b.empty() || !fork.b.empty();
+    const std::string behavior = setup.behavior ? setup.behavior->source.serialize() : std::string();
+    w.u32v(u32(bytes.size()));
+    // Room for the log and everything after it, so growing the buffer cannot copy the whole log.
+    w.b.reserve(w.b.size() + bytes.size() + rate + (setup.behavior ? 4 + behavior.size() : 0) + fork.b.size() + 2 + paints.b.size());
+    w.bytes(bytes);
+    if (rate) w.u8v(u8(setup.rate.hz));
+    if (setup.behavior) w.str(behavior);
+    if (!fork.b.empty()) w.u8v(kForkBlock), w.bytes(fork.b), w.u8v(0);
+    if (!paints.b.empty()) w.bytes(paints.b);
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
-    out.u32v(kVersion);
+    out.u32v(version);
     out.u32v(u32(w.b.size()));
     const Bytes packed = gt3r::deflate_zlib(w.b);
     out.u32v(u32(packed.size()));
     out.bytes(packed);
-    return out.b;
+    return std::move(out.b);
 }
 
 WorldRecord WorldRecord::decode(ByteSpan b) {
     if (b.size() < 20 || std::memcmp(b.data(), kMagic, 8) != 0) throw FormatError("race record: not one");
-    if (rd32(b, 8) != kVersion) throw race::ReplayTooOld(race::kReplayTooOld);
+    const u32 version = rd32(b, 8);
+    if (version < kVersion || version > kEventVersion) throw race::ReplayTooOld(race::kReplayTooOld);
     const u32 size = rd32(b, 12), packed = rd32(b, 16);
     if (size > (1u << 30) || 20 + u64(packed) > b.size() || packed < 6) throw FormatError("race record: bad sizes");
     // (zlib: a two-byte header, the raw stream, the checksum.)
     const Bytes body = gt3r::inflate_raw(b.subspan(22, packed - 2), size);
     ByteReader r{body};
     WorldRecord w;
-    w.setup = get_setup(r);
+    w.setup = get_setup(r, version);
     const u32 overrides = r.u32v();
     if (overrides > 32) throw FormatError("race record: too many overrides");
     for (u32 i = 0; i < overrides; ++i) w.overrides.push_back(r.u8v() ? std::optional<WorldEntry>(get_entry(r)) : std::nullopt);
@@ -256,17 +296,29 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
         return true;
     };
     if (r.at < r.d.size()) {
-        const u8 first = r.u8v();
-        if (first == 50 || first == 60) {
-            w.setup.rate.hz = first;
-            if (r.at < r.d.size() && !read_tag(r.u8v())) { /* unknown trailing tag */ }
-        } else if (!read_tag(first)) {
-            // unknown leading tag: ignore trailing extension
-        }
+        w.setup.rate.hz = r.u8v();
+        if (w.setup.rate.hz != 50 && w.setup.rate.hz != 60) throw FormatError("race record: a step rate not known");
     }
-    while (!r.done()) {
-        const u8 tag = r.u8v();
-        if (!read_tag(tag)) break; // (a later version's)
+    if (version == kEventVersion) {
+        std::string error;
+        w.setup.behavior = gt3r::rules::read(gt3r::IniDocument::parse(r.str(128 * 1024)), "", error);
+        if (!w.setup.behavior || w.setup.lan_wear >= 0 || w.setup.players != 1 ||
+            w.setup.split_screen || w.setup.rail || w.setup.conductor != race::Conductor::Other)
+            throw FormatError("race record: invalid offline rules " + error);
+    }
+    if (r.at < r.d.size() && r.d[r.at] == kForkBlock) {
+        r.u8v();
+        for (u8 tag = r.u8v(); tag != 0; tag = r.u8v())
+            if (!read_tag(tag)) throw race::ReplayTooOld(race::kReplayTooOld); // (a later version's)
+    }
+    while (r.at < r.d.size()) {
+        const size_t i = r.u8v();
+        const int fallback = r.u8v();
+        WorldEntry* entry = i < w.setup.entries.size() ? &w.setup.entries[i] :
+                            i >= 32 && i - 32 < w.overrides.size() && w.overrides[i - 32] ? &*w.overrides[i - 32] : nullptr;
+        if (!entry) throw FormatError("race record: unknown car for a livery");
+        const int pick = db::EventPaint{entry->label, r.str(1024), fallback}.pick();
+        entry->paint = u32(pick < 0 ? fallback : pick);
     }
     return w;
 }

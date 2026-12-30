@@ -55,8 +55,13 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
   Quick race lets you try any car or event without affecting your save.
 - **[Online battle](docs/PLAYING.md#racing-others-online-battle)** — Up to six players can race
   over LAN or by session code using retail GT4 discs. Set entry rules, add CPU drivers
-  and tune garage cars in the lobby.
-- **Saves** — Suspend and resume single-player GT4 races or edit a career with the
+  and tune garage cars in the lobby. Players can download mod cars, custom wheels
+  and the host's selected mod course there.
+- **[GT Mode campaigns](docs/design/campaigns.md)** — Build a career from disc events or
+  your own races. Choose opponent liveries, dealer stock, rewards and unlocks. Each
+  campaign keeps its own saves.
+- **[RetroAchievements](docs/PLAYING.md#retroachievements)** — Earn Casual Mode achievements on US and European GT4 discs and Spec II 1.10.
+- **Saves** — Suspend and resume single-player GT4 races or edit an original save with the
   [save editor](docs/SAVE_EDITOR.md). Finish suspended races before updating.
 - **[Mods](docs/PLAYING.md#mods)** — Add cars, wheels, liveries, courses, events, texture packs,
   shaders and [your own music](docs/PLAYING.md#your-music).
@@ -97,7 +102,8 @@ and compare license demonstration times with the recordings on the disc.
 
 ## Building
 
-You'll need CMake 3.21+ and a C++20 compiler. CMake fetches SDL 3.4 if needed.
+You'll need CMake 3.21+ and a C++20 compiler. On Linux, install the libcurl
+development package. CMake fetches rcheevos and SDL 3.4 if needed.
 On macOS or Linux, run these commands from the repository root.
 
 ```sh

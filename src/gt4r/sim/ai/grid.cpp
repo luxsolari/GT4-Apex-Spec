@@ -1,9 +1,13 @@
 #include "gt4r/sim/ai/grid.h"
 #include "gt4r/race/field_size.h"
 
+#include "sim/exact/car_record.h"
+
 #include <algorithm>
 
 namespace gt4r::sim::ai {
+
+static_assert(size_t(kMaxRaceCars) == gt3r::sim::exact::kMaxCars);
 
 RaceRandom& race_random() {
     static RaceRandom r;
@@ -33,14 +37,20 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
 }
 
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request) {
-    const int capacity = race::field_capacity(events.course_cars(request.course.empty() ? e.course : request.course));
-    if (request.field_size > 0) return std::clamp(request.field_size, 1, capacity);
+    // Ours: a field asked for (Arcade's option, a kept championship's entrants).
+    if (request.field_size > 0)
+        return std::clamp(request.field_size, 1, race::field_capacity(events.course_cars(request.course.empty() ? e.course : request.course)));
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
+        if ((e.id & 0x40000000u) != 0) return std::min(e.grid, kMaxRaceCars); // (a mod event's own grid)
         const int most = events.course_cars(request.course.empty() ? e.course : request.course);
-        return most > 0 ? std::min(e.grid, race::field_capacity(most)) : e.grid;
+        return most > 0 ? std::min(e.grid, race::field_capacity(most)) : e.grid; // (ours: a circuit's field expands)
     }
-    if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? request.max_entry : e.grid;
+    if (request.sequence == "single_race" || request.sequence == "practice") {
+        if (request.max_entry <= 0) return e.grid;
+        if (request.max_entry > 6) return std::min(request.max_entry, kMaxRaceCars); // (port: Quick Race custom's request)
+        return std::min(e.grid, request.max_entry);
+    }
     return e.grid;
 }
 
@@ -80,8 +90,22 @@ std::vector<GridEntry> draw_pool(const std::vector<db::Opponent>& pool, int plac
     return out;
 }
 
+// In a listed lineup, choose the entries themselves in order. Sorting a random
+// draw by model loses both the selected variants and repeated models' liveries.
+static std::vector<GridEntry> event_grid(const db::RaceEvents& events, const db::RaceEvent& event, int count,
+                                         RaceRandom& random, const std::string& skip = {}) {
+    const auto pool = events.pool(event);
+    if (pool.empty() || !events.listed_grid(event)) return draw_pool(pool, count, random, skip);
+    std::vector<GridEntry> out;
+    for (int i = 0; i < count; ++i) {
+        const auto& o = pool[size_t(i) % pool.size()];
+        out.push_back({o.car, o.paint, o.parts, o.param, o.enemy});
+    }
+    return out;
+}
+
 std::vector<GridEntry> preview_grid(const db::RaceEvents& events, const db::RaceEvent& event, RaceRandom& random) {
-    std::vector<GridEntry> out = draw_pool(events.pool(event), event.grid, random);
+    std::vector<GridEntry> out = event_grid(events, event, event.grid, random);
     out.erase(std::remove_if(out.begin(), out.end(), [](const GridEntry& g) { return g.car.empty(); }), out.end());
     return out;
 }
@@ -92,7 +116,7 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
     const std::optional<db::RaceEvent> event = request.race.empty() ? std::nullopt : events.event(request.race);
     const int places = event ? grid_places(events, *event, request) : 0;
     // The event's pool, drawn for every opponent place.
-    if (event) out = draw_pool(events.pool(*event), places - 1, random, skip_player_car ? request.car : std::string());
+    if (event) out = event_grid(events, *event, places - 1, random, skip_player_car ? request.car : std::string());
     GridEntry me;
     me.car = request.car, me.paint = request.paint, me.player = true;
     if (drawn) {
@@ -109,13 +133,13 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
         else out.push_back(g);
         ++at;
     }
-    // A larger ordinary Arcade race extends the cars its picker chose, not sample_entry_6's
-    // placeholder pool (which can contain unrelated cars). Explicit custom grids are already full.
+    // Ours: a larger ordinary Arcade race extends the cars its picker chose, not sample_entry_6's
+    // placeholder pool (which can contain unrelated cars).
     if (request.field_size > 0 && request.sequence == "single_race" && at > 0) out.resize(at);
     // (the places an empty pool left without a car and the scripts did not take run no car)
     out.erase(std::remove_if(out.begin(), out.end(), [](const GridEntry& g) { return g.car.empty(); }), out.end());
-    // Arcade's scripts supply five cars and some sample rows have no pool. Reuse that chosen field
-    // when explicitly expanded, rather than silently collapsing the requested grid back to six.
+    // Ours: Arcade's scripts supply five cars and some sample rows have no pool. The chosen field is
+    // repeated up to the size asked, rather than falling back to six.
     if (request.field_size > 0 && !out.empty()) {
         const size_t chosen = out.size();
         while (int(out.size()) < places - 1) out.push_back(out[out.size() % chosen]);

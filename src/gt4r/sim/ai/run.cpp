@@ -23,18 +23,6 @@ db::SpecDb open_specdb(Disc& disc) {
         [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
 }
 
-FieldRun run_field(Disc& disc, const std::string& course, const std::vector<std::string>& labels, int laps, const Pace& pace, double limit,
-                   const std::function<void(const Session&, const Field&)>& on_step) {
-    db::SpecDb db = open_specdb(disc);
-    const Program program = Program::load(disc);
-    std::vector<FieldCar> cars(labels.size());
-    for (size_t i = 0; i < labels.size(); ++i) {
-        cars[i].name = labels[i];
-        if (!stock_car(db, program, labels[i], cars[i].entry.equipment)) throw std::runtime_error("run: no car " + labels[i]);
-    }
-    return run_field(disc, course, cars, laps, pace, limit, on_step);
-}
-
 namespace {
 
 FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, const std::string& course, const std::vector<FieldCar>& field_cars,
@@ -65,7 +53,7 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
     if (entries.size() > shared_road->grid.size())
         if (const auto lines = read ? Field::read(*read, course) : Field::read(disc, course)) {
             grid_ground = std::make_unique<RoadGround>(*shared_road);
-            grid_lines = std::make_unique<CourseLines>(*lines, *grid_ground, Tables::load(program), entries.size());
+            grid_lines = std::make_unique<CourseLines>(*lines, *grid_ground, Tables::load(program));
             options.grid_lines = grid_lines.get();
         }
     auto session = std::make_unique<Session>(db, program, shared_road, entries, course_row(db, course), &options);
@@ -153,6 +141,13 @@ FieldRun run_field(Disc& disc, const std::string& course, const std::vector<Fiel
                    const std::function<void(const Session&, const Field&)>& on_step, const std::function<void(Session&, Field&)>& control) {
     db::SpecDb db = open_specdb(disc);
     return run_field_with(disc, db, nullptr, course, field_cars, laps, pace, limit, on_step, control);
+}
+
+FieldRun run_field(Disc& disc, const std::string& course, const std::vector<std::string>& labels, int laps, const Pace& pace, double limit,
+                   const std::function<void(const Session&, const Field&)>& on_step) {
+    db::SpecDb db = open_specdb(disc);
+    const Program program = Program::load(disc);
+    return run_field_with(disc, db, nullptr, course, stock_field(db, program, labels), laps, pace, limit, on_step, {});
 }
 
 FieldRun run_field(Disc& disc, const Field::Reader& read, const std::string& course, const std::vector<std::string>& labels, int laps,

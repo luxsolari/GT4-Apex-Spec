@@ -27,7 +27,7 @@ struct RaceCar {
     bool automatic = true, asm_on = true, tcs_on = true, wheel_aid = false; // its owner's
     u8 driver = 0;       // sim::Entry::driver: 0 a pad, 1 and 2 the steering wheels
     u8 start_litres = 0; // its owner's start fuel; 0: full
-    u64 digest = 0;      // net::param_digest of the car (equal on every machine)
+    u64 digest = 0;      // CarBuilder::digest of the car, its owner's (equal on every machine)
     bool stand_in = false; // a mod car this machine lacks: its donor, as sold, shows where it is
     // A CPU car of the host's (id gt3r::net::kCpuId + k, `player` its car's name): the host's computer drives it by `cpu_driver`
     // (net/cpu_skill.h pack_cpu_driver), everyone else poses it from the host's states.

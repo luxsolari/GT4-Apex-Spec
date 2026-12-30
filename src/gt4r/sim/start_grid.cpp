@@ -17,6 +17,7 @@ constexpr float kGridLevelTolerance = 3.0f;
 constexpr float kGridHeadingStep = 2.0f;
 constexpr int kGridWallShiftRetries = 4;
 constexpr int kGridRowRetries = 8;
+
 constexpr float kGridMaxGap = 250.0f; // metres of unusable road the extension steps over before giving up
 
 bool paved_surface(int m) { return m == 0 || m == 1 || (m >= 7 && m <= 12); }
@@ -276,7 +277,6 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
         const float measured = course_step(prev_v, prev_center_v, length, way);
         if (measured >= min_long) row_step = measured;
     }
-    (void)prev_center_pos;
 
     float lane_lat[2] = {last_row[0].lat, columns == 2 ? last_row[1].lat : 0.0f};
     float lane_ref_width[2] = {last_row[0].width, columns == 2 ? last_row[1].width : last_row[0].width};
@@ -337,7 +337,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
             course::Runway::Place place;
             Reference ref;
             const PlaceStatus st = place_at(*ground, v_center, material, row_anchor, lane_lat[0], lane_ref_width[0], half_width, place, ref);
-            if (st != PlaceStatus::Ok) continue;
+                if (st != PlaceStatus::Ok) continue;
             if (!clear_of(place, ref, nullptr)) continue;
             result.places.push_back(place);
             row_anchor = place.pos;
@@ -355,6 +355,18 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
         prev_center_v = wrap_distance(prev_center_v - row_step, length, way);
     }
     return result;
+}
+
+const std::vector<course::Runway::Place>& KeptStartGrid::places(const std::shared_ptr<const course::Runway>& road, const StartGridRequest& request) {
+    const StartGridRequest& k = request_;
+    if (builds_ && road_ == road && k.material == request.material && k.way == request.way && k.needed == request.needed &&
+        k.car_half_width == request.car_half_width && k.car_length == request.car_length)
+        return places_;
+    places_ = build_start_grid(request).places;
+    road_ = road, request_ = request;
+    request_.ground = nullptr, request_.road = nullptr; // (the session's own)
+    ++builds_;
+    return places_;
 }
 
 StartGridFit fit_start_grid(std::span<const int> grid_places, int capacity) {

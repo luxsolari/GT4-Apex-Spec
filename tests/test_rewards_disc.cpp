@@ -75,7 +75,7 @@ TEST(field_rewards_prize_page_actual_place_disc) {
         CHECK(f.page() == "PrizeRoot" && g.money == money + expected);
         f.press({menu::Key::Accept});
         CHECK(f.page() != "PrizeRoot" && g.money == money + expected);
-        CHECK(vm.attribute(work, "playerGridNumber").i == std::min(finish.place, 5));
+        CHECK(vm.attribute(work, "playerGridNumber").i == finish.place); // (the rows past six are added: the actual place)
         CHECK(f.clean());
     }
 }

@@ -10,6 +10,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime_internal.h"
 #include "gt4r/race/opponent_class.h"
@@ -108,7 +109,8 @@ void add_prize_cars(GameNatives& n, Runtime& rt) {
     n.disc_presents = condition->size(), n.mod_presents.clear();
     for (const db::ModEventSeries& s : n.db().db->mod_events().series()) {
         if (s.prize_cars.empty()) continue;
-        const auto& [car, paint] = s.prize_cars.front();
+        const std::string& car = s.prize_cars.front().first;
+        const int paint = prize_paint(n, s, 0);
         const std::string key = "present:" + s.item;
         condition->push_back(Value::string("win")), detail->push_back(Value::string(s.item)), type->push_back(Value::string("car"));
         content->push_back(Value::string(car)), content2->push_back(Value::string(paint < 0 ? "-" : std::to_string(paint + 1)));
@@ -162,10 +164,33 @@ std::optional<Bytes> mod_event_opponents_file(GameNatives& n, const std::string&
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
     Database& d = n.db();
     if (!d.db || d.db->prologue() || !d.rt) return;
+    if (n.config.campaign) return campaign_lists(n);
     Runtime& rt = *d.rt;
+    std::map<std::string, std::string> base_titles;
+    std::map<std::string, std::map<std::string, std::string>> base_localized;
     for (const db::ModEventSeries& s : d.db->mod_events().series()) {
         rt.add_text("EventName", s.series, s.title);
+        for (const auto& [lang, text] : s.titles) rt.add_localized_text("EventName", s.series, lang, text);
+        if (!s.level.empty() && s.series.size() > 2) {
+            const std::string base = s.series.substr(0, s.series.size() - 2);
+            const auto [it, inserted] = base_titles.emplace(base, s.title);
+            if (inserted) {
+                rt.add_text("EventName", base, s.title);
+            } else if (it->second != s.title) {
+                rt.note("mod event " + s.series + ": base EventName '" + base + "' already set to '" + it->second + "', keeping it (not '" + s.title + "')");
+            }
+            auto& langs = base_localized[base];
+            for (const auto& [lang, text] : s.titles) {
+                const auto [lit, linserted] = langs.emplace(lang, text);
+                if (linserted) {
+                    rt.add_localized_text("EventName", base, lang, text);
+                } else if (lit->second != text) {
+                    rt.note("mod event " + s.series + ": base EventName '" + base + "' [" + lang + "] already set to '" + lit->second + "', keeping it (not '" + text + "')");
+                }
+            }
+        }
         rt.add_text("EventInfo", s.series, s.description.empty() ? "Custom event." : s.description);
+        for (const auto& [lang, text] : s.descriptions) rt.add_localized_text("EventInfo", s.series, lang, text);
     }
     add_prize_cars(n, rt);
     add_prize_roulette(n, rt);

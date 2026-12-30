@@ -1,5 +1,13 @@
 # Journal
 
+## 2026-12-30 — Upstream (game and engine) merged into `master`; not pushed, not playtested
+
+- Rule used: upstream's version where the features match, a blend otherwise, fork features kept. The 4x consumption rate is new; L1/R1 and the mouse wheel now turn upstream's auto-paging lists.
+- Dropped for upstream's: field-sized pit service boxes (and their queue), the two-column custom race page, the per-course opponent cap, the manual field pager. Upstream's championship sidecar replaces ours for writing; ours is still read.
+- Lost in a first pass and restored: the expanded solo-event fields (upstream's grid builder capped them at the course's six).
+- Verified: Release build of `gt4r` and `gt4r_tests`; no-disc 672 run, 11 failed checks (the same simulated-input tests). Disc suite (Spec II 1.10) run once before the grid fix: 8 other failures; after the fixes, five of those pass.
+- Open: `campaign_disc_opening_matches_original`, `campaign_disc_presets_choose_separate_rules`, `mod_car_native_equipment` fail with the disc; all upstream tests, not compared against plain upstream. The full disc suite has not been rerun since the fixes. Nothing from the merge has been played.
+
 ## 2026-12-30 — Night work merged to `master`; upstream sync started, not finished
 
 - `claude/night-tuning` (with `sky-cycle` under it) is merged into `master`. Verified: Windows build; no-disc tests 569 run, the same 11 failed checks.

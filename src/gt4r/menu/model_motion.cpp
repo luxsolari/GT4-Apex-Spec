@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 
 namespace gt4r::menu {
 
@@ -12,11 +11,7 @@ namespace render = gt3r::render;
 
 namespace {
 
-float f32_at(ByteSpan d, size_t o) {
-    float f;
-    std::memcpy(&f, d.data() + o, 4);
-    return f;
-}
+float f32_at(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 
 void need(ByteSpan d, size_t at, size_t n) {
     if (at > d.size() || d.size() - at < n) throw FormatError("Mot1: data out of range");
@@ -105,7 +100,7 @@ SkeletonMotion SkeletonMotion::parse_object(ByteSpan d, size_t root) {
     SkeletonMotion m;
     // A root: u16 clips, u16 sequences, u32 -> clips, u32 -> sequences, u32 -> the scene program. A
     // clip (0x20 bytes): f32 length, f32 loop start, 8 bytes, u32 -> name, u16 channels, u16 events,
-    // u32 -> channel pointers, u32 -> events. A channel: u32 segments (1), 8 bytes, u32 -> keys: u32
+    // u32 -> channel pointers, u32 -> events. A channel: u32 segments n, 8 bytes, n x u32 -> keys: u32
     // n, u32, f32 start, f32 first value, then (n - 2) / 4 pieces {f32 c1, c2, end time, end value}.
     // An event (0x10 bytes): u32 -> name, u16 n, u32 -> n x {f32 time, f32 value}.
     need(d, root, 0x10);
@@ -133,17 +128,30 @@ SkeletonMotion SkeletonMotion::parse_object(ByteSpan d, size_t root) {
         for (u32 k = 0; k < n; ++k) {
             const u32 ch = rd32(d, table + 4 * size_t(k));
             need(d, ch, 0x10);
-            const u32 keys = rd32(d, ch + 0xC);
-            need(d, keys, 0x10);
-            const u32 nk = rd32(d, keys);
-            if (nk > 65536) throw FormatError("Mot1: too many keys");
+            // Its segments, one after another in time, each its own run of keys (a pit crew's wheel: still, carried, still).
+            const u32 segments = std::max<u32>(1, rd32(d, ch));
+            if (segments > 256) throw FormatError("Mot1: too many segments");
+            need(d, ch + 0xC, 4 * size_t(segments));
             Channel cc;
-            cc.start = f32_at(d, keys + 8), cc.first = f32_at(d, keys + 0xC);
-            const u32 pieces = nk >= 2 ? (nk - 2) / 4 : 0;
-            need(d, keys + 0x10, 0x10 * size_t(pieces));
-            for (u32 p = 0; p < pieces; ++p) {
-                const size_t q = keys + 0x10 + 0x10 * size_t(p);
-                cc.pieces.push_back({f32_at(d, q), f32_at(d, q + 4), f32_at(d, q + 8), f32_at(d, q + 12)});
+            for (u32 g = 0; g < segments; ++g) {
+                const u32 keys = rd32(d, ch + 0xC + 4 * size_t(g));
+                need(d, keys, 0x10);
+                const u32 nk = rd32(d, keys);
+                if (nk > 65536) throw FormatError("Mot1: too many keys");
+                const float start = f32_at(d, keys + 8), first = f32_at(d, keys + 0xC);
+                if (g == 0) {
+                    cc.start = start, cc.first = first;
+                } else {
+                    // The step between two segments (a picture's time), straight.
+                    const float from = cc.pieces.empty() ? cc.first : cc.pieces.back().end_value;
+                    cc.pieces.push_back({from + (first - from) / 3, from + (first - from) * 2 / 3, start, first});
+                }
+                const u32 pieces = nk >= 2 ? (nk - 2) / 4 : 0;
+                need(d, keys + 0x10, 0x10 * size_t(pieces));
+                for (u32 p = 0; p < pieces; ++p) {
+                    const size_t q = keys + 0x10 + 0x10 * size_t(p);
+                    cc.pieces.push_back({f32_at(d, q), f32_at(d, q + 4), f32_at(d, q + 8), f32_at(d, q + 12)});
+                }
             }
             c.channels.push_back(std::move(cc));
         }
@@ -197,11 +205,13 @@ SkeletonMotion SkeletonMotion::parse_object(ByteSpan d, size_t root) {
     return m;
 }
 
-float SkeletonMotion::at(const Value& v, float t) const {
+float SkeletonMotion::value(int clip, const Value& v, float t, float missing) const {
     if (v.channel < 0) return v.constant;
-    if (clips.empty() || size_t(v.channel) >= clips[0].channels.size()) return 0;
-    return clips[0].channels[size_t(v.channel)].at(t);
+    if (clip < 0 || size_t(clip) >= clips.size() || size_t(v.channel) >= clips[size_t(clip)].channels.size()) return missing;
+    return clips[size_t(clip)].channels[size_t(v.channel)].at(t);
 }
+
+float SkeletonMotion::at(const Value& v, float t) const { return value(0, v, t, 0); }
 
 float SkeletonMotion::named(const std::string& name, float t, float otherwise) const {
     for (const Op& op : program)
@@ -209,12 +219,16 @@ float SkeletonMotion::named(const std::string& name, float t, float otherwise) c
     return otherwise;
 }
 
-std::map<std::string, Mat4> SkeletonMotion::nodes(float t, const Mat4& start) const {
+namespace {
+
+// The nodes' matrices of a scene program from `start`: `v(op, i)` an operation's i-th value, `turn(c, op)` the current matrix
+// `c` turned by an Euler turn (0x13).
+template <class Values, class Turn>
+std::map<std::string, Mat4> walk_nodes(const std::vector<SkeletonMotion::Op>& program, const Mat4& start, Values v, Turn turn) {
     std::map<std::string, Mat4> out;
     std::vector<Mat4> stack;
     Mat4 c = start;
-    auto v = [&](const Op& op, size_t i) { return i < op.values.size() ? at(op.values[i], t) : 0.0f; };
-    for (const Op& op : program) {
+    for (const SkeletonMotion::Op& op : program) {
         switch (op.code) {
         case 2: stack.push_back(c); break;
         case 3:
@@ -226,12 +240,21 @@ std::map<std::string, Mat4> SkeletonMotion::nodes(float t, const Mat4& start) co
         case 7: c = c * render::rotate_y(v(op, 0)); break;
         case 8: c = c * render::rotate_z(v(op, 0)); break;
         case 9: c = c * render::scale({v(op, 0), v(op, 1), v(op, 2)}); break;
-        // X turned first, then Y, then Z (the program's Euler quaternion, 0x48B888).
-        case 0x13: c = c * render::rotate_z(v(op, 2)) * render::rotate_y(v(op, 1)) * render::rotate_x(v(op, 0)); break;
+        case 0x13: c = turn(c, op); break;
         default: break;
         }
     }
     return out;
+}
+
+} // namespace
+
+std::map<std::string, Mat4> SkeletonMotion::nodes(float t, const Mat4& start) const {
+    auto v = [&](const Op& op, size_t i) { return i < op.values.size() ? at(op.values[i], t) : 0.0f; };
+    // X turned first, then Y, then Z (the program's Euler quaternion, 0x48B888).
+    return walk_nodes(program, start, v, [&](const Mat4& c, const Op& op) {
+        return c * render::rotate_z(v(op, 2)) * render::rotate_y(v(op, 1)) * render::rotate_x(v(op, 0));
+    });
 }
 
 const SkeletonMotion::Sequence::Entry* SkeletonMotion::Sequence::at(float t) const {
@@ -332,60 +355,29 @@ SkeletonMotion::Pose SkeletonMotion::pose(int sequence, float t, float mix) cons
 }
 
 std::map<std::string, Mat4> SkeletonMotion::nodes(const Pose& p, const Mat4& start) const {
-    std::map<std::string, Mat4> out;
-    std::vector<Mat4> stack;
-    Mat4 c = start;
-    const auto of = [&](int clip, const Value& v) {
-        if (v.channel < 0) return v.constant;
-        if (clip < 0 || size_t(clip) >= clips.size() || size_t(v.channel) >= clips[size_t(clip)].channels.size()) return 0.0f;
-        return clips[size_t(clip)].channels[size_t(v.channel)].at(p.time);
-    };
+    const auto of = [&](int clip, const Value& v) { return value(clip, v, p.time, 0); };
     const auto v = [&](const Op& op, size_t i) {
         if (i >= op.values.size()) return 0.0f;
         const float a = of(p.a, op.values[i]);
         return p.mix > 0 && p.mix < 1 ? a * (1 - p.mix) + of(p.b, op.values[i]) * p.mix : a;
     };
-    for (const Op& op : program) {
-        switch (op.code) {
-        case 2: stack.push_back(c); break;
-        case 3:
-            if (!stack.empty()) c = stack.back(), stack.pop_back();
-            break;
-        case 4: out[op.name] = c; break;
-        case 5: c = c * render::translate({v(op, 0), v(op, 1), v(op, 2)}); break;
-        case 6: c = c * render::rotate_x(v(op, 0)); break;
-        case 7: c = c * render::rotate_y(v(op, 0)); break;
-        case 8: c = c * render::rotate_z(v(op, 0)); break;
-        case 9: c = c * render::scale({v(op, 0), v(op, 1), v(op, 2)}); break;
-        case 0x13: {
-            std::array<float, 4> q = euler_turn(of(p.a, op.values[0]), of(p.a, op.values[1]), of(p.a, op.values[2]));
-            if (p.mix > 0 && p.mix < 1) q = between(q, euler_turn(of(p.b, op.values[0]), of(p.b, op.values[1]), of(p.b, op.values[2])), p.mix);
-            c = c * turn_matrix(q);
-            break;
-        }
-        default: break;
-        }
-    }
-    return out;
+    return walk_nodes(program, start, v, [&](const Mat4& c, const Op& op) {
+        std::array<float, 4> q = euler_turn(of(p.a, op.values[0]), of(p.a, op.values[1]), of(p.a, op.values[2]));
+        if (p.mix > 0 && p.mix < 1) q = between(q, euler_turn(of(p.b, op.values[0]), of(p.b, op.values[1]), of(p.b, op.values[2])), p.mix);
+        return c * turn_matrix(q);
+    });
 }
 
 float SkeletonMotion::named(const std::string& name, const Pose& p, float otherwise) const {
     for (const Op& op : program) {
         if (op.code != 0x10 || op.name != name || op.values.empty()) continue;
-        const Value& v = op.values[0];
-        if (v.channel < 0) return v.constant;
-        if (p.a < 0 || size_t(p.a) >= clips.size() || size_t(v.channel) >= clips[size_t(p.a)].channels.size()) return otherwise;
-        return clips[size_t(p.a)].channels[size_t(v.channel)].at(p.time);
+        return value(p.a, op.values[0], p.time, otherwise);
     }
     return otherwise;
 }
 
 bool SkeletonMotion::camera(const Pose& p, Camera& out) const {
-    const auto of = [&](const Value& v) {
-        if (v.channel < 0) return v.constant;
-        if (p.a < 0 || size_t(p.a) >= clips.size() || size_t(v.channel) >= clips[size_t(p.a)].channels.size()) return 0.0f;
-        return clips[size_t(p.a)].channels[size_t(v.channel)].at(p.time);
-    };
+    const auto of = [&](const Value& v) { return value(p.a, v, p.time, 0); };
     bool placed = false, lens = false;
     for (const Op& op : program) {
         if (op.code == 0x0B && op.values.size() >= 9) {

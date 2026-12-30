@@ -5,12 +5,12 @@
 #include "gt4r/sim/ai/drivers_prologue.h"
 #include "gt4r/sim/ai/ee_math.h"
 #include "sim/exact/build_math.h"
+#include "sim/exact/tick.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numbers>
-#include <stdexcept>
 
 namespace gt4r::sim::ai {
 
@@ -19,95 +19,11 @@ namespace {
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kTwoPi = 2 * kPi;
 
-Vec3 course_point(float x, float y, float h) { return {x, h, -y}; }
-
 using gt3r::ee::F;
-
-// 0x3E6610: point p in the quad a (the gate's start, left), b (the next gate's, left), c (the gate's start, right), d (the
-// next gate's, right), across the ground (x, z): its place u from a to b and v from a to c (inverting the quad's
-// bilinear map), and p's height above the quad's at (u, v). False outside the quad (or a quad of no extent).
-bool quad_place(const Vec3& pp, const Vec3& aa, const Vec3& bb, const Vec3& cc, const Vec3& dd, F& u, F& v, F& above) {
-    const F px(pp.x), pz(pp.z), ax(aa.x), az(aa.z), bx(bb.x), bz(bb.z), cx(cc.x), cz(cc.z), dx(dd.x), dz(dd.z);
-    const F zero;
-    const F acx = cx - ax, acz = cz - az, dbx = bx - dx, dbz = bz - dz;
-    if (acx == zero && acz == zero && dbx == zero && dbz == zero) return false;
-    const F apx = px - ax, apz = pz - az;
-    const F s1 = apz * acx - apx * acz;
-    if (zero < s1) return false;
-    const F abx = bx - ax, abz = bz - az;
-    const F s2 = apz * abx - apx * abz;
-    if (s2 < zero) return false;
-    const F dpx = px - dx, dpz = pz - dz;
-    if (zero < dpz * dbx - dpx * dbz) return false;
-    const F dcx = cx - dx, dcz = cz - dz;
-    if (dpz * dcx - dpx * dcz < zero) return false;
-    const F ex = (-dcx) - abx, ez = (-dcz) - abz;
-    const F k = apz * ex - apx * ez;
-    if (acx == zero && acz == zero) {
-        u = (-s2) / k;
-        v = k / (abz * ex - abx * ez);
-    } else {
-        const F q = abz * acx - abx * acz;
-        const F r = acz * ex - acx * ez;
-        const F b0 = k + q, b1 = q - k;
-        const F disc = gt3r::ee::sqrt(b0 * b0 + (s2 * F::raw(0x40800000)) * r);
-        v = (s2 * F::raw(0xC0000000)) / (b0 - disc);
-        u = (s1 + s1) / (b1 - disc);
-    }
-    const F one = F::raw(0x3F800000);
-    const F ay(aa.y), by(bb.y), cy(cc.y), dy(dd.y);
-    const F h = (one - u) * (one - v) * ay + u * (one - v) * by + (one - u) * v * cy + u * v * dy;
-    above = F(pp.y) - h;
-    return true;
-}
-
-// 0x36CB90: an angle into [-pi, pi) (beyond three half turns by whole turns, 0x36CB20).
-F angle_in_turn(F x) {
-    const F pi = F::raw(0x40490FDA), two_pi = F::raw(0x40C90FDA), three_pi = F::raw(0x4116CBE3);
-    auto turns = [&] { return gt3r::ee::int_to_f(gt3r::ee::to_int(((gt3r::ee::abs(x) + pi) / two_pi).bits)); };
-    if (x < -pi) return x < -three_pi ? x + turns() * two_pi : x + two_pi;
-    if (pi <= x) return three_pi < x ? x + turns() * (-two_pi) : x - two_pi;
-    return x;
-}
 
 } // namespace
 
-bool CourseLines::course_distance(const Vec3& p, int cluster, float& out) const {
-    if (!ground_) return false;
-    const course::Runway& r = ground_->road();
-    if (cluster < 0) {
-        GroundHit hit;
-        if (!ground_->cast_down(p, hit)) return false;
-        cluster = hit.cluster;
-    }
-    if (cluster < 0 || size_t(cluster) >= r.clusters.size()) return false;
-    const course::Runway::Cluster& c = r.clusters[size_t(cluster)];
-    const size_t n = r.checkpoints.size();
-    F best = F::raw(0x7FFFFFFF), dist;
-    bool found = false;
-    for (u32 k = c.checkpoint_first; k < u32(c.checkpoint_first) + c.checkpoint_count && k < r.checkpoint_lookup.size(); ++k) {
-        const size_t i = r.checkpoint_lookup[k];
-        if (i >= n) continue;
-        const size_t j = i + 1 == n ? 0 : i + 1;
-        const course::Runway::Checkpoint &a = r.checkpoints[i], &b = r.checkpoints[j];
-        F u, v, above;
-        bool in = quad_place(p, a.left, b.left, a.middle, b.middle, u, v, above);
-        if (!in) in = quad_place(p, a.middle, b.middle, a.right, b.right, u, v, above);
-        if (!in) continue;
-        const F h = gt3r::ee::abs(above);
-        if (!(h < best)) continue;
-        best = h, found = true;
-        const F lap(r.length), from(a.v);
-        F to(b.v);
-        if (to < from) to = to + lap;
-        dist = from + (to - from) * u;
-        if (lap < dist) dist = dist - lap;
-    }
-    if (found) out = dist.host();
-    return found;
-}
-
-CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables, size_t field_size) : ground_(&ground), fallback_(tables.fallback), japan_(tables.japan), online_test_(tables.online_test) {
+CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables) : ground_(&ground), fallback_(tables.fallback), japan_(tables.japan), online_test_(tables.online_test) {
     lap_ = ground.road().length;
     if (ground.road().gtrw) { // Prologue's road: its own preparation (0x4292C8)
         prologue::DriverTables t;
@@ -123,7 +39,6 @@ CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, c
                 q.dist = p.dist.host(), q.radius = p.radius.host(), q.slope = p.slope.host(), q.bank = p.bank.host(), q.heading = p.heading.host();
                 lines_[k].push_back(q);
             }
-        pit_boxes_ = std::clamp(int(lines_[kPitStop].size()) - 6, 0, 6);
         return;
     }
     for (int k = 0; k < 8; ++k)
@@ -142,156 +57,6 @@ CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, c
         }
     // In the program's order (0x46A510).
     for (u8 k : tables.order) prepare(k);
-    pit_boxes_ = std::clamp(int(lines_[kPitStop].size()) - 6, 0, 6);
-    fit_pit_boxes(field_size);
-}
-
-void CourseLines::fit_pit_boxes(size_t field_size) {
-    if (field_size <= 6 || pit_boxes_ == 0 || !ground_) return;
-    const int wanted = int((field_size + 1) / 2);
-    if (wanted == pit_boxes_) return;
-    if (wanted > 32) throw std::runtime_error("pit layout: unsupported field size");
-    const auto source = lines_[kPitStop];
-    const size_t tail = 3 + size_t(pit_boxes_);
-    std::vector<float> along(source.size(), 0);
-    for (size_t i = 1; i < source.size(); ++i)
-        along[i] = along[i - 1] + std::hypot(source[i].x - source[i - 1].x, source[i].y - source[i - 1].y);
-
-    // Keep the entry and exit routing. Spread service centres along the existing stop line,
-    // extending into its approach/departure stretches when the native six-box span is too short.
-    constexpr float spacing = 7.75f; // leave clearance around a 6 m service footprint, even on a bend
-    const float span = std::max(along[tail - 1] - along[3], spacing * float(wanted - 1));
-    const float low = along[2] + 0.5f;
-    const auto sample = [&](float s, int shape) {
-        // Outside the native bays, follow the actual pit-lane arc at the same lateral
-        // offset. The long entry/exit control chords can cut across a street circuit's bend.
-        const bool outside = s < along[3] || s > along[tail - 1];
-        if (outside && shape == 3) {
-            const size_t anchor = s < along[3] ? 3 : tail - 1;
-            const size_t a = anchor == 3 ? 3 : tail - 2, b = a + 1;
-            LinePoint p = source[anchor];
-            const float length = std::max(along[b] - along[a], 0.001f), delta = s - along[anchor];
-            const float curve = std::remainder(source[b].heading - source[a].heading, kTwoPi) / length;
-            const float heading = p.heading + curve * delta;
-            if (std::fabs(curve) > 0.00001f) {
-                p.x += (std::cos(heading) - std::cos(p.heading)) / curve;
-                p.y += (std::sin(heading) - std::sin(p.heading)) / curve;
-            } else {
-                p.x -= std::sin(p.heading) * delta, p.y += std::cos(p.heading) * delta;
-            }
-            p.height += (source[b].height - source[a].height) * delta / length;
-            p.heading = heading, p.kind = 0, p.radius = 0, p.speed_adjust = 0, p.brake_adjust = 0;
-            return p;
-        }
-        if (outside && shape == 2 && has(kPitLane)) {
-            const size_t anchor = s < along[3] ? 3 : tail - 1;
-            const size_t a = anchor == 3 ? 3 : tail - 2, b = a + 1;
-            LinePoint p = source[anchor];
-            const float scale = (source[b].dist - source[a].dist) / std::max(along[b] - along[a], 0.001f);
-            const float dist = p.dist + (s - along[anchor]) * scale;
-            F ax, ay, ah, x, y, h;
-            if (place(kPitLane, -1, F(p.dist), ax, ay, ah) && place(kPitLane, -1, F(dist), x, y, h)) {
-                const float before = heading_at(kPitLane, -1, p.dist), heading = heading_at(kPitLane, -1, dist);
-                const float dx = p.x - ax.host(), dy = p.y - ay.host();
-                const float fore = -std::sin(before) * dx + std::cos(before) * dy;
-                const float side = std::cos(before) * dx + std::sin(before) * dy;
-                p.x = x.host() - std::sin(heading) * fore + std::cos(heading) * side;
-                p.y = y.host() + std::cos(heading) * fore + std::sin(heading) * side;
-                p.height += h.host() - ah.host();
-                p.heading = heading;
-                p.kind = 0, p.radius = 0, p.speed_adjust = 0, p.brake_adjust = 0;
-                return p;
-            }
-        }
-        size_t i = shape == 0 ? 0 : 3;
-        const size_t end = shape == 0 ? source.size() : tail;
-        while (i + 2 < end && along[i + 1] < s) ++i;
-        const auto& a = source[i];
-        const auto& b = source[i + 1];
-        const float t = (s - along[i]) / std::max(along[i + 1] - along[i], 0.001f);
-        LinePoint p = a;
-        p.x = a.x + (b.x - a.x) * t, p.y = a.y + (b.y - a.y) * t;
-        p.height = a.height + (b.height - a.height) * t;
-        p.heading = std::atan2(-(b.x - a.x), b.y - a.y);
-        p.kind = 0, p.radius = 0, p.speed_adjust = 0, p.brake_adjust = 0;
-        p.slope = a.slope + (b.slope - a.slope) * t, p.bank = a.bank + (b.bank - a.bank) * t;
-        return p;
-    };
-    std::vector<LinePoint> boxes;
-    LinePoint departure = source[tail];
-    const auto place = [&](float from, int shape) {
-        boxes.clear();
-        for (int k = 0; k < wanted; ++k) {
-            LinePoint p = sample(from + span * float(k) / float(wanted - 1), shape);
-            GroundHit hit;
-            if (!ground_->at_place({p.x, p.height, -p.y}, hit) || !(hit.flags & 1)) return false;
-            p.height = hit.point.y, p.surface = surface_index(hit.material, hit.flags), p.pit = true;
-            const F point[3] = {F(p.x), F(p.height), F(-p.y)};
-            bool found = false;
-            p.dist = ground_->course_distance(point, -1, &found).host();
-            if (p.dist < lap_ * 0.5f) p.dist += lap_;
-            if (!found || p.dist <= source[2].dist || p.dist >= departure.dist ||
-                p.dist <= source[1].dist + 26.0f || (!boxes.empty() && p.dist <= boxes.back().dist)) return false;
-            const float fx = -std::sin(p.heading), fz = -std::cos(p.heading);
-            for (float fore : {-3.0f, 0.0f, 3.0f})
-                for (float side : {-1.25f, 1.25f}) {
-                    const Vec3 at{p.x + fx * fore + fz * side, p.height, -p.y + fz * fore - fx * side};
-                    GroundHit g;
-                    const auto paved = [](int material) { return material == 0 || material == 1 || (material >= 7 && material <= 12); };
-                    if (!ground_->at_place(at, g) || !paved(g.material) || std::fabs(g.point.y - p.height) > 2.0f) return false;
-                    RoadGround::WallHit wall;
-                    if (ground_->nearest_wall(at, 0.2f, wall)) return false;
-                }
-            for (const auto& other : boxes)
-                if (std::hypot(p.x - other.x, p.y - other.y) < 7.5f) return false;
-            boxes.push_back(p);
-        }
-        return true;
-    };
-    bool fitted = false;
-    // Try the authored path first, then its service-strip tangents/curvature and the
-    // parallel pit-lane arc. Every candidate still has to pass the same ground/clearance checks.
-    for (int extend = 0; extend < 2 && !fitted; ++extend) {
-        // On short service strips, use more of the paved departure lane. Only the merge
-        // point moves; the following controls and the actual pit exit stay as authored.
-        const float end = extend ? std::max(along[tail], along[tail + 1] - 8.0f) : along[tail];
-        if (extend) {
-            departure = sample(end, 0);
-            GroundHit hit;
-            if (!ground_->at_place({departure.x, departure.height, -departure.y}, hit) || !(hit.flags & 1)) continue;
-            departure.height = hit.point.y;
-            const F point[3] = {F(departure.x), F(departure.height), F(-departure.y)};
-            bool found = false;
-            departure.dist = ground_->course_distance(point, -1, &found).host();
-            if (departure.dist < lap_ * 0.5f) departure.dist += lap_;
-            if (!found || departure.dist >= source[tail + 1].dist) continue;
-        }
-        const float high = end - 0.5f - span;
-        if (high < low) continue;
-        const float ideal = std::clamp((along[3] + along[tail - 1] - span) * 0.5f, low, high);
-        const int range = int(std::ceil(high - low)) + 1;
-        for (int shape : {0, 1, 3, 2})
-            for (int attempt = 0; attempt <= 2 * range && !fitted; ++attempt) {
-                const float delta = float((attempt + 1) / 2) * (attempt % 2 ? 1.0f : -1.0f);
-                fitted = place(std::clamp(ideal + delta, low, high), shape);
-            }
-    }
-    if (!fitted) throw std::runtime_error("pit layout: no grounded, separated placement for " + std::to_string(wanted) + " service slots");
-    auto& out = lines_[kPitStop];
-    out.assign(source.begin(), source.begin() + 3);
-    out.insert(out.end(), boxes.begin(), boxes.end());
-    out.insert(out.end(), source.begin() + s64(tail), source.end());
-    out[size_t(3 + wanted)] = departure;
-    for (size_t i = 0; i < out.size(); ++i) {
-        auto& p = out[i];
-        const auto& q = out[(i + 1) % out.size()];
-        const F dx = F(q.x) - F(p.x), dy = F(q.y) - F(p.y), length = gt3r::ee::sqrt(dx * dx + dy * dy);
-        p.length = length.host(), p.rise = japan_ ? 0 : q.height - p.height;
-        p.pitch = !japan_ && length > F() ? sim::ai::atan2(F(p.rise), length).host() : 0;
-    }
-    for (size_t i = 0; i < out.size(); ++i)
-        out[i].crest = !japan_ && out[i].pitch - out[(i + out.size() - 1) % out.size()].pitch < -0.017453292f;
-    pit_boxes_ = wanted, adaptive_pits_ = true;
 }
 
 bool CourseLines::empty() const {
@@ -345,19 +110,17 @@ void CourseLines::prepare(int k) {
             if (best >= 0) {
                 const auto& st = stops[size_t(best)];
                 p.x = st.pos.x, p.y = (-F(st.pos.z)).host();
-                // A half turn added, then into [-pi, pi) (0x36CB90).
+                // A half turn added, then into [-pi, pi) (0x36CB90, with the 2002 Tokyo-Geneva turn constants).
                 u32 bits;
                 std::memcpy(&bits, &st.heading, 4);
-                p.heading = angle_in_turn(F::raw(bits) + F::raw(0x40490FDA)).host();
+                p.heading = gt3r::sim::exact::angle_wrap(F::raw(bits) + F::raw(0x40490FDA), gt3r::sim::Program::ConceptGenevaAsia).host();
             }
         }
         const F x(p.x), y(p.y);
         // The distance along the course at the query's height (0x3955E8: the road cluster under it from 1,000 m above).
         {
             const F at[3] = {x, query, -y};
-            bool found = false;
-            F s = ground_->course_distance(at, -1, &found);
-            p.dist = s.host();
+            p.dist = ground_->course_distance(at, -1).host();
         }
         p.height = 0, p.slope = 0, p.bank = 0, p.surface = 0, p.pit = false;
         // 0x46A140 (not on line 5): the road under the point from the query's height, and its slope and bank from the
@@ -427,12 +190,6 @@ void CourseLines::prepare(int k) {
     if (unordered && (k == 1 || k == 2 || k == 7)) pts.clear();
 }
 
-bool CourseLines::distance(float x, float y, float h, float& s, int* hint) const {
-    if (!ground_ || !ground_->distance_along(course_point(x, y, h), s, hint)) return false;
-    s = wrap_lap(s);
-    return true;
-}
-
 float CourseLines::wrap_lap(float s) const {
     if (lap_ <= 0) return s;
     if (s >= lap_) s -= lap_;
@@ -487,14 +244,26 @@ int CourseLines::span(int k, int hint, float s, int& from, int& to) const {
     return 0;
 }
 
-bool CourseLines::place(int line, int hint, F s, F& x, F& y, F& h) const { return place_at(line, hint, s, nullptr, x, y, h); }
-
-bool CourseLines::place_along(int line, int hint, F s, F along, F& x, F& y, F& h) const {
-    if (line == kPitStop) return place_at(line, hint, s + along, nullptr, x, y, h);
-    return place_at(line, hint, s, &along, x, y, h);
+F CourseLines::DistanceSample::distance(const RoadGround& road, F x, F y, F h) {
+    if (road_ != &road || x_.bits != x.bits || y_.bits != y.bits || h_.bits != h.bits) {
+        const F where[3] = {x, h, -y};
+        distance_ = road.course_distance(where, -1);
+        road_ = &road;
+        x_ = x, y_ = y, h_ = h;
+    }
+    return distance_;
 }
 
-bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, F& h) const {
+bool CourseLines::place(int line, int hint, F s, F& x, F& y, F& h, DistanceSample* sample) const {
+    return place_at(line, hint, s, nullptr, x, y, h, sample);
+}
+
+bool CourseLines::place_along(int line, int hint, F s, F along, F& x, F& y, F& h, DistanceSample* sample) const {
+    if (line == kPitStop) return place(line, hint, s + along, x, y, h, sample);
+    return place_at(line, hint, s, &along, x, y, h, sample);
+}
+
+bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, F& h, DistanceSample* sample) const {
     if (line < 0 || line > 7) return false;
     const std::vector<LinePoint>& p = lines_[size_t(line)];
     if (p.empty()) return false;
@@ -583,8 +352,8 @@ bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, 
     // (x, height, -y), the road under it): the wanted distance less it, within half a lap, over the span, clamped to [0, 1].
     if (online_test_ && ground_) {
         at(t);
-        const F where[3] = {x, h, -y};
-        F e = s - ground_->course_distance(where, -1);
+        DistanceSample local;
+        F e = s - (sample ? *sample : local).distance(*ground_, x, y, h);
         if (lap * half < e) e = e - lap;
         else if (e < -lap * half) e = e + lap;
         t = t + e / den;
@@ -628,10 +397,6 @@ int CourseLines::mode_at(int line, F s) const {
     size_t at = (i + n - 1) % n;
     if (p[at].speed_adjust == -128) at = (at + n - 1) % n;
     return p[at].kind;
-}
-
-int CourseLines::box_for_place(int grid_place) const {
-    return pit_boxes_ ? 3 + pit_boxes_ - 1 - std::max(grid_place, 0) % pit_boxes_ : -1;
 }
 
 bool CourseLines::box_place(int point, StartPlace& out) const {

@@ -41,8 +41,8 @@ public:
                 ok->define("onActivate", script::Vm::native("ConsumptionOptions.OK",
                     [weak, &config, save, section, accept](script::Vm& vm, const V&, script::Args args) {
                         if (const auto p = weak.lock()) {
-                            config.set(section, "tire_wear_rate", race::Consumption::values[std::clamp(p->child("TireWearRate")->child("OptionMenu")->index(), 0, 7)]);
-                            config.set(section, "fuel_consumption_rate", race::Consumption::values[std::clamp(p->child("FuelRate")->child("OptionMenu")->index(), 0, 7)]);
+                            config.set(section, "tire_wear_rate", race::Consumption::values[std::clamp(p->child("TireWearRate")->child("OptionMenu")->index(), 0, race::Consumption::count - 1)]);
+                            config.set(section, "fuel_consumption_rate", race::Consumption::values[std::clamp(p->child("FuelRate")->child("OptionMenu")->index(), 0, race::Consumption::count - 1)]);
                             save();
                         }
                         vm.then_call(accept, std::vector<V>(args.begin(), args.end()), [](script::Vm&, const V& result) { return result; });

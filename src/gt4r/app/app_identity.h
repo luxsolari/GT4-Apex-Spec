@@ -13,6 +13,7 @@
 
 namespace gt4r {
 
+inline constexpr int kGameBananaGame = 26837;
 inline constexpr const char* kAppName = "GT4 Apex-Spec";
 inline constexpr const char* kAppId = "io.github.luxsolari.gt4apexspec";
 
