@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Second playtest round: close-range tail-lights, shadow grain
+
+- Mirror flares and dusk/dawn confirmed good by Lux's drive.
+- Fixed: headlamp glint hiding tail-lights up close; stippled ends on headlamp shadows.
+- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (same as before), engine tests 0 failures.
+- Open: not driven. Spray pass costs 0.5 ms on a dry track (cause not checked).
+
 ## 2026-12-30 — Playtest fixes for night and dusk
 
 - Fixed: white tyres lit from behind; tail-lights lost under a following car's headlamps; car reflections jumping at dusk and dawn. Added: lamp flares in the rear-view mirror (3x size); shorter shadows from headlamps behind.
