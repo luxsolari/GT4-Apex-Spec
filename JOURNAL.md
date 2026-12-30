@@ -1,5 +1,13 @@
 # Journal
 
+## 2026-12-30 — Playtest of the merge: beams, texture packs and skies "lost" (data folder, not code)
+
+- Cause: the fork's rename (31033781) moved the user data folder from `GT4Revisited` to `GT4ApexSpec`. The playtest branch before the merge did not have that commit, so the merged build started on an empty folder: no mods, no skies, default lighting.
+- Done: the old folder's data copied to the new one (102874 files, byte totals match); the fresh first-run folder kept as `GT4ApexSpec.firstrun-20261230`. The old folder is still there.
+- Verified: a headless night still at the Nurburgring shows the headlamp throw; the log lists both texture packs and the custom skies.
+- Ruled out: a loss in the upstream merge (the code references for all three are unchanged).
+- Open: delete the old folder if Lux confirms. Anyone else upgrading from a `GT4Revisited` build meets the same empty folder; no migration in code. The playtest recording's frame times were on default settings and are not comparable.
+
 ## 2026-12-30 — Upstream (game and engine) merged into `master`; not pushed, not playtested
 
 - Rule used: upstream's version where the features match, a blend otherwise, fork features kept. The 4x consumption rate is new; L1/R1 and the mouse wheel now turn upstream's auto-paging lists.
