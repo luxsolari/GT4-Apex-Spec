@@ -3,7 +3,7 @@
 ## 2026-12-30 — Night races cheaper on the GPU; day races unchanged (engine submodule)
 
 - Engine: headlamp shadow rays shared per car beyond 40 m, rays kept inside the beam, per-pass GPU timer (`GT3R_GPU_PASS_TIMING`). Details in the engine journal.
-- Nurburgring, 16 cars, 1920x1080, headless: night GPU wait 12.7 -> 8.65 ms (total CPU + GPU about 21.9 -> 15.6 ms). Day about 9.2 -> 9.4 ms total, within run-to-run noise.
+- Nurburgring, 16 cars, 1920x1080, headless: night GPU wait 12.7 -> 8.65 ms. Day CPU + GPU about 9.2 -> 9.4 ms, within run-to-run noise.
 - Verified: day and night stills against the old build; no-disc suite 672 run, 11 failed (the simulated-input tests, as before); disc suite 1124 run, 22 failed with the same six failing tests on the unchanged engine. The engine's own `gt3r_tests` were not built or run.
 - Open: no windowed playtest, so frame pacing and the earlier unexplained slowdown are not addressed. `GT4R_HITCH=<ms>` logs long frames. Day races are CPU bound, mostly scene draw recording.
 - Stills: kept outside the repo, in the session group's shared notes folder (`perf-stills/`).
