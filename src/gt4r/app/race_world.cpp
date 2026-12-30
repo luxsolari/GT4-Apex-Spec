@@ -233,6 +233,7 @@ struct RaceWorld::Impl {
     std::vector<race::HubTrack> hub_tracks; // the wheel blur's: each car's wheels on the main view's screen, by car
     bool eyes = false;         // collect(): a headset's eyes
     std::vector<render::DrawItem> mirror_items;
+    render::ScreenBatch mirror_glows;
     std::vector<render::DrawItem> items, env_items, wet_items;
     gt3r::race::SunGlare sun;
     gt3r::race::SunDisc sun_disc;
@@ -3699,6 +3700,41 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
     const render::Mat4 view = render::scale({1, 1, -1}) * pose.view;
     SDL_SetRenderDrawColor(ui.renderer(), 0, 0, 0, 255);
     SDL_RenderFillRect(ui.renderer(), &rect);
+    constexpr float kMirrorGlowSize = 3.0f; // (the mirror's picture is small: lamps at their own size are a few pixels)
+    // Ours: the cars' lamp glows in the mirror, so a car coming up behind at night shows and its distance reads. Sprites
+    // over the picture (no lights of their own), hidden by the scenery and the other cars as the race view's are.
+    m.mirror_glows.clear();
+    m.mirror_glows.rect = rect;
+    if (gt3r::race::CarLampGlows& glows = m.car_lamps.active() ? m.car_lamps : m.car_lamps_lit; glows.active()) {
+        m.glow_cars.clear();
+        m.glow_bodies.clear();
+        for (size_t i = 0; i < n; ++i) {
+            if (int(i) == hidden) continue;
+            if (!car_visuals_[i]->occluder().empty())
+                m.glow_bodies.emplace_back(&car_visuals_[i]->occluder(), render::affine_inverse(car_visuals_[i]->body_matrix(cars[i])));
+            if (car_visuals_[i]->lamp_level() == 0) continue;
+            gt3r::race::CarLampGlows::Car g;
+            g.lamps = &car_visuals_[i]->lamps();
+            g.model = car_visuals_[i]->body_matrix(cars[i]);
+            g.k = m.brake_ramp(i, cars[i]);
+            g.brake_now = cars[i].brake_lamps;
+            m.glow_cars.push_back(g);
+        }
+        if (!m.glow_cars.empty()) {
+            const gt3r::race::Occluder& occluder = course_->occluder();
+            const auto blocked = [&](const RVec& a, const RVec& b) {
+                for (const auto& [body, to_body] : m.glow_bodies)
+                    if (body->segment_blocked(to_body.transform_point(a), to_body.transform_point(b))) return true;
+                return occluder.segment_blocked(a, b);
+            };
+            gt3r::race::OcclusionHistory& hist = m.occlusion[v.mirror.get()];
+            hist.begin(pose.eye, view);
+            glows.add(m.mirror_glows, rect, view, pose.eye, render::Frustum::symmetric(2.0f * std::atan(t), rect.w / rect.h), m.glow_cars, blocked,
+                      nullptr, &hist, kMirrorGlowSize);
+        }
+    }
+    // (a time of day: over the graded picture, as the race view's)
+    if (!m.mirror_glows.empty()) (tod_on_ ? o.lights : o.overlay) = &m.mirror_glows;
     v.mirror->draw(ui.renderer(), rect, view, proj, pose.eye, m.mirror_items, o);
     // Its frame: a thin light edge (❓ judged from the original's in-car view).
     SDL_SetRenderDrawColor(ui.renderer(), 200, 200, 200, 255);
