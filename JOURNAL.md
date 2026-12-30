@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Baked car shadows off under realtime shadows; open performance items
+
+- With full lighting, neither of the game's car shadows (thrown shape, patch underneath) is drawn, on any course, day or night. Lux reported double shadows under cars. The mirror keeps them (no realtime shadows there).
+- Verified: Nurburgring stills at 12:00, 17:30, 22:00 (the soft patch is gone, the sun shadow still grounds the car by day); Hong Kong at night shows no visible shadow under cars. Lux accepts that for now: this is the base for dynamic day/night tracks, each to be reworked for it.
+- Hitches: 16-car Nurburgring, windowed, 20000 frames each, day and night: no slowdown reproduced (99% 17.4 ms; worst after startup 53 ms night, 26 ms day). Scripted runs pace at 60 fps, so an unlimited frame rate is not covered.
+- Earlier playtest logs (`game-rebuild-playtest` worktree): race 99th percentile up to 25 ms at sunset with CPU work under 7 ms, so GPU-side.
+- Suites: no-disc 672 run, 11 failed; disc 1124 run, 22 failed (same counts as before); engine `gt3r_tests` (standalone build, no disc) 0 failures, 394 skipped.
+- Open: day CPU cost (scene draw recording); New York forced to 22:00 renders nearly black with no headlamp throw, same on the unchanged engine; rain, moving cameras, Full ray tracing not looked at.
+
 ## 2026-12-30 — Night races cheaper on the GPU; day races unchanged (engine submodule)
 
 - Engine: headlamp shadow rays shared per car beyond 40 m, rays kept inside the beam, per-pass GPU timer (`GT3R_GPU_PASS_TIMING`). Details in the engine journal.

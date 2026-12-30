@@ -2488,13 +2488,13 @@ render::Vec3 spread_shear(const render::Vec3& shear, float radius, float u, floa
 } // namespace
 
 void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light,
-                                 const ShadowView* view, bool skip_headlamp_pool, bool skip_cast_shadow) const {
+                                 const ShadowView* view, bool skip_headlamp_pool, bool skip_baked_shadows) const {
     if (!shadow_[0] && !shadow_[1] && !shadow_[2]) return;
     const size_t first = items.size();
     Mat4 ground;
     if (!ground_matrix(s, ground, shadow_look_.lift)) return;
     const render::Vec3 side{ground.at(0, 0), ground.at(1, 0), ground.at(2, 0)}, back{ground.at(0, 2), ground.at(1, 2), ground.at(2, 2)};
-    if (shadow_[0] && !skip_cast_shadow) {
+    if (shadow_[0] && !skip_baked_shadows) {
         // The body's shape flattened onto the road along the light: a point y above the road
         // lands `shear` x y away. (The model's y = 0 is the ride height above the road.)
         const float q = gt3_file_ ? 0.0f : (spec_.ride_height[0] + spec_.ride_height[1]) * 0.5f;
@@ -2518,11 +2518,8 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
             }
         } else cast(shadow_look_.shear, (light ? light->shadow : 1.0f) * shadow_strength_, shadow_[0].get(), kSunRadius);
     }
-    if (shadow_[1]) {
+    if (shadow_[1] && !skip_baked_shadows) {
         render::DrawItem it{shadow_[1].get(), ground, 0};
-        // Where the shadow maps stand in for the thrown shape, the shadow under the car is drawn at 0.85: dark enough
-        // that the car still sits on the road.
-        if (skip_cast_shadow) it.alpha = 0.85f;
         it.alpha *= shadow_strength_;
         items.push_back(it);
     }

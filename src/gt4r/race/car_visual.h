@@ -358,11 +358,11 @@ public:
     };
     static constexpr float kShadowDepthBias = 0.008f;
     // `light`: the light it stands in (null: the course's, in full). `view`: a race's view (null: no depth bias).
-    // `skip_headlamp_pool`: without the headlamps' light on the road. `skip_cast_shadow`: without the body's thrown
-    // shape (the shadow maps stand in for it), the shadow under the car at 0.85.
+    // `skip_headlamp_pool`: without the headlamps' light on the road. `skip_baked_shadows`: without the game's two car
+    // shadows, the body's thrown shape and the patch under it (realtime shadows stand in for them).
     void add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light = nullptr,
                           const ShadowView* view = nullptr, bool skip_headlamp_pool = false,
-                          bool skip_cast_shadow = false) const;
+                          bool skip_baked_shadows = false) const;
 
     // The model's frame in course space for a state: the body as drawn.
     render::Mat4 body_matrix(const CarState& s) const;

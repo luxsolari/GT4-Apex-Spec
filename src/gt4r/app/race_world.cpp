@@ -2738,6 +2738,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (lens_) shadow_view.spread_u = lens_->shadow_u, shadow_view.spread_v = lens_->shadow_v; // (a video export's soft shadows)
     bool skip_headlamp_pool = false;
     bool skip_cast_shadow = false;
+    // (Ours: with realtime shadows neither baked car shadow is drawn, on any course, day or night.)
+    bool realtime_shadows = false;
     bool cinema_aux_active = false;
     // A night course: more than 20 lamps, or the night flag with the sun off or the light dim. A course with the night
     // flag that is lit by day (the cars' headlamps on, no lamps) is not one.
@@ -2747,12 +2749,14 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (modern_gpu) {
         if (const race::CinemaEnvSwitches ce = race::cinema_env_switches(); ce.active) {
             skip_headlamp_pool = ce.t3 && !ce.no_lights;
-            skip_cast_shadow = ce.t3 && !is_night_course && !ce.no_shadows;
+            realtime_shadows = ce.t3 && !ce.no_shadows;
+            skip_cast_shadow = realtime_shadows && !is_night_course;
             cinema_aux_active = ce.t2 || ce.t3 || ce.t4;
         } else if (!effect_view_.several) {
             const bool full = effect_settings_.use_full_lighting();
             const bool vol = effect_settings_.use_volumetric_spray();
             skip_headlamp_pool = full;
+            realtime_shadows = full;
             skip_cast_shadow = full && !is_night_course;
             cinema_aux_active = full || vol;
         }
@@ -2764,14 +2768,14 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (i != focus) race::keep_two_casts(m.lights[i]);
         // A car's shadows go with its body: the in-car view's own car has none (docs/formats/camera.md "In-car view").
         if (int(i) == hidden) continue;
-        car_visuals_[i]->add_shadow_items(m.items, cars[i], &m.lights[i], &shadow_view, skip_headlamp_pool, skip_cast_shadow);
+        car_visuals_[i]->add_shadow_items(m.items, cars[i], &m.lights[i], &shadow_view, skip_headlamp_pool, realtime_shadows);
     }
     if (ghost_state_ && !cars_hidden_ && !car_visuals_.empty()) {
         const RVec at{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z};
         m.ghost_light = race::car_light(course_->road(), env, at, at.y + 1.0f);
         race::keep_two_casts(m.ghost_light);
         const size_t first = m.items.size();
-        car_visuals_[0]->add_shadow_items(m.items, *ghost_state_, &m.ghost_light, &shadow_view, skip_headlamp_pool, skip_cast_shadow);
+        car_visuals_[0]->add_shadow_items(m.items, *ghost_state_, &m.ghost_light, &shadow_view, skip_headlamp_pool, realtime_shadows);
         set_ghost_share(m.items, first, ghost_share_, v.frame);
     }
     // The afterfire's glow on the road under each exhaust end, with the shadows.
