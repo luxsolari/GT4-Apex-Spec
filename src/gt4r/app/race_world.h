@@ -519,8 +519,6 @@ public:
     void set_effects(const race::EffectView& v, const race::ReplayEffectSettings& s) {
         effect_view_ = v, effect_settings_ = s;
         effect_settings_.lighting_shading = race::ReplayEffectSettings::LightingShading::Full;
-        if ((tod_on_ || night_) && effect_settings_.ray_tracing == race::ReplayEffectSettings::RayTracing::Off)
-            effect_settings_.ray_tracing = race::ReplayEffectSettings::RayTracing::Shadows;
     }
     // The motion trail: the last picture shown over the next one at this weight (0 none).
     void set_trail(float weight) { trail_ = weight; }

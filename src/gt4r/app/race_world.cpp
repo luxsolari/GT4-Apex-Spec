@@ -364,6 +364,8 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         // Ours: the time of day on a daytime course; the cars lit when the clock moves or stands in the dark.
         tod_on_ = setup.tod_hour >= 0 && !night_ && !(app.db() && app.db()->prologue());
         tod_lamps_ = tod_on_ && (setup.tod_speed > 0 || race::time_look(setup.tod_hour).lamps > 0);
+        // (Kept even with ray tracing Off, so turning it on mid-race has the course to trace.)
+        if (night_ || tod_on_) gpu.set_ray_tracing(true);
         if (tod_on_) LOG_INFO("Drive: time of day %.2f h, the clock x%.0f%s", double(setup.tod_hour), double(setup.tod_speed), tod_lamps_ ? ", the cars' lamps lit" : "");
         // The cars' reflection passes are weighted by the course's factors (0x397CE0 sets the draw's: C0 = +0x34,
         // C1 = +0x34 x +0x30).
@@ -720,8 +722,7 @@ constexpr float kTodGlow = 1.8f;
 float night_share(const race::TimeLook& l) { return std::clamp((0.8f - l.gamma[0]) / 0.35f, 0.0f, 1.0f); }
 constexpr float kNightGlow = 2.0f; // times, in full dark
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
-constexpr float kTodThrow = 22.0f;   // times a night course's headlamps (by eye, from the driver's seat)
-constexpr float kTodThrowRayTraced = 3.5f; // (the ray-traced pass has its own beam pattern, several times as strong on the road)
+constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
 
 void RaceWorld::apply_time_look(const race::TimeLook& l) {
@@ -3142,7 +3143,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             car.lamps_on = car_visuals_[i]->lamp_level() > 0;
             car.braking = cars[i].brake_lamps;
             car.body_hidden = int(i) == hidden;
-            car.ray_traced = o.cinema.tier3 && o.cinema.rt_mode > 0;
+            car.ray_traced = true; // (one headlamp pattern, traced or not: the setting only adds the shadows)
             const size_t first_light = m.cinema_lights.size();
             // A time of day's lamps go on and off with its clock.
             const std::optional<race::TimeLook> hour = time_look();
@@ -3154,7 +3155,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 const float dark = night_share(*hour);
                 for (size_t k = first_light; k < m.cinema_lights.size(); ++k)
                     if (render::CinemaLight& l = m.cinema_lights[k]; l.cos_outer > 0.4f)
-                        for (float& c : l.rgb) c *= (1 + ((car.ray_traced ? kTodThrowRayTraced : kTodThrow) - 1) * dark) * hour->lamps;
+                        for (float& c : l.rgb) c *= (1 + ((kTodThrow) - 1) * dark) * hour->lamps;
             }
         }
         if (!m.world_lamps_ready) {

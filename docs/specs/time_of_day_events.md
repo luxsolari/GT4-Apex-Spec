@@ -200,8 +200,9 @@ dome and blended by the hour (`race/time_sky.cpp`). They are not part of the rep
 
 ## Headlights
 
-Replaces the generated beam pictures: a time of day runs full lighting with ray-traced shadows, and the cars'
-headlamps are its spotlights, times `kTodThrow`.
+Replaces the generated beam pictures: a time of day runs full lighting, and the cars'
+headlamps are its spotlights, times `kTodThrow`. The ray tracing setting is honoured at night: Off lights the road the
+same way without traced shadows (cars still block each other's beams roughly, the nearest six).
 
 ## Lighting on the clock
 
@@ -209,4 +210,4 @@ Every race uses full lighting. In timed races its sun, sky and ambient are scale
 
 ## Lamps and surfaces
 
-Each car lights the road with its own two headlamps. The strength follows the hour and is set apart for the two lamp paths (`kTodThrow`, `kTodThrowRayTraced`). Scenery albedo includes vertex colours except on native night courses, whose vertex colours hold baked night light; those courses need their textures and models reworked later.
+Each car lights the road with its own two headlamps. The strength follows the hour (`kTodThrow`). Scenery albedo includes vertex colours except on native night courses, whose vertex colours hold baked night light; those courses need their textures and models reworked later.

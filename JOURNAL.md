@@ -1,5 +1,152 @@
 # Journal
 
+## 2026-12-29 — Applied: beam cut-off fix, night honours ray tracing Off (committed and pushed for the desktop)
+
+- One headlamp pattern traced or not (`race_world.cpp`: `ray_traced` always on, `kTodThrow` 3.5 alone); `race_world.h` no longer forces RT Shadows at night; engine shader (see its journal). Spec `time_of_day_events.md` updated.
+- For speed set Ray tracing to Off in Settings; the saved setting is unchanged by this commit.
+- Verified on macOS/Metal: build; stills Off and Full at dusk and 23:30; device test RT Off GPU avg 2.2 ms (6 cars), 2.9 ms (16). Tests: no disc 569 run, 0 failed; with the disc 970 run, 2 failed checks in `disc_menu_stock_showroom_warmed_while_idle` (failed the same with the engine change stashed earlier; undiagnosed).
+- Open: not driven yet; the 60 ms slow frames unexplained; flicker/crawling edges; rain, split screen, other tracks, Windows/Vulkan unverified.
+- Desktop: `git pull`, `git submodule update --init`, rebuild.
+
+## 2026-12-29 — Beam cut-off cause found; 16-car timing; no-ray-tracing prototype (nothing applied)
+
+- User's F12 shots: a hard dark band across the road ahead. Cause: the road floor in `cinema_lighting.frag` fades on `L.y` (world up), so road rising ahead of the lamp gets none. `dot(N_world, L)` removes the band in scripted stills. Not applied.
+- Device test, GPU avg ms, 1728x972, msaa 4, three runs each: 6 cars traced 14.5-15.0 / track left out 2.7-3.8 / no RT 2.2-2.5; 16 cars 7.6-7.9 / 2.9-4.4 / 2.6-2.7. Car counts put the view in different places: compare within a row only.
+- The user's p99 60 ms frames did not reproduce (traced 16 cars p99 about 9-10 ms). Cause still unknown.
+- No-RT prototype (headlamp curves and gain without `do_rt_light_sh`, night no longer forced to RT Shadows): looks close to full in 4 stills at 23:30. Loses traced headlamp shadows. Dusk, daytime, rain, many-car occlusion unchecked.
+- Trap: the device test sets `ray_tracing` itself; `GT4R_DEVICE_TEST_RT=0` to measure the config's value. The first no-RT timing was invalid for this.
+- All temporary edits restored by copy; `build/gt4r` is the half-strength build.
+
+## 2026-12-29 — 16-car menu race with the fix: frame drops (log only, cause not measured)
+
+- Frame interval over 8319 frames: mean 19.69 ms, median 16.77, p99 60.20, worst 114.70. CPU work mean 2.87 ms; 3D at 50%.
+- The earlier 23-car menu run (mean 16.67, p99 17.88) predates the tracing fix, so its track was not ray traced: not a valid baseline. Scripted timings (built in the race, traced) are unaffected.
+- User has not yet commented on the halved beams.
+
+## 2026-12-28 — Night headlamp strength halved (user picked 0.5)
+
+- Engine `cinema_scene.cpp` (see its journal). Matches the picked still (0 px over 4%). No disc tests 569 run, 0 failed. Not driven yet.
+
+## 2026-12-28 — User: beams now too strong; strengths rendered, pick pending
+
+- Headlamp gain tried at 1, 0.7, 0.5, 0.35 (temporary env multiplier in `cinema_scene.cpp`, restored by copy). No code changed.
+
+## 2026-12-28 — Headlights confirmed in the user's menu-launched race
+
+- User's run (menus, "built ahead" in the log), their F12 frame at 23:56, race 4'15: the road ahead and the right verge are lit. Their verdict on beam strength, shaded turns and crawling edges is still to come.
+
+## 2026-12-28 — Black road fixed: tracing on before the menus build the track (uncommitted)
+
+- `course_ahead.cpp` `want`: `set_ray_tracing(true)` before the build thread. `race_world.cpp`: also true for night and time-of-day races, which trace shadows even with ray tracing Off.
+- Verified with a temporary hook (early build, 5 s wait, then the race): old code black at 21:32 with tracing Full and Off; fixed code lights both. Hook removed. No disc tests 569 run, 0 failed; disc tests not rerun.
+- Not verified: the user's own menu run. Cost with tracing Off (memory, track build time) not measured.
+
+## 2026-12-28 — Black road: cause found (menu-built track is not ray traced), not yet fixed
+
+- `RaceWorld` sets `gpu.set_ray_tracing` at race start (`race_world.cpp:352`); the menus' `CourseAhead` has built the track before that, so it keeps no triangles (`gpu_model.cpp`). Headlamps then give no light.
+- Reproduced: forcing the track untraced in a scripted run removes the pool at 20:27 and 21:32; traced shows it. User's LAMPDIAG showed 4 beams active throughout, and F12 frames had no pool.
+- Scripted runs never build ahead, which is why my stills never showed it. Not from today's changes (they do not touch this path).
+- Likely also: ray tracing Off at night (flag stays false while shadows are forced on); one earlier RT-off still had no pool. Not tested further.
+- Why untraced gives black, not merely unshadowed, is not traced. Temporary diagnostic and test edit removed.
+
+## 2026-12-28 — Black road, cont.: dark while moving too; temporary LAMPDIAG added
+
+- Also lit in headless/real window: GT4R_DYNAMIC=1, a visible window (shot forced to 2560x1440). Live config, options, skies match the test copy. Menu-launched path still not run.
+- `src/gt4r/app/race_world.cpp`: TEMPORARY "LAMPDIAG" log every 3 s; remove before any commit. Healthy values: tier3 1 dyn 1 rt 3 night 1 hour_lamps 1.00 lights 5 beams 4 gain 57.8 (2 cars, 21:48).
+- Waiting on the user's run from the menus (and an F12 capture to compare with their screen).
+
+## 2026-12-28 — User sees no headlight pool at all in their race; not reproduced
+
+- User screenshot: Nurburgring, R30 Skyline, 2 cars, 21:52, race 2'12, 0 km/h, road black, no pool. Race started 19:12 at clock x60.
+- Headless runs light the road with: that car, that hour, a dusk-to-night race, window 1728x1084 points (3D 1728x972), their config. Build with only the longer throw lights it too.
+- Not tested: a car at a standstill (auto drive kept rolling; scripted brake did not take), the interactive window, the paused picture (the screenshot may be from the last pause).
+- No code changed.
+
+## 2026-12-28 — Drive with all four changes (log only; picture not yet judged)
+
+- Full RT, 2 cars, start 19:12 with the clock x60, 9660 frames: frame interval mean 16.67 ms, p99 19.70, worst 40.31; 3D stayed at 50%. Not comparable with the earlier 23-car run (different race).
+
+## 2026-12-28 — Lift applied (engine uncommitted, see its journal)
+
+- Headlamps no longer sink into painted tree shadows in the stills. No disc tests: 569 run, 0 failed; disc tests not rerun. The user has not driven it.
+- Open: crawling edges and flicker; engine changes and pin not committed.
+
+## 2026-12-28 — Painted tree shadows swallow the headlamps: confirmed, nothing changed
+
+- User: beams seem to "go under" the pre-rendered tree shadows on the road.
+- Cause: `cinema_aux.frag` writes albedo = texture * the course's vertex shading (baked shadows), and lamp light multiplies it.
+- Trials at three shaded turns (Nurburgring, skips 3300/3900/4500), temporary, restored. "lift": road shading brought up to at least 0.75 luminance: patches even out, warm colour kept. "flat": no shading on road: evens out too but turns it grey-violet. A daytime still is unchanged with lift (0 pixels).
+- Note: the road classifier also takes some olive verges, so those brighten as well.
+
+## 2026-12-28 — Floor A applied (engine uncommitted, see its journal)
+
+- Road at 22:00, full RT, near/mid/far mean 55/73/67 -> 71/107/99. No disc tests: 569 run, 0 failed; disc tests not rerun. The user has not driven it.
+- Open: crawling edges and flicker; engine pin not moved.
+
+## 2026-12-28 — Road too dim at night: cause found, nothing changed
+
+- User drove the one-ray build: some crawling edges and minor flicker; road barely visible while cars ahead look more lit.
+- Cause of the dim road: it takes the headlamps edge-on; `cinema_lighting.frag` props it with a floor, `ndl_eff` = 0.24 * smoothstep(-0.02, 0.06, L.y), about 0.10 at 40 m, against ~1 for a car's rear.
+- Stills, 22:00, road mean brightness near/mid/far: now 55/73/67; floor 0.55 with upper edge 0.012: 71/107/99; floor 1.0: 93/136/128 (washes the near road). Temporary edits, restored.
+- Ruled out: headlight shadows dimming the road (identical patches with them off); the 48-light cap dropping the player's lamps (the player is car 0, lit first).
+- Open: crawl and flicker not diagnosed (needs motion; compare with the pre-one-ray build).
+
+## 2026-12-28 — Drive on the one-ray build (log only; picture not yet judged)
+
+- Full RT, 23 cars, 3456x2168 full screen, 3D at 50% (dynamic resolution stayed there), 13158 frames: frame interval mean and median 16.67 ms, p99 17.88, worst 54.12. The hour driven is not in the log.
+
+## 2026-12-28 — One headlamp ray per car built (engine uncommitted, see its journal)
+
+- Full at night: GPU average ~24.9 -> ~14.8 ms, p99 ~31 -> ~18 ms. Stills look the same; the user has not driven it yet.
+- Tests after the change: no disc 569 run, 735 skipped, 0 failed checks; Spec II 970 run, 334 skipped, 2 failed checks (disc_menu_stock_showroom_warmed_while_idle). Engine pin not moved.
+
+## 2026-12-28 — Cost of full ray tracing at night: measured, nothing changed
+
+- How: the built-in device test, M4 Max, headless, 1728x972, Nurburgring 22:00, 6 cars, driver view. GPU ms average: full ~25 (20-28 across sessions), standard ~9.
+- Full with no headlight shadow rays ~4.5. Half-resolution tracing 11-13. 1 sun sample, no GI, no reflections: no difference beyond noise.
+- Variants (temporary shader edits, reverted), 3 runs each: baseline 25.0-25.9; one shadow ray per car (second lamp copies the first) 15.1-15.3; no rays for the followed car's lamps 22.2-22.4, and it lights the trees that should be shadowed (ruled out).
+- The 130 -> 220 m headlamp range showed no cost difference beyond noise (~3 ms).
+- Trap: the device test drops into recommend mode despite --device-test-current; set GT4R_DEVICE_TEST_TARGET=60 to force the full trial. A first variant round was void (a failed git restore left two edits stacked).
+- Open: 23 cars exceed the 48-light cap and measured cheaper at another spot on the track, not comparable. Daytime, rain and other tracks not measured.
+
+## 2026-12-28 — Longer headlamp throw tried (engine uncommitted, see its journal)
+
+- Stills at 22:00, driver view, before/after: Nurburgring far road brighter (mean pixel 26.9 -> 33, 16.7 -> 21.8, one spot barely 5.5 -> 6), near road almost unchanged, Route 5 almost unchanged. A modest gain by eye; the user has not judged it yet.
+- Tests: no disc 569 run, 0 failed. Spec II 970 run, 2 failed checks in `disc_menu_stock_showroom_warmed_while_idle`. It fails the same way with the engine change stashed. It passed in this day's first run; cause not diagnosed.
+- Open: motion, frame rate, rain, split screen; engine pin not moved.
+
+## 2026-12-28 — Headlight reach: analysis and proposal (no code changes)
+
+- User: with skies, Mac matches the PC, but on both the beams are too weak far ahead; they read as low beams.
+- Read: ray-traced falloff `win^2 / (0.03 d^2 + 0.8 d + 20)`, range 130 m (`cinema_lighting.frag`, `cinema_scene.cpp`), diffuse ceiling compresses the near road.
+- Proposed, not agreed: range 220 m and quadratic term 0.01. From the formula only, light at 10 / 40 / 80 m changes by about x1.1 / x1.7 / x3.6.
+- Ruled out as first choice: raising `kTodThrowRayTraced` alone (near road hits the ceiling first; 22 blew it out before).
+- Needs shader tools on the Mac (none installed; the kit's are Windows builds).
+
+## 2026-12-28 — Laptop kit installed on the Mac; missing headlight pool traced to missing skies (no code changes)
+
+- Installed the kit into `~/Library/Application Support/GT4Revisited/GT4Revisited`; disc path set to the Mac ISO. Earlier Mac career and event kept in `GT4Revisited.before-kit-2026-12-28` beside it.
+- `unzip` cannot create `retex_v304/.../nürburgring` (cp437 name): 82 files extracted with Python. All files of both mods then matched by presence and size.
+- Verified on a clone of the data: mods, car mod, event and skies load. The career save was not opened.
+- Report: headlights showed no light on the road in play (sunset start, x60, `ray_tracing=full`, no skies installed yet).
+- Stills, Nurburgring: at 21:00 there is no headlight pool without skies and there is one with them; a moving clock matches a fixed one. At 22:00 the road is lit with `ray_tracing` standard or full, not off. At 18:24 nothing shows in any mode.
+- Likely cause (code reading, not proven by a patch): without time skies the hour's grade is drawn over the lit picture (`grade_after_cinema`, `race_world.cpp`), darkening the headlights too; with skies the tint goes on each item before lighting.
+- Open: user's replay with skies; a fix for the no-skies case (skies are not shipped, so a fresh install has this).
+
+## 2026-12-28 — First Mac build and disc run (no code changes)
+
+- Initialised `engine/gt3r` at `dd0b0b7`; built with `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo` (Apple M4 Max).
+- Verified: `gt4r_tests -j auto` without a disc 569 run, 735 skipped, 0 failed; with Spec II 1.10 970 run, 334 skipped, 0 failed. The 11 simulated-input failures seen on Windows do not occur here.
+- Verified: headless Nürburgring stills at 12:00 and 19:12 (Metal, `lighting_shading=full`, `ray_tracing=standard`), skies loaded from a scratch copy of the laptop kit's data.
+- Open: windowed play, input, audio, motion (shimmer, frame rate) not tried here. No Mac data folder yet, so the kit's save and mods are not installed.
+
+## 2026-12-27 — Picked up on the Mac (status review, no code)
+
+- `sky-cycle` at `8068b9e9`, level with its remote; engine pin `dd0b0b7` is the head of `gt4r-sky-tint`.
+- Verified by reading git state, both journals and file listings only. Nothing built or run on this Mac.
+- Open: `engine/gt3r` submodule not initialised here; `docs/specs/time_of_day_events.md` still says no code is written; upstream is 114 commits ahead of `sky-cycle`.
+- Added an untracked `.three-axes.json` (assistant profile), not meant as project content.
+
 ## 2026-12-26 — Body panels now reflect (`sky-cycle`)
 
 - Engine change (see its journal) closes the open item below: the large body panels take the paint path, so they show highlights and the new reflection law.
