@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Day-race CPU cost measured; no cheap fix, nothing changed
+
+- Early scene pass, 16 cars at the Nurburgring: about 2.7 ms for 2,359 draw calls from 268 meshes. Visibility, gathering and sorting are under 0.07 ms together.
+- With per-call timers (which add overhead: 3.0 ms total), about 1.8 ms was inside SDL_GPU (draw 1.07, sampler binds 0.34, pipeline binds 0.19), about 1 ms in the game's per-draw work.
+- Ruled out: SDL debug mode (off unless `[video] gpu_debug = 1`); sort cost; visibility cost.
+- Not done, both larger changes: record the G-buffer pass (about 0.9 ms) on a worker thread; batch the cars' draws, which change pipeline on most draws and are held to the game's own order.
+
 ## 2026-12-30 — Baked car shadows off under realtime shadows; open performance items
 
 - With full lighting, neither of the game's car shadows (thrown shape, patch underneath) is drawn, on any course, day or night. Lux reported double shadows under cars. The mirror keeps them (no realtime shadows there).
