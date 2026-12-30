@@ -97,6 +97,18 @@ void Resolver::apply_race_defaults(Event& e, const DiscEvent* original, Ini& def
             }
         }
         if (d.fuel_usage && !e.overrides(sec, "fuel_usage_scale")) put("fuel_usage_scale", gt3r::data::mod_event_scale_key(d.fuel_usage));
+        for (const auto& [key, value] : d.host) {
+            const bool tires = key == "tire_wear_rate";
+            if (e.overrides(sec, key) || (tires && (e.overrides(sec, "tire_wear") || e.overrides(sec, "tire_wear_scale"))) ||
+                (key == "fuel_consumption_rate" && e.overrides(sec, "fuel_usage_scale")))
+                continue;
+            put(key.c_str(), value);
+            if (tires && value != "original")
+                if (const auto wear = definition.get(sec, "tire_wear")) { // (the rate says whether wear is on)
+                    e.replaced.set(sec, "tire_wear", *wear);
+                    definition.remove(sec, "tire_wear");
+                }
+        }
     }
 }
 

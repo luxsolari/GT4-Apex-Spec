@@ -64,6 +64,11 @@ void Resolver::race_defaults(const Ini& ini) {
             else if (const auto n = gt3r::data::mod_event_scale(*v)) *scale = *n;
             else issue(std::string("races ") + key, "Expected default, 1x, 2x or 4x, got '" + *v + "'");
         }
+    for (const char* key : gt3r::data::kModEventHostKeys)
+        if (const auto v = value(key)) {
+            if (v->empty()) d.host.erase(key);
+            else d.host[key] = *v;
+        }
 }
 
 void Resolver::rules(const Ini& input) {

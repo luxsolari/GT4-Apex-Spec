@@ -813,13 +813,14 @@ void RaceWorld::build_simulation() {
         }
         setup_.tanks_set = true;
     }
-    // (the players' start fuel, read again each build: the settings may have changed it since the last run)
+    // (the start fuel, read again each build: the settings may have changed it since the last run)
     if (!playing_ && setup_.read_start_fuel)
         for (size_t i = 0; i < setup_.entries.size(); ++i) {
             WorldEntry& e = setup_.entries[i];
             const race::Conditions chosen{0, 0, setup_.fuel_load};
-            e.start_litres = i >= size_t(setup_.players) ? 0
-                : u8(chosen.litres(e.tank_litres) ? chosen.litres(e.tank_litres) : FuelSetup::saved(app_.config(), e.label));
+            // (a chosen load is every car's, computer drivers' too; else a player's own car setting)
+            const int load = chosen.litres(e.tank_litres);
+            e.start_litres = u8(load ? load : i < size_t(setup_.players) ? FuelSetup::saved(app_.config(), e.label) : 0);
             if (e.start_litres) LOG_INFO("Drive: %s: %d L of fuel chosen for the start", e.label.c_str(), e.start_litres);
         }
     // (online, the host's start fuel: every car's, worked out alike on each machine from the shared tanks)

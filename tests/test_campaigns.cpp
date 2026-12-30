@@ -1444,6 +1444,35 @@ TEST(campaign_disc_presets_choose_separate_rules) {
 // [races] in progression.ini: every round takes the campaign's opponents, starting place, laps multiplier and tire wear and fuel
 // usage scales, below a placement's own change. Without them the disc events keep the disc's own rows and codes. A child campaign
 // starts from the source's values again (its laps are never multiplied twice), and a round raced alone keeps no opponents.
+TEST(campaign_race_rates_and_conditions_for_every_event) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    CampaignDisc f(*disc, "race_conditions");
+    const DiscEvent* cup = f.catalog->event("am_sunday_0000");
+    CHECK(cup != nullptr);
+    if (!cup) return;
+    auto m = f.make("conditions", Template::Empty);
+    f.put(m.root + "/events/cup.ini", event_reference(cup->placement, "disc:" + cup->code, cup->hall, 10));
+    f.put(m.root + "/progression.ini", "[progression]\npreset = open\nmissions = none\nlicenses = disc\n"
+                                       "[races]\ntire_wear_rate = 10\ntime_of_day = default\nfuel_load = 50\n");
+    const auto c = f.read(m);
+    CHECK(c->playable());
+    const auto* e = c->event(cup->placement);
+    CHECK(e != nullptr);
+    if (!c->playable() || !e) return;
+    auto database = f.database(c);
+    db::RaceEvents events(database, [&](const auto& path) { return f.vfs.read(path); });
+    for (const auto& r : e->rounds) {
+        CHECK(events.event(r.code).has_value());
+        const auto* rules = database.mod_events().rules(r.code);
+        CHECK(rules != nullptr);
+        if (!rules) continue;
+        CHECK(rules->conditions.at("tire_wear_rate") == "10");
+        CHECK(rules->conditions.at("fuel_load") == "50");
+        CHECK(!rules->conditions.count("time_of_day")); // ("default": the event's own)
+    }
+}
+
 TEST(campaign_race_settings_for_every_event) {
     Disc* disc = gt4_disc();
     if (!disc || test::online_test(*disc)) SKIP("set GT4R_DISC to a retail disc");

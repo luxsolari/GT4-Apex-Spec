@@ -300,11 +300,12 @@ the pre-race menu's Options button. Those pages commit with **OK**; Cancel disca
 Online has separate **Tire wear** and **Fuel consumption** rows in the lobby; the host chooses and
 guests see the shared values. Custom races in Quick race set the same two rates on their Tires page.
 
-The same Options pages, Quick race, the event creator and the online lobby also set:
+The same Options pages, Arcade's Driving Options window, Quick race, the event creator, the campaign creator's
+**Events → All races** and the online lobby also set:
 
 - **Time of day** and **Time speed** on daytime courses (a moving clock from the course's own light starts at midday).
-- **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. It applies to your
-  car; computer drivers plan their own loads. Online it applies to every car.
+- **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. A percentage applies to
+  every car, computer drivers included. On Car setting, computer drivers plan their own loads.
 
 Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`); an
 event left the same as the mode's settings follows them. The event creator can set all five per race (*Player's* leaves

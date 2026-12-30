@@ -67,7 +67,7 @@ TEST(arcade_driving_options_disc) {
         // Navigate the native controls from OK, including the slider's open/move/accept.
         f.press({K::Up});
         CHECK(f.rt->focused() == place.get());
-        f.press({K::Up, K::Up, K::Up, K::Up});
+        f.press({K::Up, K::Up, K::Up, K::Up, K::Up, K::Up, K::Up});
         CHECK(f.rt->focused() == field.get());
         f.press({K::Accept});
         for (int i = 0; i < 26; ++i) f.press({K::Right});
@@ -75,7 +75,7 @@ TEST(arcade_driving_options_disc) {
         tidy();
         CHECK(field->index() == 32 && race::ArcadeOptions::load(config).field_size == 32);
         CHECK(f.rt->game().option_int("race_laps") == laps);
-        f.press({K::Down, K::Down, K::Down, K::Accept, K::Down, K::Accept});
+        f.press({K::Down, K::Down, K::Down, K::Down, K::Down, K::Down, K::Accept, K::Down, K::Accept});
         tidy();
         CHECK(race::ArcadeOptions::load(config).qualifying);
         CHECK(place->insensitive() &&
@@ -136,7 +136,8 @@ TEST(arcade_driving_options_disc) {
             mode->set(vm, script::Value::string(name));
             tidy();
             CHECK(!field_row->visible() && !pane->child("Qualifying")->visible() && !pane->child("StartPosition")->visible() &&
-                  !pane->child("TireWearRate")->visible() && !pane->child("FuelRate")->visible());
+                  !pane->child("TireWearRate")->visible() && !pane->child("FuelRate")->visible() &&
+                  !pane->child("TimeOfDay")->visible() && !pane->child("TimeSpeed")->visible() && !pane->child("FuelLoad")->visible());
         }
         mode->set(vm, script::Value::string("SingleRace"));
         tidy();

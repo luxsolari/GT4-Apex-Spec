@@ -4,6 +4,7 @@
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/race/arcade_options.h"
+#include "gt4r/race/conditions.h"
 #include "gt4r/race/consumption.h"
 #include "gt4r/app/native_option_row.h"
 
@@ -30,7 +31,7 @@ public:
         if (!pane) return;
         const bool single = rt.vm().attribute(rt.vm().attribute(rt.project_value(), "GameRoot"), "current_game").as_string() == "SingleRace";
         if (!single) {
-            for (const char* name : {"FieldSize", "Qualifying", "StartPosition", "TireWearRate", "FuelRate"})
+            for (const char* name : {"FieldSize", "Qualifying", "StartPosition", "TireWearRate", "FuelRate", "TimeOfDay", "TimeSpeed", "FuelLoad"})
                 if (const W row = pane->child(name)) row->set_property("visible", V::integer(0));
             active_.reset();
             return;
@@ -45,10 +46,14 @@ public:
                 copy_row(pane, source, "FieldSize", "Field size");
                 make_options(pane, options, item, "TireWearRate", "Tire wear", {std::begin(race::Consumption::labels), std::end(race::Consumption::labels)});
                 make_options(pane, options, item, "FuelRate", "Fuel consumption", {std::begin(race::Consumption::labels), std::end(race::Consumption::labels)});
+                make_options(pane, options, item, "TimeOfDay", "Time of day", time_labels());
+                make_options(pane, options, item, "TimeSpeed", "Time speed", speed_labels());
+                make_options(pane, options, item, "FuelLoad", "Starting fuel",
+                             {std::begin(race::Conditions::load_labels), std::end(race::Conditions::load_labels)});
                 make_options(pane, options, item, "Qualifying", "Qualifying", {"Off", "On"});
                 make_options(pane, options, item, "StartPosition", "Start position", {"Last", "Pole", "Random"});
             }
-            for (const char* name : {"FieldSize", "Qualifying", "StartPosition", "TireWearRate", "FuelRate"})
+            for (const char* name : {"FieldSize", "Qualifying", "StartPosition", "TireWearRate", "FuelRate", "TimeOfDay", "TimeSpeed", "FuelLoad"})
                 pane->child(name)->set_property("visible", V::integer(1));
             const race::ArcadeOptions options = race::ArcadeOptions::load(config);
             const W field = pane->child("FieldSize")->child("slider");
@@ -81,6 +86,19 @@ public:
                 bind_option(control, config, save, key, {std::begin(race::Consumption::values), std::end(race::Consumption::values)});
                 control->set("index", V::integer(race::Consumption::index(rate)));
             }
+            const race::Conditions conditions = race::Conditions::load(config, "arcade");
+            std::vector<std::string> times, speeds, loads;
+            for (int i = 0; i < race::kTimeCount; ++i) times.emplace_back(race::time_key(i));
+            for (int i = 0; i < race::kSpeedCount; ++i) speeds.push_back(std::to_string(int(race::speed_value(i))));
+            for (const int load : race::Conditions::loads) loads.push_back(std::to_string(load));
+            for (const auto& [name, key, values, index] :
+                 {std::tuple{"TimeOfDay", "time_of_day", times, conditions.time},
+                  std::tuple{"TimeSpeed", "time_speed", speeds, conditions.speed},
+                  std::tuple{"FuelLoad", "fuel_load", loads, race::Conditions::load_index(conditions.fuel_load)}}) {
+                const W control = pane->child(name)->child("OptionMenu");
+                bind_option(control, config, save, key, values);
+                control->set("index", V::integer(index));
+            }
             active_ = page->self();
         }
         const race::ArcadeOptions options = race::ArcadeOptions::load(config);
@@ -100,13 +118,26 @@ public:
                     V::string(!alone && options.qualifying && i == index ? "By qualifying" : labels[i]));
             place->set("index", V::integer(index));
         }
-        // The optional open-roof row can make this eleven rows tall. Keep the whole popup above
-        // the car's information line, using the height the native VBox packing calculated.
+        // With the host's rows the popup is taller than the screen at its own spacing: close the rows up, and keep
+        // the whole popup above the car's information line.
+        if (const auto bounds = pane->data.rect("geometry"))
+            if (bounds->h > 430.0f) pane->set_property("spacing", V::integer(-6));
         if (const auto bounds = pane->data.rect("geometry"))
             pane->set_property("y", V::number(std::max(12.0f, (440.0f - bounds->h) / 2)));
     }
 
 private:
+    static std::vector<std::string> time_labels() {
+        std::vector<std::string> out;
+        for (int i = 0; i < race::kTimeCount; ++i) out.emplace_back(race::time_name(i));
+        return out;
+    }
+    static std::vector<std::string> speed_labels() {
+        std::vector<std::string> out;
+        for (int i = 0; i < race::kSpeedCount; ++i) out.emplace_back(race::speed_name(i));
+        return out;
+    }
+
     static W copy_row(const W& pane, const W& source, const char* name, const char* title) {
         W row = source->copy();
         row->parent.reset();

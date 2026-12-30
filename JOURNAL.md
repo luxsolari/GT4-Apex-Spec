@@ -1,5 +1,13 @@
 # Journal
 
+## 2026-12-30 — Closing the gaps in the race options; menus seen on screen
+
+- Added the three rows of conditions to Arcade's Driving Options window; full rates, time of day, clock speed and starting fuel in the campaign creator's All races (`[races]` keys); a chosen starting fuel now applies to computer drivers too.
+- Seen on screen: Arcade window, Options Arcade and Race pages, Quick race event setup, custom page and Tires, event creator race page, campaign All races, online Race rules.
+- Verified: disc and no-disc suites after updating `arcade_driving_options_disc` for the new rows; new `campaign_race_rates_and_conditions_for_every_event` passes on Spec II. Engine unchanged, suite not rerun.
+- Open: not driven; online untried between two machines. Angled headlamp shadows still not reproduced (AI-driven night stills at Nürburgring did not show them), nothing changed.
+- Test note: `--host` with `GT4R_NET_LOOPBACK=1` still opened a session through the configured relay.
+
 ## 2026-12-30 — Headlamp flares seen from the side; menu check
 
 - Own headlamps looked dim because the original's directional falloff leaves a lamp seen off its axis with only its halo. With lit lamps on full lighting the glow now has a floor (`kSideGlow`, ours). Applies to every car.

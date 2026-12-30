@@ -1,3 +1,5 @@
+#include "gt4r/race/consumption.h"
+#include "gt4r/race/conditions.h"
 #include "gt4r/app/campaign_creator.h"
 #include "gt4r/app/screen_campaign_creator.h"
 
@@ -239,7 +241,7 @@ void Creator::event_pages(Panel& p) {
         };
         const Options own{{"", "Event's own"}};
         r.heading("All races");
-        Options cars = own, places = own, laps = own, scales = own;
+        Options cars = own, places = own, laps = own, rates = own, times = own, speeds = own, loads = own;
         for (int n = 1; n <= db::mod_race_opponent_room(false); ++n) cars.emplace_back(std::to_string(n), std::to_string(n));
         for (int n = 1; n <= db::mod_race_opponent_room(false) + 1; ++n) {
             const int tens = n % 100 / 10, ones = n % 10;
@@ -247,12 +249,28 @@ void Creator::event_pages(Panel& p) {
             places.emplace_back(std::to_string(n), n == 1 ? "Pole" : std::to_string(n) + th);
         }
         for (int n = 2; n <= 8; ++n) laps.emplace_back(std::to_string(n) + "x", std::to_string(n) + "x");
-        for (int n : {1, 2, 4}) scales.emplace_back(gt3r::data::mod_event_scale_key(n), gt3r::data::mod_event_scale_key(n));
+        for (int i = 0; i < race::Consumption::count; ++i) rates.emplace_back(race::Consumption::values[i], race::Consumption::labels[i]);
+        for (int i = 0; i < race::kTimeCount; ++i) times.emplace_back(race::time_key(i), race::time_name(i));
+        for (int i = 0; i < race::kSpeedCount; ++i) speeds.emplace_back(std::to_string(int(race::speed_value(i))), race::speed_name(i));
+        for (int i = 0; i < race::Conditions::load_count; ++i)
+            loads.emplace_back(std::to_string(race::Conditions::loads[i]), race::Conditions::load_labels[i]);
         r.pick("Opponents", cars, d.cars >= 0 ? std::to_string(d.cars) : "", races("cars"));
         r.pick("Starting place", places, d.place > 0 ? std::to_string(d.place) : "", races("place"));
         r.pick("Laps", laps, d.laps > 1 ? std::to_string(d.laps) + "x" : "", races("laps_scale"));
-        r.pick("Tire wear", scales, d.tire_wear ? gt3r::data::mod_event_scale_key(d.tire_wear) : "", races("tire_wear_scale"));
-        r.pick("Fuel usage", scales, d.fuel_usage ? gt3r::data::mod_event_scale_key(d.fuel_usage) : "", races("fuel_usage_scale"));
+        const auto own_value = [&d](const char* key, int scale) {
+            const auto it = d.host.find(key);
+            return it != d.host.end() ? it->second : scale ? std::to_string(scale) : std::string(); // (an older file's 1x / 2x / 4x)
+        };
+        const auto rate = [this, races](const char* key, const char* scale) {
+            return [set_rate = races(key), set_scale = races(scale)](const std::string& value) {
+                set_scale(""), set_rate(value);
+            };
+        };
+        r.pick("Tire wear", rates, own_value("tire_wear_rate", d.tire_wear), rate("tire_wear_rate", "tire_wear_scale"));
+        r.pick("Fuel consumption", rates, own_value("fuel_consumption_rate", d.fuel_usage), rate("fuel_consumption_rate", "fuel_usage_scale"));
+        r.pick("Time of day", times, own_value("time_of_day", 0), races("time_of_day"));
+        r.pick("Time speed", speeds, own_value("time_speed", 0), races("time_speed"));
+        r.pick("Starting fuel", loads, own_value("fuel_load", 0), races("fuel_load"));
         r.heading("Halls");
         bool dealers = false;
         std::map<std::string, int> count;
@@ -340,6 +358,11 @@ void Creator::event_pages(Panel& p) {
                 else if (key == "laps") parts.push_back(value + " laps");
                 else if (key == "tire_wear_scale") parts.push_back("tire wear " + value);
                 else if (key == "fuel_usage_scale") parts.push_back("fuel usage " + value);
+                else if (key == "tire_wear_rate") parts.push_back("tire wear " + value);
+                else if (key == "fuel_consumption_rate") parts.push_back("fuel consumption " + value);
+                else if (key == "time_of_day") parts.push_back("time " + value);
+                else if (key == "time_speed") parts.push_back("time speed " + value + "x");
+                else if (key == "fuel_load" && value != "0") parts.push_back("starting fuel " + value + "%");
             }
             r.info("All races", join(parts));
         }
