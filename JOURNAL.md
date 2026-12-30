@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Headlamp flares seen from the side; menu check
+
+- Own headlamps looked dim because the original's directional falloff leaves a lamp seen off its axis with only its halo. With lit lamps on full lighting the glow now has a floor (`kSideGlow`, ours). Applies to every car.
+- Verified: stills head-on, side before and after; Options Race page seen on screen with all five rows fitting; no-disc 675 run / 11 failed checks (same as before), engine 0 failures. Disc suite not rerun.
+- Ruled out: the car's own body hiding the lamp (more ray clearance changed nothing).
+- Unlit tail-lamp shots were from 17:04, before that day's running-lamp fix; a Lancer EX lights its lamps now.
+- Open: very angled headlamp shadows (jagged on walls, banks) not reproduced, nothing changed. Arcade page, quick race, creator and lobby rows not seen on screen.
+- Files: `engine/gt3r/src/race/lamp_glows.{h,cpp}`.
+
 ## 2026-12-30 — Fuel, tyre, time-of-day and starting-fuel options across Arcade, GT events, quick race, creator, online
 
 - Asked as "restore the multipliers": the upstream merge had removed none of them. Arcade and Online had the full rate list; the event creator and Quick race's event setups had upstream's Default/1x/2x/4x.
