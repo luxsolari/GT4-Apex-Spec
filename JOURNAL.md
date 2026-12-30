@@ -6,7 +6,8 @@
 - Done: the old folder's data copied to the new one (102874 files, byte totals match); the fresh first-run folder kept as `GT4ApexSpec.firstrun-20261230`. The old folder is still there.
 - Verified: a headless night still at the Nurburgring shows the headlamp throw; the log lists both texture packs and the custom skies.
 - Ruled out: a loss in the upstream merge (the code references for all three are unchanged).
-- Open: delete the old folder if Lux confirms. Anyone else upgrading from a `GT4Revisited` build meets the same empty folder; no migration in code. The playtest recording's frame times were on default settings and are not comparable.
+- Done after Lux confirmed: the old `GT4Revisited` folder and the first-run folder deleted, once every old file (logs and settings aside) matched by size in the new one.
+- Open: Anyone else upgrading from a `GT4Revisited` build meets the same empty folder; no migration in code. The playtest recording's frame times were on default settings and are not comparable.
 
 ## 2026-12-30 — Upstream (game and engine) merged into `master`; not pushed, not playtested
 
