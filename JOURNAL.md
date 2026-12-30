@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-30 — Day races faster: G-buffer recorded on a second thread (engine submodule)
+
+- Visible window, no frame cap, 16 cars at the Nurburgring: day 6.55 -> 5.43 ms a frame, night 6.89 -> 5.93 ms. `GT3R_AUX_THREAD=0` turns it off.
+- Verified: stills, no-disc 672 run / 11 failed and disc 1124 run / 22 failed (same as before), engine tests 0 failures.
+- Open: not driven by hand; Metal, split screen, VR and resizing mid-race not checked.
+
 ## 2026-12-30 — Day-race CPU cost measured; no cheap fix, nothing changed
 
 - Early scene pass, 16 cars at the Nurburgring: about 2.7 ms for 2,359 draw calls from 268 meshes. Visibility, gathering and sorting are under 0.07 ms together.
