@@ -223,6 +223,9 @@ public:
         float lift = 0.02f;
     };
     void set_shadow(const Shadow& s);
+    // A share of the shadows' strength, taken as they are drawn: what a time of day moves, without building the models
+    // again. The lamps' own throws keep theirs (CarLight::Cast).
+    void set_shadow_strength(float strength) { shadow_strength_ = strength; }
     // Where the light throws the shadow (Shadow::shear), without making the shadows anew (a light
     // that moves: the menus' car stage).
     void set_shadow_shear(const render::Vec3& shear) { shadow_look_.shear = shear; }
@@ -461,6 +464,7 @@ private:
     bool reflection_by_draw_ = false;
     float reflection_c0_ = -1, reflection_c1_ = 0;
     Shadow shadow_look_;
+    float shadow_strength_ = 1.0f; // set_shadow_strength
     std::vector<CameraMount> mounts_;
     std::vector<ExhaustEnd> exhausts_;
     std::vector<render::Vec3> spark_points_;

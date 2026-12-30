@@ -146,6 +146,12 @@ our beams.
 Dawn to 07:30 and 20:00 to 05:30 have a higher correction white level (higher is darker). The darkened sky copies are
 scratch test files; a real build needs the same levels applied to its skies.
 
+## Unlit night and the sky's gain
+
+After the playtest of 2026-12-29: in full dark, 82 % of the unlit picture is taken away before the lamps add their light
+(`kNightDim`), so ground no lamp reaches is close to black. The sky's gain is applied when it is drawn, not in its
+texels, which left a night sky in a few flat bands.
+
 ## Later: day versions of night courses
 
 - **Night courses** (Route 5, Hong Kong): make day versions, then blend them with the disc's night ones. The likely work

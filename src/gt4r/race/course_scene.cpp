@@ -1128,15 +1128,19 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
             const SkyBlend blend = sky_blend(sky_hour_);
             if (time_skies_[size_t(blend.a)] && time_skies_[size_t(blend.b)]) {
                 it.depth_reset = true;
+                const auto darken = [&it](int sky_index) { std::copy_n(kTimeSkies[sky_index].gain, 3, it.color_tint); };
                 it.model = time_skies_[size_t(blend.a)].get();
+                darken(blend.a);
                 items.push_back(it);
                 if (blend.weight > 0 && blend.a != blend.b) {
                     it.model = time_skies_[size_t(blend.b)].get();
                     it.alpha = blend.weight;
+                    darken(blend.b);
                     items.push_back(it);
                     it.alpha = 1;
                 }
                 it.model = own_skyline_.get();
+                std::fill_n(it.color_tint, 3, 1.0f);
             }
         }
         items.push_back(it);
@@ -1297,10 +1301,12 @@ bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const rend
         render::DrawItem it{time_skies_[size_t(blend.a)].get(), render::translate(eye) * render::scale({200 / radius, 200 / radius, 200 / radius}), 0};
         it.background = it.in_order = it.depth_reset = it.no_fog = true;
         it.draw_distance = 0;
+        std::copy_n(kTimeSkies[blend.a].gain, 3, it.color_tint);
         items.push_back(it);
         if (blend.weight > 0 && blend.a != blend.b) {
             it.model = time_skies_[size_t(blend.b)].get();
             it.alpha = blend.weight;
+            std::copy_n(kTimeSkies[blend.b].gain, 3, it.color_tint);
             items.push_back(it);
         }
     } else if (env_sky_) {

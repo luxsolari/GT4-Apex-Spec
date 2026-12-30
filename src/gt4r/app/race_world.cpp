@@ -712,7 +712,7 @@ std::optional<race::TimeLook> RaceWorld::time_look() const {
 
 // The cars' lamps and shadows by the time's look: the lamps as Special Stage Route 5 has them at night (its Env0: lights 1, brake
 // and tail 0.6, the headlamps' light 0.75) times the look's, the shadow's alpha times its. Given again only when the look has
-// moved a step (a new shadow builds the car's shadow model again).
+// moved a step. The shadow models are built at the first step only; after it, only their strength moves.
 // The headlamps' own light on the road (a strip at the bumper) as Special Stage Route 5 has it.
 // Ours, for a time of day: a fan of light this long, so the chase view sees it past the car.
 // And the lamps' glows, times Route 5's strengths.
@@ -723,11 +723,13 @@ float night_share(const race::TimeLook& l) { return std::clamp((0.8f - l.gamma[0
 constexpr float kNightGlow = 2.0f; // times, in full dark
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
+constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
 
 void RaceWorld::apply_time_look(const race::TimeLook& l) {
     const int level = int(std::lround(night_share(l) * 40)) * 10000 + int(std::lround(l.lamps * 40)) * 100 + int(std::lround(l.shadow * 40));
     if (level == tod_level_) return;
+    const bool first = tod_level_ < 0;
     tod_level_ = level;
     for (TodCar& c : tod_cars_) {
         if (tod_lamps_) {
@@ -736,9 +738,10 @@ void RaceWorld::apply_time_look(const race::TimeLook& l) {
         }
         c.visual->set_lamp_level(l.lamps > kLampsOn ? 1 : 0);
         if (!c.has_shadow) continue;
-        race::CarVisual::Shadow sh = c.shadow;
-        sh.alpha = c.shadow.alpha * l.shadow;
+        c.visual->set_shadow_strength(l.shadow);
+        if (!first) continue;
         // (The headlamps' light is full lighting's spotlights, not a picture on the road: set_effects.)
+        race::CarVisual::Shadow sh = c.shadow;
         sh.headlamps = 0.0f;
         c.visual->set_shadow(sh);
     }
@@ -3081,6 +3084,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         const render::DrawOptions::PostGrade g = race::correction_grade(l->gamma.data(), 0, l->white, l->saturation, 255);
         for (int i = 0; i < 3; ++i) o.cinema.sun_scale[i] = o.cinema.sky_scale[i] = std::pow(float(g.table[128][size_t(i)]) / 128.0f, 2.2f);
         o.cinema.auto_exposure = false;
+        o.cinema.night_dim = kNightDim * night_share(*l);
         // The sun by the clock (ours): up from the east at six, highest at half past twelve, down at seven; its bearing turns
         // from the course's own shadows'. Outside those hours a moon stands where the light came from at midday.
         const float hour = std::fmod(clock_hour(), 24.0f);

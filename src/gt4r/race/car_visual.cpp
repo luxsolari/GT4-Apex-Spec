@@ -2444,13 +2444,14 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
                 cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha,
                      own >= 0 ? lamp_shadows_[size_t(own)].get() : shadow_[0].get(), k.radius);
             }
-        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f, shadow_[0].get(), kSunRadius);
+        } else cast(shadow_look_.shear, (light ? light->shadow : 1.0f) * shadow_strength_, shadow_[0].get(), kSunRadius);
     }
     if (shadow_[1]) {
         render::DrawItem it{shadow_[1].get(), ground, 0};
         // Where the shadow maps stand in for the thrown shape, the shadow under the car is drawn at 0.85: dark enough
         // that the car still sits on the road.
         if (skip_cast_shadow) it.alpha = 0.85f;
+        it.alpha *= shadow_strength_;
         items.push_back(it);
     }
     if (shadow_[2] && !skip_headlamp_pool) items.push_back({shadow_[2].get(), ground, 0});

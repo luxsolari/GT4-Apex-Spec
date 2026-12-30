@@ -1,5 +1,45 @@
 # Journal
 
+## 2026-12-29 — Dusk and dawn hitches fixed: shadows are no longer rebuilt per light step (uncommitted)
+
+- `apply_time_look` builds the cars' shadows at the first step only; after it, `CarVisual::set_shadow_strength` scales them as they are drawn (the lamps' own throws are unchanged).
+- Measured with a temporary timer, headless, 23 cars from 18:30 at x60: before, 62 steps of 12.5 ms mean (15.0 max); after, 17.4 ms once at the start and under 0.01 ms for each of 63 later steps. The timer is removed.
+- Verified: build; stills at 08:00 and 18:30 differ from the old code's by at most 3 levels; no-disc tests 569 run, the same 11 failed checks (simulated input).
+- Open: not yet playtested at dusk or dawn. Logged worst frames were 25-35 ms, more than this step alone, so some cost may remain.
+
+## 2026-12-29 — Playtest recording: hitches at dusk and dawn (analysis only)
+
+- 30 min Nurburgring, x60 clock, 23 cars (`build/playtest/20261229-230142`). Race frame interval mean 3.41 ms, median 2.67, p99 9.36, worst 79.55.
+- 25-35 ms frames cluster at dusk and dawn (79 and 75 logged lines not next to a screenshot; 0 at full night).
+- Likely cause (correlation and code, not yet timed): `RaceWorld::apply_time_look` calls `CarVisual::set_shadow` for every car at each look step, which rebuilds that car's shadow GPU models.
+- Screenshots: night dark as intended, no sky stripes seen in the two checked at full size; the mirror is almost black at night.
+
+## 2026-12-29 — Playtest recorder (`build/playtest/monitor.ps1`, not tracked)
+
+- Starts the worktree's exe with `--stats --visible` and `GT4R_PROFILE=1`; records frame stats, CPU/GPU load, the game log and screenshots (timed and after slow frames, only while the game is in front), one folder per run.
+- Verified with a headless run: stats, load and log written. Not tested: screen capture of the full-screen game.
+
+## 2026-12-29 — Darker night, trimmed headlamps, sky banding (branch `claude/night-tuning` from `sky-cycle`, uncommitted)
+
+- Time-of-day races take 82 % of the unlit picture away in full dark (`kNightDim`, `race_world.cpp`); headlamp and dither changes are in the engine (see its journal).
+- Banding cause: `paint_sky` put the night gain (0.07) into 8-bit texels. The night panorama has 983 colours down the sky, the screen showed 17. The gain is now the sky draw's `color_tint`, in the picture and in the cars' reflections.
+- Verified (Windows/Vulkan): build; no-disc tests 569 run, 11 failed checks in the two simulated-input tests; Nurburgring stills 22:00 and 12:00, longest flat sky run 56 -> 8 px (night), 23 -> 9 px (day); road ahead 42.8 -> 38.8, unlit fence 12.3 -> 6.9 (mean level).
+- Open: not driven; motion, rain, other courses, the course's own sky without a time of day, disc test suite. The player's car is near black from behind at 22:00.
+- Build note: this worktree's path is too long to unpack spirv-cross; configured with `FETCHCONTENT_SOURCE_DIR_*` at the main checkout's `build/_deps`.
+
+## 2026-12-29 — Playtest of `sky-cycle`: night light and frame time diagnosed (read-only, nothing changed)
+
+- User: night has an artificial base light; headlamps right but want slightly less width, intensity and range; frame rate very variable.
+- From code: the night grade runs after lighting (`view3d.cpp`, `grade_after_cinema`), so it cannot darken unlit surfaces without dimming lamps; `cinema_lighting.frag` also boosts bright scenery texels at night. RT shadows cover only the first 16 lights (`kMaxRtLights`); beams have 220 m range and every car gets them, up to 48 lights.
+- Log (23 cars, whole race, day and night mixed): frame interval mean 4.77 ms, p99 9.71, worst 24.25; vsync off, no cap.
+- Open: awaiting the user's go-ahead on the plan; no visual check or per-pass GPU timing yet.
+
+## 2026-12-29 — Windows rebuild of `sky-cycle` for playtesting (no code changes)
+
+- Release build of `sky-cycle` `be259137` in the main checkout's existing VS 2022 `build/`: `build/Release/gt4r.exe`.
+- Verified on Windows: build exit 0; no-disc tests 569 run, 11 failed checks (failures shown are in the two simulated-input tests); headless `--screen race --shot` on a scratch copy of the user's config exits 0 and draws the course/car picker. No race frame or night lighting was rendered.
+- Open: driving, night lighting on Vulkan; disc suite not run. `sky-cycle` does not contain the Apex-Spec rename on `master`.
+
 ## 2026-12-29 — Applied: beam cut-off fix, night honours ray tracing Off (committed and pushed for the desktop)
 
 - One headlamp pattern traced or not (`race_world.cpp`: `ray_traced` always on, `kTodThrow` 3.5 alone); `race_world.h` no longer forces RT Shadows at night; engine shader (see its journal). Spec `time_of_day_events.md` updated.

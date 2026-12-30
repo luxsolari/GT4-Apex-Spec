@@ -13,7 +13,7 @@ namespace gt4r::race {
 struct TimeSky {
     const char* name;
     float hour;
-    float gain[3]; // the picture darkened to its hour, by channel
+    float gain[3]; // the picture darkened to its hour, by channel: put on the sky's draw, not into its texels
     float saturation;
 };
 inline constexpr int kTimeSkyCount = 13;

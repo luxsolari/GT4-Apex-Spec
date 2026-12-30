@@ -65,7 +65,9 @@ bool load(const std::string& path, Panorama& p) {
     return true;
 }
 
-// The panorama's colour towards `d`, at the sky texels' half brightness (the game doubles the picture), in the sky's look.
+// The panorama's colour towards `d`, at the sky texels' half brightness (the game doubles the picture), in the sky's
+// saturation. The sky's gain is left to the draw (DrawItem::color_tint): taken off here, a night sky's 0.07 left only a
+// few of the texels' 256 levels, which showed as bands.
 u32 sample(const Panorama& p, const float d[3], const TimeSky& sky) {
     const float az = std::atan2(d[2], d[0]), el = std::atan2(d[1], std::hypot(d[0], d[2]));
     float u = az / (2 * kPi);
@@ -83,7 +85,7 @@ u32 sample(const Panorama& p, const float d[3], const TimeSky& sky) {
     }
     const float grey = 0.299f * rgb[0] + 0.587f * rgb[1] + 0.114f * rgb[2];
     u32 out = 0xFF000000u;
-    for (int k = 0; k < 3; ++k) out |= u32(std::clamp((grey + (rgb[k] - grey) * sky.saturation) * sky.gain[k], 0.0f, 255.0f) + 0.5f) << (8 * k);
+    for (int k = 0; k < 3; ++k) out |= u32(std::clamp(grey + (rgb[k] - grey) * sky.saturation, 0.0f, 255.0f) + 0.5f) << (8 * k);
     return out;
 }
 
