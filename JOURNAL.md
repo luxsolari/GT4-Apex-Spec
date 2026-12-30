@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Forks pushed, merged branches closed
+
+- Pushed: engine `master` (b08ec383) to `luxsolari/GT3-lux`, game `master` to `luxsolari/GT4-Apex-Spec`, both fast-forward. Lux playtested the build first and called it good; performance is left for a separate task.
+- Deleted: the fully merged branches, local and on both forks. No open upstream pull request of ours depended on them.
+- Kept: `sky-cycle`, `claude/fuel-load-tyre-handling-bb4444`, `claude/project-rename-fork-908e25` (checked out in worktrees), and `pr-818` (an older copy of an upstream pull request, since rewritten there).
+- Open: the rename worktree holds uncommitted work that makes the launch update check off by default; `master` still has it on. Upstream has newer commits (engine v0.12.0, game v0.5.0), not synced.
+
 ## 2026-12-30 — Playtest of the merge: beams, texture packs and skies "lost" (data folder, not code)
 
 - Cause: the fork's rename (31033781) moved the user data folder from `GT4Revisited` to `GT4ApexSpec`. The playtest branch before the merge did not have that commit, so the merged build started on an empty folder: no mods, no skies, default lighting.
