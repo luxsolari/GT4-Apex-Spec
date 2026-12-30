@@ -101,6 +101,9 @@ void CourseAhead::want(const gt3r::Vfs* vfs, gt3r::render::GpuContext* gpu, std:
         std::lock_guard lock(job_->mutex_);
         job_->dropped_ = true;
     }
+    // Before the thread: the course keeps the triangles ray tracing is built from. Whether the race will trace is not known
+    // yet (its hour, its settings), and a course without them leaves the headlamps dark.
+    gpu->set_ray_tracing(true);
     std::unique_ptr<CourseJob> job(new CourseJob(*vfs, std::move(course), kNoSection));
     job->asked_ = std::move(asked);
     try {

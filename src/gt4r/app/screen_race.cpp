@@ -28,6 +28,7 @@
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/options_tiles.h"
 #include "gt4r/app/consumption_options.h"
+#include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/qualifying_button.h"
 #include "gt4r/app/replay_picture.h"
 #include "gt4r/app/race_common.h"
@@ -1037,6 +1038,7 @@ public:
         if (setup.skill[0])
             for (size_t i = 1; i < ws.pace.skill_corner.size() && i < size_t(setup.cars); ++i)
                 ws.pace.skill_corner[i] = setup.skill[0], ws.pace.skill_brake[i] = setup.skill[1], ws.pace.skill_throttle[i] = setup.skill[2];
+        if (setup.online) ws.fuel_rules = setup.online->rules.fuel_rules, ws.read_start_fuel = false;
         if (setup.online) ws.lan_wear = setup.online->rules.tire_wear ? 1 : 0, ws.lan_boost = setup.online->rules.boost;
         else ws.lan_wear = setup.lan_wear, ws.lan_boost = setup.boost;
         ws.tod_hour = setup.tod_hour, ws.tod_speed = setup.tod_speed;
@@ -1101,6 +1103,7 @@ public:
             if (setup.online && i > 0) { // (its owner's gearbox, aids and condition)
                 const net::RaceCar& c = setup.online->cars[setup.online_order[size_t(i)]];
                 e.automatic = c.automatic, e.asm_on = c.asm_on, e.tcs_on = c.tcs_on, e.wheel_aid = c.wheel_aid, e.driver = c.driver, e.condition = c.condition, e.wing = c.wing;
+                e.start_litres = c.start_litres;
                 e.remote = !(c.cpu && setup.online->host); // (the host's machine drives the CPU cars)
                 if (!e.remote) {
                     const net::CpuDriver d = net::unpack_cpu_driver(c.cpu_driver);
@@ -4065,7 +4068,7 @@ public:
             grade = picture_settings(replaying_ || watched_).grade();
             if (const gt3r::race::SunParams& env = world_->course().env(); env.has_env && env.grade)
                 grade = race::correction_grade(env.grade_g.data(), env.grade_black, env.grade_white, env.saturation, 235), grade.on = true;
-            else if (const std::optional<race::TimeLook> tod = world_->time_look()) {
+            else if (const std::optional<race::TimeLook> tod = world_->time_look(); tod && !world_->tints_by_item()) {
                 // Ours: the time of day's look on the screen settings' correction.
                 const race::PictureSettings::Correction c = picture_settings(replaying_ || watched_).correction();
                 float g[3];
@@ -6569,6 +6572,15 @@ public:
             qualifying_button_.tidy(*menus_, qualifying_available());
             if (painter_) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
+            // Ours: the hour a race with a time of day starts at, in a plate at the top.
+            if (setup_.tod_hour >= 0 && !option_ && !race_->has_run()) {
+                const int minutes = int(setup_.tod_hour * 60.0f) % (24 * 60);
+                char line[24];
+                std::snprintf(line, sizeof line, "Start time  %02d:%02d", minutes / 60, minutes % 60);
+                const float w = Ui::text_width(line) + 16, px = std::floor((ui.width() - w) / 2);
+                ui.fill_round(px, 8, w, 20, 4, Color{0, 0, 0, 160});
+                ui.text(px + 8, 13, line, colors::kText);
+            }
             if (field_page) {
                 const auto count = int(menu::quick_work(menus_->game()).rows.size());
                 const std::string hint = Ui::expand_prompts("{L1}/{R1}  " + std::to_string(quick_first_ + 1) + "-" +
@@ -6627,6 +6639,14 @@ public:
                     hud_state_.caption_title = caption_title_, hud_state_.caption_artist = caption_artist_;
                 } else {
                     caption_for_.clear();
+                }
+                // Ours: the clock, from the same hour as the light.
+                hud_state_.clock.clear();
+                if (race_->world().time_look()) {
+                    const int minutes = int(race_->world().clock_hour() * 60.0f) % (24 * 60);
+                    char clock[8];
+                    std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+                    hud_state_.clock = clock;
                 }
                 hud_->draw(ui, hud_state_);
                 // The gap's car picture beside a section time (RaceCarIconDisplay 0x2D14, set by 0x3A1098): the other car's
@@ -8606,6 +8626,7 @@ private:
             options_tiles_.tidy(*menus_);
             consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
             send_menu_keys(*menus_, m);
+            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
@@ -10057,6 +10078,7 @@ private:
     menu::Runtime* menus_ = nullptr;    // the race's menus run on these (from the menus that asked)
     OptionsTiles options_tiles_;        // the Options' Screen and Settings tiles there
     ConsumptionOptions consumption_options_;
+    FuelSetup fuel_setup_;
     std::unique_ptr<menu::Runtime> own_menus_; // a scripted run's
     std::string sequence_;              // the race sequence ("single_race")
     std::unique_ptr<MenuPainter> painter_;
