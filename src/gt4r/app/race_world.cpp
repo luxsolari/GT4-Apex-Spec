@@ -3175,7 +3175,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     o.cinema.wet_road = setup_.course.find("wet") != std::string::npos || setup_.course.find("rain") != std::string::npos;
     o.cinema.night_course = gt3r::race::night_course(m.lamps.count(), night_, m.sun.params().enabled, o.light_diffuse, o.light_ambient);
     // (a time of day's dark hours: no sun, the night's lighting)
-    if (const std::optional<race::TimeLook> l = time_look(); l && night_share(*l) > 0.5f) o.cinema.night_course = true;
+    if (const std::optional<race::TimeLook> l = time_look()) {
+        const float t = std::clamp((night_share(*l) - 0.2f) / 0.6f, 0.0f, 1.0f);
+        o.cinema.night = t * t * (3 - 2 * t); // (blended: a switch changed the cars' reflections in one picture)
+    }
     // Lamps light the scenery's own colour in every race. A night course's vertex colours hold its baked night lighting,
     // so there the texture alone stands for the surface (until those courses are reworked).
     o.cinema.albedo_vertex_color = !night_;
