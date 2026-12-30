@@ -1,5 +1,10 @@
 # Journal
 
+## 2026-12-30 — Performance and shadow work merged and pushed
+
+- Engine `master` (388c9938) to `luxsolari/GT3-lux`, game `master` to `luxsolari/GT4-Apex-Spec`, both fast-forward. The working branches are pushed too. Nothing sent upstream.
+- Open: Lux asked for the push before driving the build. If flicker or a crash shows up, try `GT3R_AUX_THREAD=0` first.
+
 ## 2026-12-30 — Day races faster: G-buffer recorded on a second thread (engine submodule)
 
 - Visible window, no frame cap, 16 cars at the Nurburgring: day 6.55 -> 5.43 ms a frame, night 6.89 -> 5.93 ms. `GT3R_AUX_THREAD=0` turns it off.
