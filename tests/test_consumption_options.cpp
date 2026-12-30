@@ -50,6 +50,23 @@ TEST(consumption_native_options_disc) {
             CHECK(saved == 1 && value.tires == -1 && value.fuel == 0 && f.clean());
             const auto bounds = pane->screen_rect();
             CHECK(bounds.y >= 0 && bounds.y + bounds.h < 438);
+            if (std::string(name) != "RaceRoot") continue;
+            // From an event's page: its own section, kept only while it differs from the GT mode's.
+            const auto event = [&](bool change) {
+                f.rt->open_page(page, true);
+                f.rt->settle();
+                options.tidy(*f.rt, config, [&] { ++saved; }, false, "event.test");
+                if (change) pane->child("TimeOfDay")->child("OptionMenu")->set("index", script::Value::integer(8));
+                else pane->child("TimeOfDay")->child("OptionMenu")->set("index", script::Value::integer(0));
+                f.rt->set_focus(*page, pane->child("Buttons")->child("OK"));
+                f.press({menu::Key::Accept});
+                options.tidy(*f.rt, config, [&] { ++saved; }, false, "event.test");
+            };
+            event(true);
+            const auto own = race::Conditions::load(config, "event.test", "races");
+            CHECK(own.time == 8 && own.hour() == 22.0f && race::Conditions::load(config, "races").time == 0);
+            event(false);
+            CHECK(!config.get("event.test", "time_of_day") && !config.get("event.test", "fuel_consumption_rate"));
         }
     }
 }

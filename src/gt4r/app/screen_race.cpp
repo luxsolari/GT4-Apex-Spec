@@ -72,6 +72,7 @@
 #include "gt4r/race/opponent_class.h"
 #include "gt4r/race/field_size.h"
 #include "gt4r/race/arcade_options.h"
+#include "gt4r/race/conditions.h"
 #include <random>
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/split_lists.h"
@@ -252,6 +253,7 @@ struct Setup {
     int demo_skip = 0;       // its steps run unseen first (`skip`)
     bool solo = false;       // a run alone (a recorded free run's)
     float tod_hour = -1, tod_speed = 0; // ours: `tod=<hour>`, `tod_speed=<x>`: the time of day (RaceStart::tod_hour)
+    int fuel_load = 0;                  // ours: the players' start fuel, percent (race/conditions.h)
     std::vector<int> opponent_tires; // ours: each opponent's tire kind (RaceStart::opponent_tires)
     int boost = 0, lan_wear = -1; // ours: the custom race's catch-up and legacy tire wear (RaceStart::boost, ::lan_wear)
     std::optional<race::Consumption> fixed_consumption; // ours: the custom race's own rates (RaceStart::consumption)
@@ -1099,7 +1101,7 @@ public:
         if (setup.online) ws.fuel_rules = setup.online->rules.fuel_rules, ws.read_start_fuel = false;
         if (setup.online) ws.lan_wear = setup.online->rules.tire_wear ? 1 : 0, ws.lan_boost = setup.online->rules.boost;
         else ws.lan_wear = setup.lan_wear, ws.lan_boost = setup.boost;
-        ws.tod_hour = setup.tod_hour, ws.tod_speed = setup.tod_speed;
+        ws.tod_hour = setup.tod_hour, ws.tod_speed = setup.tod_speed, ws.fuel_load = setup.fuel_load;
         ws.bspec_book = setup.bspec_book, ws.bspec_course_marks = setup.bspec_course_marks, ws.bspec_course_known = setup.bspec_course_known;
         ws.bspec_info = setup.bspec_info;
         ws.event_row = setup.event_row;
@@ -5935,6 +5937,7 @@ public:
                         setup_.event_row = e->bytes;
         }
         select_consumption(app);
+        select_conditions(app);
         // A saved replay: its course and cars, then its steps played.
         std::optional<race::ReplayFile> saved;
         if (!setup_.entries_file.empty()) load_entries(app, setup_);
@@ -8682,6 +8685,7 @@ private:
         }
         setup_.options = menus_->game().options;
         select_consumption(app_);
+        select_conditions(app_);
         menu::GameSettings next = menu::settings_from(setup_.options);
         // Only changed options replace choices already made for this race, including Quick Tune and a custom lap count.
         if ((sequence_ == "single_race" || sequence_ == "time_trial") && !menus_->is_prologue()) {
@@ -8725,6 +8729,10 @@ private:
     void start_run(bool watched, bool demo = false, bool shown = false) {
         quick_ = false;
         leaving_ = false; // (an Exit of an earlier run on this screen: this run may be suspended again)
+        // (a changed time of day or start fuel builds the race again: the skies and the tanks are set as it is built)
+        if (race_ && (race_->world_setup().tod_hour != setup_.tod_hour || race_->world_setup().tod_speed != setup_.tod_speed ||
+                      race_->world_setup().fuel_load != setup_.fuel_load))
+            resumed_ = true;
         if (!rebuild_resumed(app_)) return app_.pop();
         spectator_ = watched;
         demo_ = demo;
@@ -8991,14 +8999,14 @@ private:
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
             options_tiles_.tidy(*menus_);
-            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section());
             send_menu_keys(*menus_, m);
             fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
             options_tiles_.tidy(*menus_); // (drawn as ours after the page's own changes this picture)
-            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section());
             menu::turn_grid_rows(*menus_, grid_time_ += dt);
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
             else if (tile == OptionsTiles::Tile::Controller) return app.push(make_controls_screen(app, 0, true, ControlsSection::Top, running_game_options(menus_->game())));
@@ -9516,11 +9524,30 @@ private:
         else if (setup_.fixed_consumption) values = *setup_.fixed_consumption;
         else if (app.db() && !app.db()->prologue()) {
             if (sequence_.empty() || sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
-            else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice")
+            else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice") {
                 values = race::Consumption::load(app.config(), "races");
+                if (const std::string own = event_section(); !own.empty() && app.config().get(own, "tire_wear_rate"))
+                    values = race::Consumption::load(app.config(), own.c_str());
+            }
         }
         values.store(setup_.options);
         if (menus_) values.store(menus_->game().options);
+    }
+
+    // The config section of a Gran Turismo event's own rates and conditions ("" elsewhere).
+    std::string event_section() const {
+        const bool event = sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice";
+        return event && !setup_.race.empty() && !setup_.online && !setup_.is_quick_race ? "event." + setup_.race : std::string();
+    }
+
+    // Time of day, clock and start fuel by Arcade's or Gran Turismo mode's options (Quick race and online set their own).
+    void select_conditions(App& app) {
+        if (setup_.online || setup_.is_quick_race || setup_.world_record || !app.db() || app.db()->prologue()) return;
+        race::Conditions c;
+        if (sequence_ == "single_race") c = race::Conditions::load(app.config(), "arcade");
+        else if (const std::string own = event_section(); !own.empty()) c = race::Conditions::load(app.config(), own, "races");
+        else return;
+        setup_.tod_hour = c.hour(), setup_.tod_speed = c.clock(), setup_.fuel_load = c.fuel_load;
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its

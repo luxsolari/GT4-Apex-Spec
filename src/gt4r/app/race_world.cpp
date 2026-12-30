@@ -1,5 +1,6 @@
 #include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/race_world.h"
+#include "gt4r/race/conditions.h"
 #include "gt4r/race/fuel_tanks.h"
 #include "gt4r/race/consumption.h"
 #include "gt4r/race/picture_settings.h"
@@ -816,7 +817,9 @@ void RaceWorld::build_simulation() {
     if (!playing_ && setup_.read_start_fuel)
         for (size_t i = 0; i < setup_.entries.size(); ++i) {
             WorldEntry& e = setup_.entries[i];
-            e.start_litres = i < size_t(setup_.players) ? u8(FuelSetup::saved(app_.config(), e.label)) : 0;
+            const race::Conditions chosen{0, 0, setup_.fuel_load};
+            e.start_litres = i >= size_t(setup_.players) ? 0
+                : u8(chosen.litres(e.tank_litres) ? chosen.litres(e.tank_litres) : FuelSetup::saved(app_.config(), e.label));
             if (e.start_litres) LOG_INFO("Drive: %s: %d L of fuel chosen for the start", e.label.c_str(), e.start_litres);
         }
     // (the log begins again with what the race is built from; a record playing back keeps its own)

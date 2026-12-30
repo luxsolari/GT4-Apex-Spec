@@ -118,6 +118,7 @@ struct WorldSetup {
     // Ours (a custom race's time of day: race/time_of_day.h): the clock's hour at the start (-1: the course's own look) and
     // its speed over the race's (0: standing). A night course keeps its own.
     float tod_hour = -1, tod_speed = 0;
+    int fuel_load = 0; // the players' start fuel, percent of the tank (race/conditions.h); 0: the car's setting
     int laps = 0;       // the race's laps (the pit stops' last lap; 0 a run without an end)
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches (race/spec_ii_switches.h); none on another disc. Not in a race's record: how it is seen and heard alone
     int players = 1;    // the first cars are players' (two in the two-player battle), the others the computer's
