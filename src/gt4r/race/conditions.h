@@ -23,6 +23,11 @@ struct Conditions {
     static constexpr const char* load_labels[] = {"Car setting", "100%", "75%", "50%", "25%", "10%"};
     static constexpr int load_count = 6;
 
+    void store(gt3r::IniDocument& config, const std::string& section) const {
+        config.set(section, "time_of_day", time_key(time));
+        config.set(section, "time_speed", std::to_string(int(speed_value(speed))));
+        config.set(section, "fuel_load", std::to_string(fuel_load));
+    }
     static int load_index(int percent) {
         for (int i = 0; i < load_count; ++i) if (loads[i] == percent) return i;
         return 0;

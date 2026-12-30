@@ -135,7 +135,7 @@ private:
         enum : int { Start = kPageStart, Lobby = kPageLobby, Cars = kFirstSidePage, Courses, Rules, Tires, Tuning, Cpu, Assists, Grid, Driver };
     };
     // Our rows of the lobby page.
-    enum Row { kWear, kBoost, kRules, kAllowedTires, kColor, kTires, kTuning, kGearbox, kAsm, kTcs, kAssists, kFuel };
+    enum Row { kWear, kBoost, kRules, kAllowedTires, kColor, kTires, kTuning, kGearbox, kAsm, kTcs, kAssists, kFuel, kTime, kSpeed, kLoad };
     enum StartRow { kStartAsm, kStartTcs };
 
     // ---- The disc and the saved game.
@@ -639,8 +639,8 @@ private:
     }
 
     Layout lobby_layout() const override {
-        if (saved_assists_) return {{}, {kWear, kFuel, kBoost, kRules, kAllowedTires}, {kColor, kTires, kTuning, kGearbox, kAssists}};
-        return {{}, {kWear, kFuel, kBoost, kRules, kAllowedTires}, {kColor, kTires, kTuning, kGearbox, kAsm, kTcs}};
+        if (saved_assists_) return {{}, {kWear, kFuel, kLoad, kTime, kSpeed, kBoost, kRules, kAllowedTires}, {kColor, kTires, kTuning, kGearbox, kAssists}};
+        return {{}, {kWear, kFuel, kLoad, kTime, kSpeed, kBoost, kRules, kAllowedTires}, {kColor, kTires, kTuning, kGearbox, kAsm, kTcs}};
     }
 
     LobbyRow lobby_row(int id) override {
@@ -659,6 +659,12 @@ private:
             r = lobby_row_of(kFuel, "Fuel consumption", race::Consumption::labels[race::Consumption::index(race.consumption.fuel)], host, host,
                              race.consumption.fuel < 0 ? "Original: the game's rules" : "Host's rate for every car");
             break;
+        case kLoad:
+            r = lobby_row_of(kLoad, "Starting fuel", race.conditions.fuel_load ? race::Conditions::load_labels[race::Conditions::load_index(race.conditions.fuel_load)] : "Car setting",
+                             host, host, "Every car's tank at the start");
+            break;
+        case kTime: r = lobby_row_of(kTime, "Time of day", race::time_name(race.conditions.time), host, host, "Daytime courses"); break;
+        case kSpeed: r = lobby_row_of(kSpeed, "Time speed", race::speed_name(race.conditions.speed), host, host, "How fast the day goes by"); break;
         case kBoost: r = lobby_row_of(kBoost, "Boost", kBoostNames[std::clamp(race.boost, 0, 2)], host, host); break;
         case kRules:
             r = lobby_row_of(kRules, "Car rules", capitalized(net::limits_summary(rules, power_factor_, power_name_)), true, false,
@@ -717,6 +723,18 @@ private:
     void row_action(int id, int h, bool cross) override {
         const bool host = net::lobby().host(), ready = my_ready();
         switch (id) {
+        case kLoad:
+        case kTime:
+        case kSpeed: {
+            if (!host || (!h && !cross)) break;
+            race::Conditions& c = rules_.conditions;
+            const int way = h < 0 ? -1 : 1;
+            if (id == kTime) c.time = std::clamp(c.time + way, 0, race::kTimeCount - 1);
+            else if (id == kSpeed) c.speed = std::clamp(c.speed + way, 0, race::kSpeedCount - 1);
+            else c.fuel_load = race::Conditions::loads[std::clamp(race::Conditions::load_index(c.fuel_load) + way, 0, race::Conditions::load_count - 1)];
+            settings_changed();
+            break;
+        }
         case kWear:
         case kFuel: {
             if (!host || (!h && !cross)) break;
@@ -1840,6 +1858,7 @@ private:
         limits_.aspiration = u8(std::clamp(number("aspiration", 0), 0, net::kAspirationRules));
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
         rules_.consumption = race::Consumption::load_online(cfg);
+        rules_.conditions = race::Conditions::load(cfg, "online");
         rules_.tire_wear = rules_.consumption.tires > 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
@@ -1889,6 +1908,7 @@ private:
         cfg.remove("online", "tire_wear"); // (migrated to tire_wear_rate)
         cfg.set("online", "tire_wear_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.tires)]);
         cfg.set("online", "fuel_consumption_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.fuel)]);
+        rules_.conditions.store(cfg, "online");
         cfg.set("online", "boost", std::to_string(rules_.boost));
         cfg.set("online", "grid_order", std::to_string(int(grid_)));
         cfg.set("online", "gearbox", automatic_ ? "at" : "mt");

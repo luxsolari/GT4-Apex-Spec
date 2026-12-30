@@ -142,6 +142,11 @@ Bytes encode_member(const Member& m, bool host) {
     }
     // And the fuel rules its game runs: u8 'U', u8 the revision, u8 the start fuel.
     if (m.consumption_rates && m.fuel_rules) w.u8_('U'), w.u8_(m.fuel_rules), w.u8_(m.start_litres);
+    // Then the race's conditions: u8 'D', u8 the time of day, u8 the clock's speed, u8 the start fuel (the host's).
+    if (m.consumption_rates && m.fuel_rules && m.conditions) {
+        const race::Conditions c = host ? m.rules.conditions : race::Conditions{};
+        w.u8_('D'), w.u8_(u8(c.time)), w.u8_(u8(c.speed)), w.u8_(u8(c.fuel_load));
+    }
     return w.data;
 }
 
@@ -221,7 +226,18 @@ std::optional<Member> decode_member(ByteSpan data) {
         if (flags & 1) m.rules.consumption = {tires, fuel};
         next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
     }
-    if (next == 'U') m.fuel_rules = r.u8_(), m.start_litres = r.u8_();
+    if (next == 'U') {
+        m.fuel_rules = r.u8_(), m.start_litres = r.u8_();
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
+    }
+    if (next == 'D') {
+        m.conditions = true;
+        race::Conditions c;
+        c.time = r.u8_(), c.speed = r.u8_(), c.fuel_load = r.u8_();
+        if (c.time >= race::kTimeCount || c.speed >= race::kSpeedCount || race::Conditions::loads[race::Conditions::load_index(c.fuel_load)] != c.fuel_load)
+            return std::nullopt;
+        if (flags & 1) m.rules.conditions = c;
+    }
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -254,6 +270,7 @@ void Lobby::begin(const std::string& account) {
     mine_ = Member{};
     mine_.account = account, mine_.cpu_cars = mine_.grid_order = true, mine_.expanded_field = true;
     mine_.consumption_rates = true;
+    mine_.conditions = true;
     mine_.fuel_rules = sim::kFuelRulesCurrent;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), fetched_.clear(), cpu_.clear();
     next_round_ = 0;
@@ -716,6 +733,9 @@ std::string Lobby::waiting_for() {
     if (host_member().rules.consumption != race::Consumption{})
         for (int i = 0; i < count(); ++i)
             if (!heard(i) || !member(i).consumption_rates) return name(i) + ": a consumption-rate capable build is required";
+    if (host_member().rules.conditions != race::Conditions{})
+        for (int i = 0; i < count(); ++i)
+            if (!heard(i) || !member(i).conditions) return name(i) + ": a build with race conditions is required";
     if (count() + int(cpu_.size()) > 6)
         for (int i = 0; i < count(); ++i)
             if (!heard(i) || !member(i).expanded_field) return name(i) + ": a 32-car capable build is required";

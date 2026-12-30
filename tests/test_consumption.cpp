@@ -1,3 +1,4 @@
+#include "gt4r/race/conditions.h"
 #include "net_machines.h"
 #include "gt4r/race/consumption.h"
 #include "gt4r/race/telemetry.h"
@@ -142,4 +143,15 @@ TEST(consumption_session_and_restore_disc) {
     }
     CHECK(sim::suspend::snapshot_hash(sim::suspend::capture_snapshot(*fast, nullptr, nullptr, flow)) ==
           sim::suspend::snapshot_hash(sim::suspend::capture_snapshot(*resumed, nullptr, nullptr, restored)));
+}
+
+TEST(consumption_event_conditions_layers) {
+    const auto config = gt3r::IniDocument::parse(
+        "[races]\ntime_of_day=night\ntire_wear_rate=1\nfuel_load=50\n[event.x]\ntime_of_day=dawn\n");
+    const std::map<std::string, std::string> authored{{"time_of_day", "dusk"}, {"tire_wear_rate", "off"}, {"time_speed", "60"}};
+    const auto merged = race::event_conditions(config, "event.x", authored);
+    const auto c = race::Conditions::load(merged, "event");
+    CHECK(std::string(race::time_key(c.time)) == "dawn" && c.clock() == 60.0f && c.fuel_load == 50); // own, author's, mode's
+    CHECK(race::Consumption::load(merged, "event").tires == 0);                                      // the author's Off
+    CHECK(c.litres(80) == 40 && c.litres(0) == 0 && race::Conditions{}.litres(80) == 0);
 }

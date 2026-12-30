@@ -9547,8 +9547,13 @@ private:
 
     // Time of day, clock and start fuel by Arcade's or Gran Turismo mode's options (Quick race and online set their own).
     void select_conditions(App& app) {
-        if (setup_.online || setup_.world_record || !app.db() || app.db()->prologue()) return;
+        if (setup_.world_record || !app.db() || app.db()->prologue()) return;
         race::Conditions c;
+        if (setup_.online) { // (the host's)
+            c = setup_.online->rules.conditions;
+            setup_.tod_hour = c.hour(), setup_.tod_speed = c.clock(), setup_.fuel_load = c.fuel_load;
+            return;
+        }
         if (setup_.is_quick_race) { // (its own setup's choices; left as the course's, a mod event's author decides)
             const auto authored = authored_conditions(app);
             if (authored.empty() || setup_.tod_hour >= 0 || setup_.fuel_load) return;

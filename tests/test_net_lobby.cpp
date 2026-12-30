@@ -1091,3 +1091,14 @@ TEST(disc_net_cars) {
     std::printf("  %d cars, %d as garage cars with %d parts fitted, dirt tires on %d, snow on %d, chosen tires on %d\n", cars, garage, fitted, dirt, snow, tires);
     CHECK(fitted > 2000 && cars > 600 && tires > 400);
 }
+
+TEST(net_lobby_conditions_records) {
+    net::Member member;
+    member.consumption_rates = member.conditions = true, member.fuel_rules = 1;
+    member.rules.conditions = {8, 3, 50};
+    const auto host = net::decode_member(net::encode_member(member, true));
+    CHECK(host && host->conditions && host->rules.laps == member.rules.laps);
+    CHECK(host && host->rules.conditions == member.rules.conditions && host->fuel_rules == 1);
+    const auto guest = net::decode_member(net::encode_member(member, false));
+    CHECK(guest && guest->conditions && guest->rules.conditions == race::Conditions{});
+}

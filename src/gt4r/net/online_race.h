@@ -1,4 +1,5 @@
 #pragma once
+#include "gt4r/race/conditions.h"
 #include "gt4r/race/consumption.h"
 
 // An online race as the lobby hands it to the race screen (docs/specs/net.md "Lobby"): plain data.
@@ -45,6 +46,7 @@ struct RaceRules {
     int heavy = 0;          // LAN_heavy: the network's load
     int ghost_ping_ms = 150; // a pair whose round trip is above this does not collide (0: always collide)
     race::Consumption consumption; // host's independent tire/fuel overrides
+    race::Conditions conditions;   // host's time of day, clock and start fuel
     u8 fuel_rules = 0;             // the members' shared revision; 0 if any differs (sim/session.h kFuelRules*)
 };
 

@@ -822,6 +822,10 @@ void RaceWorld::build_simulation() {
                 : u8(chosen.litres(e.tank_litres) ? chosen.litres(e.tank_litres) : FuelSetup::saved(app_.config(), e.label));
             if (e.start_litres) LOG_INFO("Drive: %s: %d L of fuel chosen for the start", e.label.c_str(), e.start_litres);
         }
+    // (online, the host's start fuel: every car's, worked out alike on each machine from the shared tanks)
+    if (!playing_ && !setup_.read_start_fuel && setup_.fuel_load)
+        for (WorldEntry& e : setup_.entries)
+            if (const int litres = race::Conditions{0, 0, setup_.fuel_load}.litres(e.tank_litres)) e.start_litres = u8(litres);
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
     sim_ = nullptr;
