@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Launch update check off by default, brought into `master`
+
+- `Updates::enabled` defaults to off: upstream's relay answers with upstream's releases. A saved `[online] update_check` still wins, and *Check now* is unchanged.
+- The change and its docs were written on 2026-12-26 and left uncommitted in the rename worktree; applied here unchanged.
+- Verified: Release build of `gt4r` and `gt4r_tests`; no-disc 672 run, 11 failed checks (the simulated-input tests, as before). The default itself has no test and was not checked in the running game.
+- Open: the fork has no update notices of its own.
+
 ## 2026-12-30 — Forks pushed, merged branches closed
 
 - Pushed: engine `master` (b08ec383) to `luxsolari/GT3-lux`, game `master` to `luxsolari/GT4-Apex-Spec`, both fast-forward. Lux playtested the build first and called it good; performance is left for a separate task.

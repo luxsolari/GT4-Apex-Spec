@@ -4,7 +4,7 @@
 //
 // The check (net/version_check.h): one small message to the relay server with this game's version, platform and game id; the
 // answer is the latest release, the oldest version that may play online (min_online) and the release page. It runs
-// - at startup when config.ini [online] update_check is not "off" and a server has been chosen ([online] server: none is
+// - at startup when config.ini [online] update_check is set and not "off" and a server has been chosen ([online] server: none is
 //   contacted before the player chooses one);
 // - on Settings > Disc & saves > Check now (the chosen server, else the one the online page offers).
 // The last answer is kept in [online] update_latest, update_min_online, update_url, update_checked, so a start without a network
@@ -38,7 +38,7 @@ public:
     void check_now(App& app); // asked for (even with the startup check off)
     void poll(App& app);      // takes a finished answer (every frame)
 
-    static bool enabled(App& app); // [online] update_check (default on)
+    static bool enabled(App& app); // [online] update_check (default off in this fork)
     static void set_enabled(App& app, bool on);
     static std::string server(App& app); // the one asked: [online] server, else the offered one
 

@@ -44,7 +44,7 @@ Updates& updates() {
     return u;
 }
 
-bool Updates::enabled(App& app) { return gt3r::to_lower(app.config().get("online", "update_check").value_or("on")) != "off"; }
+bool Updates::enabled(App& app) { return gt3r::to_lower(app.config().get("online", "update_check").value_or("off")) != "off"; }
 
 void Updates::set_enabled(App& app, bool on) {
     app.config().set("online", "update_check", on ? "on" : "off");

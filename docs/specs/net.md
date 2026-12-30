@@ -643,7 +643,7 @@ game** it announces:
   and release page, with our id after the page (0.0.0 / 0.0.0 / no page while it lists none for us). A relay that does not
   (the public relay until the engine's relay with games is deployed there) answers its main game's versions without the
   id: that answer is not taken, and nothing is shown, as when nobody answers.
-- **When**: at startup when Settings > Disc & saves > *Check for updates* is *At startup* (the default) **and a server is
+- **When**: at startup when Settings > Disc & saves > *Check for updates* is *At startup* (off by default in this fork) **and a server is
   set** (`[online] server`: `gt3r.gameversions.com` while absent, none when empty), and on *Check now*, which
   asks the chosen server or else `gt3r.gameversions.com`. Scripted runs use only the kept answer unless
   `GT4R_UPDATE_CHECK=1`. A game started by a launcher that installs its releases (`RECOMPLAUNCHER=1`: `started_by_launcher`)

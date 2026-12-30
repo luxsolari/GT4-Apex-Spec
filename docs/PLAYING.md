@@ -481,8 +481,8 @@ shows which renderer the app chose.
   *Previous log* give you access to app data and the last two sessions (`gt4r.log` and `gt4r.prev.log`).
   Logs omit your account name from paths. Check the last line after an unexpected exit.
 
-  *Check for updates* defaults to *At startup* and uses the selected relay server. Choose *Manually* to
-  check only on demand. *Check now* uses the default server if you chose *None*. The page lists the
+  *Check for updates* defaults to *Manually* and uses the selected relay server. Choose *At startup* to
+  check at every launch. *Check now* uses the default server if you chose *None*. The page lists the
   installed version, latest version and minimum version for online play. A notice appears once per new
   release with *Download update*, *Later* and *Release notes*. Local and LAN play remain available.
   With `RECOMPLAUNCHER=1`, the launcher handles updates. *Online version check* only tells you when
