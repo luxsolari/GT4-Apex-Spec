@@ -3143,6 +3143,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 g.model = car_visuals_[i]->body_matrix(cars[i]);
                 g.k = m.brake_ramp(i, cars[i]);
                 g.brake_now = cars[i].brake_lamps;
+                const std::optional<race::TimeLook> now = time_look();
+                g.running = o.cinema.tier3 && (now ? now->lamps > kLampsOn : night_) ? 1.0f : 0.0f;
                 m.glow_cars.push_back(g);
             }
             // A time of day's glows go over the graded picture: the night grade would take them down to a third.

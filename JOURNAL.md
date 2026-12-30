@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-30 — Fixes from Lux's 14 screenshots
+
+- Running tail lamps after dark (full lighting only), brighter nearby cars, dim night dust, softer red glint on the bonnet.
+- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (same as before), engine 0 failures.
+- Open: not driven, not pushed.
+
 ## 2026-12-30 — Second playtest round: close-range tail-lights, shadow grain
 
 - Mirror flares and dusk/dawn confirmed good by Lux's drive.
