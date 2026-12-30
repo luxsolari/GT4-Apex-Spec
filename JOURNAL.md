@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Night work merged to `master`; upstream sync started, not finished
+
+- `claude/night-tuning` (with `sky-cycle` under it) is merged into `master`. Verified: Windows build; no-disc tests 569 run, the same 11 failed checks.
+- A/B on one dusk race (headless, 16 cars, two runs each side): the shadow change of the previous entry costs nothing extra; a slower second playtest drive is still unexplained.
+- Engine upstream (GT3 Revisited 3401e5a5) is merged on the engine's local branch `sync/upstream-20261230`, headers regenerated; not built, not pushed.
+- Game upstream (503 commits) not merged: 175 conflict hunks in 55 files, mostly `screen_race.cpp`, `screen_quick_race.cpp`, `screen_event_creator.cpp`, the start grid and its tests.
+
 ## 2026-12-29 — Dusk and dawn hitches fixed: shadows are no longer rebuilt per light step (uncommitted)
 
 - `apply_time_look` builds the cars' shadows at the first step only; after it, `CarVisual::set_shadow_strength` scales them as they are drawn (the lamps' own throws are unchanged).
