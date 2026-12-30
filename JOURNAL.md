@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Synced with upstream (0.5.0, engine 0.12.0); extra branches removed
+
+- Merged `upstream/master` in both repositories (3 commits each). Conflicts: README (kept the fork's text, added upstream's mod links) and the engine pointer. Engine now has an `upstream` remote (`matt-pulsipher/GT3-revisited`).
+- Removed every branch but `master`, local and on the forks, after checking each one's commits were in the fork's or upstream's `master` (`pr-818` was upstream PR 818, merged there). Other worktrees are left on detached HEADs, files untouched.
+- Verified: build; no-disc 673 run / 11 failed, disc 1125 run / 22 failed (same tests as before); engine tests 0 failures.
+- Open: the merged build has not been driven.
+
 ## 2026-12-30 — Performance and shadow work merged and pushed
 
 - Engine `master` (388c9938) to `luxsolari/GT3-lux`, game `master` to `luxsolari/GT4-Apex-Spec`, both fast-forward. The working branches are pushed too. Nothing sent upstream.

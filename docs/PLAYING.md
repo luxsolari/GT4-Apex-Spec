@@ -1573,6 +1573,11 @@ When a key is missing from `[menu]`, the game also looks for `category`, `short_
 in `[course]` and for `photo`, `thumb`, `map` and `logo` in `[pictures]`. The categories `circuit` and `road`
 mean `world` and `original` respectively.
 
+Online battle includes the course's menu details and referenced PNGs in the download.
+Keep the pictures inside the mod folder, at most 2048 pixels per side and 4 MiB each.
+The game rewrites picture paths for the downloaded copy. Players on older builds may need
+to update to join a race on a course with these settings.
+
 A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
 A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
 
@@ -1690,8 +1695,9 @@ A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web p
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
 server, and when it is not your own the game shows its name and asks first. The game registers the link for you each time it starts on Windows, Linux and macOS.
 
-Copies of two versions of the game may not meet: the page says which must be updated. The lobby's choices are kept in
-`config.ini`:
+Players joining by code need the same major and minor version. For example, 0.5 and 0.4 players
+cannot race together. For LAN or direct connections, use the same patch version too. The lobby
+shows who needs to update and keeps your choices in `config.ini`.
 
 ```
 [online]
