@@ -85,6 +85,7 @@ struct ModRaceRules {
     gt3r::rules::Options behavior;
     int opponent_cars = 0; // 0 listed pool, 1 player's class, 2 player's car
     bool qualifying = false;
+    std::map<std::string, std::string> conditions; // the file's rates, time of day and start fuel (race/conditions.h)
 };
 
 class ModEvents {

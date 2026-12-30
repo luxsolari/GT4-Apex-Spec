@@ -13,7 +13,7 @@ class ConsumptionOptions {
 public:
     // `event`: opened from a Gran Turismo event's page, whose own section the Race page then edits.
     void tidy(menu::Runtime& rt, gt3r::IniDocument& config, const std::function<void()>& save, bool online = false,
-              const std::string& event = {}) {
+              const std::string& event = {}, const std::map<std::string, std::string>& authored = {}) {
         using V = script::Value;
         const auto page = rt.current_page();
         if (online || rt.is_prologue() || !rt.project() || rt.project()->name() != "option" ||
@@ -24,9 +24,13 @@ public:
         const auto pane = page->child("Pane");
         if (!pane) return;
         const std::string section = page->name == "ArcadeRoot" ? "arcade" : event.empty() ? "races" : event;
-        const std::string fallback = section == event && !event.empty() ? "races" : std::string();
         // (kept on the widget: the menus, and this page with them, pass between screens and events)
         if (pane->get("gt4r_section").as_string() != section) pane->set_property("gt4r_section", V::string(section)), active_.reset();
+        // What the page shows for a section without its own choice, and what an event left alone follows.
+        const bool of_event = section.rfind("event.", 0) == 0;
+        const gt3r::IniDocument usual = of_event ? race::event_conditions(config, {}, authored) : gt3r::IniDocument{};
+        for (const char* key : race::kRaceKeys)
+            pane->set_property(std::string("gt4r_usual_") + key, V::string(usual.get("event", key).value_or("")));
         if (active_.lock().get() != page) {
             if (!pane->child("TireWearRate")) {
                 const auto source = pane->child("Transmission") ? pane->child("Transmission") : pane->child("TireDamage");
@@ -55,7 +59,6 @@ public:
                     [weak, &config, save, accept](script::Vm& vm, const V&, script::Args args) {
                         if (const auto p = weak.lock()) {
                             const std::string section = p->get("gt4r_section").as_string();
-                            const std::string fallback = section.rfind("event.", 0) == 0 ? "races" : "";
                             const auto pick = [&p](const char* row, int count) {
                                 return std::clamp(p->child(row)->child("OptionMenu")->index(), 0, count - 1);
                             };
@@ -67,9 +70,12 @@ public:
                                 {"time_speed", std::to_string(int(race::speed_value(pick("TimeSpeed", race::kSpeedCount))))},
                                 {"fuel_load", std::to_string(load)}};
                             // An event left as the GT mode's own settings keeps none, so that it follows them.
-                            bool same = !fallback.empty();
-                            const auto rates = race::Consumption::load(config, "races");
-                            const auto usual = race::Conditions::load(config, "races");
+                            bool same = section.rfind("event.", 0) == 0;
+                            gt3r::IniDocument base;
+                            for (const char* key : race::kRaceKeys)
+                                base.set("event", key, p->get(std::string("gt4r_usual_") + key).as_string());
+                            const auto rates = race::Consumption::load(base, "event");
+                            const auto usual = race::Conditions::load(base, "event");
                             const std::string usual_values[] = {race::Consumption::values[race::Consumption::index(rates.tires)],
                                 race::Consumption::values[race::Consumption::index(rates.fuel)], race::time_key(usual.time),
                                 std::to_string(int(usual.clock())), std::to_string(usual.fuel_load)};
@@ -83,9 +89,9 @@ public:
                         return V{};
                     }));
             }
-            const bool own = config.get(section, "tire_wear_rate").has_value();
-            const auto values = race::Consumption::load(config, own || fallback.empty() ? section.c_str() : fallback.c_str());
-            const auto conditions = race::Conditions::load(config, section, fallback);
+            const gt3r::IniDocument shown = of_event ? race::event_conditions(config, section, authored) : gt3r::IniDocument{};
+            const auto values = of_event ? race::Consumption::load(shown, "event") : race::Consumption::load(config, section.c_str());
+            const auto conditions = of_event ? race::Conditions::load(shown, "event") : race::Conditions::load(config, section);
             pane->child("TimeOfDay")->child("OptionMenu")->set("index", V::integer(conditions.time));
             pane->child("TimeSpeed")->child("OptionMenu")->set("index", V::integer(conditions.speed));
             pane->child("FuelLoad")->child("OptionMenu")->set("index", V::integer(race::Conditions::load_index(conditions.fuel_load)));

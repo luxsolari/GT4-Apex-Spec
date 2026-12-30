@@ -93,7 +93,8 @@ void Resolver::schema(const Ini& ini, const std::string& file, bool definition) 
                     issue(section, "Number rounds consecutively from race1");
             }
             check({"id", "course", "laps", "time_limit", "opponents", "cars", "skill", "start", "grid", "place",
-                   "tire_wear", "tire_wear_scale", "fuel_usage_scale", "catch_up", "section", "section_start",
+                   "tire_wear", "tire_wear_scale", "fuel_usage_scale", "tire_wear_rate", "fuel_consumption_rate", "time_of_day", "time_speed", "fuel_load",
+                   "catch_up", "section", "section_start",
                    "section_finish", "prizes"});
             if (!definition && ini.get(section, "id")) issue(section, "A placement keeps the source's round IDs");
             if (const auto value = ini.get(section, "section")) flag(*value, section + " section");

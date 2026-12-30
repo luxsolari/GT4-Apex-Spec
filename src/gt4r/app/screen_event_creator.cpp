@@ -26,6 +26,8 @@
 #include "gt4r/app/lobby_side.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/text_field.h"
+#include "gt4r/race/consumption.h"
+#include "gt4r/race/conditions.h"
 
 #include "base/file.h"
 #include "base/log.h"
@@ -629,21 +631,37 @@ private:
         r.choice("Start", {"Track default", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
         {
-            // (choosing a tire wear scale clears the race's tire_wear key)
-            const auto choice = [&](const char* label, const auto& choices, int& scale, auto name, auto of, bool wear) {
-                std::vector<std::string> labels;
-                size_t at = 0;
-                for (size_t i = 0; i < std::size(choices); ++i) {
-                    labels.push_back(name(choices[i]));
-                    if (of(choices[i]) == scale) at = i;
-                }
-                r.choice(label, labels, at, [this, &race, &scale, &choices, of, wear](size_t i) {
-                    scale = of(choices[i]), dirty_ = true;
-                    if (wear) race.wear = -1;
+            // The race's rates and conditions ("Player's": as the player's own options say).
+            const auto pick = [&](const char* title, const char* key, std::vector<std::string> values, std::vector<std::string> names,
+                                  std::function<void(const std::string&)> also = {}) {
+                values.insert(values.begin(), std::string()), names.insert(names.begin(), "Player's");
+                const auto it = race.host.find(key);
+                const auto at = std::find(values.begin(), values.end(), it == race.host.end() ? std::string() : it->second);
+                r.choice(title, names, at == values.end() ? 0 : size_t(at - values.begin()), [this, &race, key, values, also](size_t i) {
+                    if (values[i].empty()) race.host.erase(key);
+                    else race.host[key] = values[i];
+                    if (also) also(values[i]);
+                    dirty_ = true;
                 });
             };
-            choice("Tire wear", kTireWearChoices, race.tire_wear_scale, tire_wear_label, tire_wear_scale_of, true);
-            choice("Fuel usage", kFuelUsageChoices, race.fuel_usage_scale, fuel_usage_label, fuel_usage_scale_of, false);
+            // (an earlier file's 1x / 2x / 4x scales, as the rates they are)
+            if (race.tire_wear_scale) race.host.try_emplace("tire_wear_rate", std::to_string(race.tire_wear_scale)), race.tire_wear_scale = 0;
+            if (race.fuel_usage_scale) race.host.try_emplace("fuel_consumption_rate", std::to_string(race.fuel_usage_scale)), race.fuel_usage_scale = 0;
+            const std::vector<std::string> rate_values(std::begin(race::Consumption::values), std::end(race::Consumption::values));
+            const std::vector<std::string> rate_names(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
+            pick("Tire wear", "tire_wear_rate", rate_values, rate_names, [&race](const std::string& v) {
+                if (!v.empty() && v != "original") race.wear = -1; // (the rate says whether wear is on)
+            });
+            pick("Fuel consumption", "fuel_consumption_rate", rate_values, rate_names);
+            std::vector<std::string> time_values, time_names, speed_values, speed_names, load_values, load_names;
+            for (int i = 0; i < race::kTimeCount; ++i) time_values.emplace_back(race::time_key(i)), time_names.emplace_back(race::time_name(i));
+            for (int i = 0; i < race::kSpeedCount; ++i)
+                speed_values.push_back(std::to_string(int(race::speed_value(i)))), speed_names.emplace_back(race::speed_name(i));
+            for (int i = 0; i < race::Conditions::load_count; ++i)
+                load_values.push_back(std::to_string(race::Conditions::loads[i])), load_names.emplace_back(race::Conditions::load_labels[i]);
+            pick("Time of day", "time_of_day", time_values, time_names);
+            pick("Time speed", "time_speed", speed_values, speed_names);
+            pick("Starting fuel", "fuel_load", load_values, load_names);
         }
         if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Qualifying", {"Off", "On"}, race.qualifying ? 1 : 0,

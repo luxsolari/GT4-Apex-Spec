@@ -8999,14 +8999,14 @@ private:
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
             options_tiles_.tidy(*menus_);
-            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section());
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section(), authored_conditions(app));
             send_menu_keys(*menus_, m);
             fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
             options_tiles_.tidy(*menus_); // (drawn as ours after the page's own changes this picture)
-            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section());
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section(), authored_conditions(app));
             menu::turn_grid_rows(*menus_, grid_time_ += dt);
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
             else if (tile == OptionsTiles::Tile::Controller) return app.push(make_controls_screen(app, 0, true, ControlsSection::Top, running_game_options(menus_->game())));
@@ -9525,9 +9525,7 @@ private:
         else if (app.db() && !app.db()->prologue()) {
             if (sequence_.empty() || sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
             else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice") {
-                values = race::Consumption::load(app.config(), "races");
-                if (const std::string own = event_section(); !own.empty() && app.config().get(own, "tire_wear_rate"))
-                    values = race::Consumption::load(app.config(), own.c_str());
+                values = race::Consumption::load(race::event_conditions(app.config(), event_section(), authored_conditions(app)), "event");
             }
         }
         values.store(setup_.options);
@@ -9540,12 +9538,27 @@ private:
         return event && !setup_.race.empty() && !setup_.online && !setup_.is_quick_race ? "event." + setup_.race : std::string();
     }
 
+    // What a mod event's author set for the race about to be driven.
+    std::map<std::string, std::string> authored_conditions(App& app) const {
+        const std::string code = sequence_ == "championship" && menus_ ? championship_race() : setup_.race;
+        const db::ModRaceRules* r = app.db() && !code.empty() ? app.db()->mod_events().rules(code) : nullptr;
+        return r ? r->conditions : std::map<std::string, std::string>{};
+    }
+
     // Time of day, clock and start fuel by Arcade's or Gran Turismo mode's options (Quick race and online set their own).
     void select_conditions(App& app) {
-        if (setup_.online || setup_.is_quick_race || setup_.world_record || !app.db() || app.db()->prologue()) return;
+        if (setup_.online || setup_.world_record || !app.db() || app.db()->prologue()) return;
         race::Conditions c;
+        if (setup_.is_quick_race) { // (its own setup's choices; left as the course's, a mod event's author decides)
+            const auto authored = authored_conditions(app);
+            if (authored.empty() || setup_.tod_hour >= 0 || setup_.fuel_load) return;
+            c = race::Conditions::load(race::event_conditions({}, {}, authored), "event");
+            setup_.tod_hour = c.hour(), setup_.tod_speed = c.clock(), setup_.fuel_load = c.fuel_load;
+            return;
+        }
         if (sequence_ == "single_race") c = race::Conditions::load(app.config(), "arcade");
-        else if (const std::string own = event_section(); !own.empty()) c = race::Conditions::load(app.config(), own, "races");
+        else if (const std::string own = event_section(); !own.empty())
+            c = race::Conditions::load(race::event_conditions(app.config(), own, authored_conditions(app)), "event");
         else return;
         setup_.tod_hour = c.hour(), setup_.tod_speed = c.clock(), setup_.fuel_load = c.fuel_load;
     }

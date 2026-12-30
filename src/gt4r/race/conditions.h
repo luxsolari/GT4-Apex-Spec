@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
+#include <optional>
 #include <string>
 
 namespace gt4r::race {
@@ -50,5 +52,22 @@ struct Conditions {
     }
     bool operator==(const Conditions&) const = default;
 };
+
+// The keys of a race's rates and conditions.
+inline constexpr const char* kRaceKeys[] = {"tire_wear_rate", "fuel_consumption_rate", "time_of_day", "time_speed", "fuel_load"};
+
+// A Gran Turismo event's settings as one section "event": each key from the player's own for the event ([`own`]), else
+// the event's author (`authored`, a mod event's), else the mode's ([races]).
+inline gt3r::IniDocument event_conditions(const gt3r::IniDocument& config, const std::string& own,
+                                          const std::map<std::string, std::string>& authored) {
+    gt3r::IniDocument out;
+    for (const char* key : kRaceKeys) {
+        std::optional<std::string> value = own.empty() ? std::nullopt : config.get(own, key);
+        if (const auto a = authored.find(key); !value && a != authored.end()) value = a->second;
+        if (!value) value = config.get("races", key);
+        if (value) out.set("event", key, *value);
+    }
+    return out;
+}
 
 } // namespace gt4r::race
