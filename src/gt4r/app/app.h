@@ -703,6 +703,7 @@ struct RaceStart {
     std::vector<int> opponent_tires;
     // Ours (the custom race): the time of day's hour at the start (-1 the course's own) and the clock's speed (race/time_of_day.h).
     float tod_hour = -1, tod_speed = 0;
+    int fuel_load = 0; // the players' fuel at the start, percent of the tank; 0: the car's setting
 };
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start);
 // Deterministic replay benchmark (--benchmark): plays a host GT4RRPL2 replay forward with locked input.

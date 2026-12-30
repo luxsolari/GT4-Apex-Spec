@@ -5831,7 +5831,7 @@ public:
                             setup_.pace.skill_throttle[i] = chosen->skills[i][2];
                         }
                     setup_.boost = chosen->boost, setup_.lan_wear = chosen->lan_wear, setup_.opponent_tires = chosen->opponent_tires;
-                    setup_.tod_hour = chosen->tod_hour, setup_.tod_speed = chosen->tod_speed;
+                    setup_.tod_hour = chosen->tod_hour, setup_.tod_speed = chosen->tod_speed, setup_.fuel_load = chosen->fuel_load;
                 }
                 arcade_tires(app, setup_, q);
                 if (sequence_ == "single_race") apply_arcade_options(setup_);
