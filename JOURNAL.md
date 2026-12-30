@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-30 — Playtest fixes for night and dusk
+
+- Fixed: white tyres lit from behind; tail-lights lost under a following car's headlamps; car reflections jumping at dusk and dawn. Added: lamp flares in the rear-view mirror (3x size); shorter shadows from headlamps behind.
+- Cars up close at night are now darker under headlamps, on purpose.
+- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (counts and disc failure names as before); engine tests 1 timing failure that passes alone.
+- Open: not driven. Lighting full with RT off and mirror flares on a static night course not seen. The dusk fix removes the one hard switch found; confirm the flicker is gone by driving through dusk.
+
 ## 2026-12-30 — Synced with upstream (0.5.0, engine 0.12.0); extra branches removed
 
 - Merged `upstream/master` in both repositories (3 commits each). Conflicts: README (kept the fork's text, added upstream's mod links) and the engine pointer. Engine now has an `upstream` remote (`matt-pulsipher/GT3-revisited`).
