@@ -7347,8 +7347,6 @@ private:
         }
         if (!icons.empty()) race_->draw_icons(ui, RaceHud::canvas(), icons);
         hud_->draw_strip(hud_->word("RaceMonitorToolTip1"));
-        race_->fill(hud_state_, *hud_);
-        hud_->draw_monitor_telemetry(hud_state_, 1.0f);
     }
 
     // The B-spec commands' panel (the movie's PACEPANEL, 0x3DB520): the pace's, the overtake's and the pit's keys lit, the word of

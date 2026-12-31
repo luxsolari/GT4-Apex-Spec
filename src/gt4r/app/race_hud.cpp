@@ -338,7 +338,7 @@ struct RaceHud::Impl {
     void draw_top(const HudState& s);
     void draw_words(const HudState& s);
     void draw_targets(const HudState& s);
-    void draw_tires(const HudState& s, const DisplayPlace& place);
+    void draw_tires(const HudState& s, const DisplayPlace& place, bool plain = false);
     void draw_map(const HudState& s);
     // The chase panel's rectangle (L, R, C its middle, B its bottom) in its forms: the whole picture's and a stacked half's, or
     // one of two side by side (its parts tied to no side of the screen).
@@ -378,7 +378,10 @@ struct RaceHud::Impl {
     void draw_bspec(const HudState& s, const std::string& help);
     void draw_fuel(const HudState& s, const DisplayPlace& place);
     void draw_level(const DisplayPlace& place, float level, u32 tint, float opacity);
-    void draw_telemetry_strip(const HudState& s, const DisplayPlace& anchor, float opacity);
+    // Ours: the fuel's figures, three lines over the baseline `y`: starting at x, or ending there (`left` of it).
+    void draw_fuel_figures(const HudState& s, float x, float y, bool left = false, bool plain = false);
+    // The figures' font: the times' outlined one, or on the Race Monitor (`plain`) that of its rows.
+    FontSpec figures_font(bool plain) { return plain ? font("hm_16", 52, 1) : font("hn_20R", 47); }
     void draw_tooltip(const std::string& words, float opacity);
     // Text in GT4's menu layout with the pad's buttons ("%Bc"), from (x, baseline y).
     void draw_menu_text(const char* font_name, int variant, float x, float y, gt3r::text::HAlign align, u32 color, float opacity, const std::string& s,
@@ -1070,47 +1073,21 @@ void RaceHud::draw_monitor_tires(float x0, float y0, float opacity, const HudSta
     HudState t = s;
     t.opacity = opacity, t.tires_on = true;
     if (!s.tires_on) t.tire_rgb[0] = t.tire_rgb[1] = t.tire_rgb[2] = t.tire_rgb[3] = 0;
-    impl_->draw_tires(t, {0, int(x0) + 12, int(y0) + 10, 40, 68, 0, 0});
+    // (Ours: with the tires' figures the diagram stands 9 further right, the gauge 6.)
+    const bool figures = s.tires_on && s.telemetry.tires_known;
+    const int gauge = int(x0) + (figures ? 66 : 60);
+    impl_->draw_tires(t, {0, int(x0) + (figures ? 21 : 12), int(y0) + 10, 40, 68, 0, 0}, true);
     t.fuel_on = true;
     if (!s.fuel_on) t.opacity *= 0.25f, t.fuel = 0;
-    impl_->draw_fuel(t, {0, int(x0) + 60, int(y0) + 44, 86, 11, 0, 0});
+    impl_->draw_fuel(t, {0, gauge, int(y0) + 44, 86, 11, 0, 0});
+    if (s.fuel_on) impl_->draw_fuel_figures(t, float(gauge + 16), float(int(y0) + 40), false, true);
 }
 
-// Ours: the live telemetry strip: a dark GT4-style plate with three rows (fuel per lap, estimated
-// laps left on the tank, tire wear per lap). Unknown rows show "--".
-void RaceHud::Impl::draw_telemetry_strip(const HudState& s, const DisplayPlace& anchor, float opacity) {
-    if (!s.telemetry.any_known() || opacity <= 0) return;
-    constexpr float kW = 176, kH = 52;
-    const DisplayRect at = race::place_rect(anchor, kW, kH, true);
-    fill(at, 0, 0, 0, 0.62f * opacity);
-    // A thin meters-blue rule at the top of the plate.
-    fill({at.x, at.y, at.w, 1.5f}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), opacity);
-    const FontSpec f = font("hm_16", 88, 1);
-    if (!f.font) return;
-    const struct {
-        const char* label;
-        std::string value;
-    } rows[3] = {{"FUEL", race::telemetry_fuel_text(s.telemetry)},
-                 {"RANGE", race::telemetry_range_text(s.telemetry)},
-                 {"TYRE", race::telemetry_tire_text(s.telemetry)}};
-    for (int i = 0; i < 3; ++i) {
-        const float baseline = at.y + 17.0f + float(i) * 13.0f;
-        draw_text(f, at.x + 7.0f, baseline, 0, kTextGray, opacity, rows[i].label);
-        draw_text(f, at.x + at.w - 7.0f, baseline, kEndsAtPen, kMeterBlue, opacity, rows[i].value);
-    }
-}
-
-void RaceHud::draw_telemetry(const HudState& s, float right, float top, float opacity) {
-    if (!ready()) return;
-    const DisplayPlace anchor{0, s32(right), s32(top), 0, 0, 13, 0};
-    impl_->draw_telemetry_strip(s, anchor, opacity);
-}
-
-void RaceHud::draw_monitor_telemetry(const HudState& s, float opacity) {
-    if (!ready()) return;
-    // Over the followed car's picture, between its grid letter (fields of six) and the pace keys: the movie leaves that place
-    // empty at every shape of the screen. (At the right it covered the tire and fuel panel: the margin beside the movie is narrower than the strip.)
-    impl_->draw_telemetry_strip(s, {0, 40, 2, 156, 48, 0, 0}, opacity);
+void RaceHud::Impl::draw_fuel_figures(const HudState& s, float x, float y, bool left, bool plain) {
+    const FontSpec f = figures_font(plain);
+    if (!s.telemetry.tank_known || !f.font) return;
+    const std::string lines[3] = {race::telemetry_tank_text(s.telemetry), race::telemetry_fuel_text(s.telemetry), race::telemetry_range_text(s.telemetry)};
+    for (int i = 0; i < 3; ++i) draw_text(f, x, y - 11.0f * float(2 - i), (left ? kEndsAtPen : 0) | kPlain, kTextGray, s.opacity, lines[i]);
 }
 
 void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const Letter> cars, size_t lit, float opacity) {
@@ -1236,6 +1213,7 @@ void RaceHud::Impl::draw_hybrid_panel(const HudState& s) {
     const float o = s.opacity;
     constexpr float R = 617, B = 459, W = 406, H = 42, L = R - W;
     draw_picture(picture(mph ? "meter_prius_base_mph" : "meter_prius_base_kmph"), {L, B - H, W, H}, kNeutral, o);
+    if (s.fuel_on) draw_fuel_figures(s, 32, 370); // (ours: this panel has no fuel gauge; over the energy monitor)
     const FontSpec f = font("hc_20", 108);
     draw_text(f, R - 300, B - 12, kEndsAtPen, kMeterBlue, o, speed_text(s));
     // (0x3A99F0: x 10 rounded, of 0 .. 99.9; the tens a space when 0)
@@ -1273,7 +1251,7 @@ void RaceHud::Impl::draw_hybrid_panel(const HudState& s) {
 // the driver's views the odometer, in the chase views the pedals, the tire wear and the fuel.
 // The tire diagram (RaceTireWearDisplay 0x3A5FD8): the car's picture and over it each wheel as a 6 x 11 box at its
 // place in the 40 x 68 picture (table 0x6A1520: (4, 8), (30, 8), (4, 50), (30, 50)), in the color of its wear level.
-void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place) {
+void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place, bool plain) {
     if (!s.tires_on) return;
     const float o = s.opacity;
     const Picture& car = picture("tire_wear");
@@ -1285,6 +1263,14 @@ void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place) {
         const u32 c = s.tire_rgb[w];
         fill({at.x + kAt[w][0] * sx, at.y + kAt[w][1] * sy, 6 * sx, 11 * sy}, u8(c), u8(c >> 8), u8(c >> 16), o);
     }
+    // Ours: each tire's wear beside it, on the car's outer side.
+    const FontSpec f = figures_font(plain);
+    if (!s.telemetry.tires_known || !f.font) return;
+    for (int w = 0; w < 4; ++w) {
+        const float y = at.y + (float(kAt[w][1]) + 9.0f) * sy;
+        if (w % 2 == 0) draw_text(f, at.x + 2 * sx, y, kEndsAtPen | kPlain, kTextGray, o, race::telemetry_tire_text(s.telemetry, w));
+        else draw_text(f, at.x + 38 * sx, y, kPlain, kTextGray, o, race::telemetry_tire_text(s.telemetry, w));
+    }
 }
 
 void RaceHud::Impl::draw_small_parts(const HudState& s, bool driver) {
@@ -1293,7 +1279,10 @@ void RaceHud::Impl::draw_small_parts(const HudState& s, bool driver) {
     const int C = form.C, B = form.B, L = form.L;
     const u8 left = form.side ? 0 : 4, left_middle = form.side ? 2 : 6;
     // (side by side the left group stands 26 further left: L + 0, 32, 80 and 92 ..)
-    const int at_pedals = form.side ? 0 : 26, at_tires = form.side ? 32 : 58, at_fuel = form.side ? 80 : 107, at_signs = form.side ? 92 : 119;
+    const int at_pedals = form.side ? 0 : 26, at_tires_own = form.side ? 32 : 58;
+    // (Ours: with the tires' figures the diagram, the gauge and the signs stand 10 further right, clear of the pedals.)
+    const int room = !driver && s.tires_on && s.telemetry.tires_known ? 10 : 0;
+    const int at_tires = at_tires_own + room, at_fuel = (form.side ? 80 : 107) + room, at_signs = (form.side ? 92 : 119) + room;
     // The signs (RaceIndicator::vf5 0x3A6C28): a picture under a color scaled by its level (a state's half; 3 blinking: 0.1 s on,
     // then out over 0.07 s, every 0.2 s), the greater of this frame's and the last's; black when out.
     {
@@ -1347,6 +1336,7 @@ void RaceHud::Impl::draw_small_parts(const HudState& s, bool driver) {
     draw_tires(s, {0, L + at_tires, B, 40, 68, left, 1});
     // The fuel gauge: the empty bar, the full one over it by what is left.
     draw_fuel(s, {0, L + at_fuel, B - 30, 86, 11, left, 1});
+    if (s.fuel_on) draw_fuel_figures(s, race::place_rect({0, L + at_fuel, B - 30, 86, 11, left, 1}, 86, 11, true).x + 27, float(B - (s.nitrous ? 57 : 45)));
     if (s.nitrous) draw_level({0, L + at_fuel, B - 42, 86, 11, left, 1}, *s.nitrous, 0x800000F0u, s.opacity);
 }
 
@@ -1457,6 +1447,7 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
     if (s.clutch_shown) draw_clutch({float(C - 19), float(B - 14), 38, 3}, s);
     draw_small_parts(s, true);
     draw_bars(s, float(C - 168), float(B - 100));
+    if (s.fuel_on) draw_fuel_figures(s, float(C - 194), float(B - 52), true);
 }
 
 // The driver's panel's bars (0x3A8968, from the speedometer's corner x, y): the brake (red, 0x800000F0) at
@@ -1667,11 +1658,9 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     draw_car_name(s.show_meter);
     if (s.bspec && !s.replay) {
         impl_->draw_bspec(s, s.tooltip.empty() ? word("Tool Tip1") : s.tooltip);
-        impl_->draw_telemetry_strip(s, {0, 624, 148, 0, 0, 13, 0}, s.opacity);
         return;
     }
     if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
-    impl_->draw_telemetry_strip(s, {0, 624, 148, 0, 0, 13, 0}, s.opacity);
     if (!s.show_meter) return;
     if (s.hybrid) impl_->draw_hybrid_panel(s);
     else if (s.driver_view) impl_->draw_driver_panel(s);
@@ -1785,8 +1774,11 @@ void RaceHud::Impl::draw_bspec(const HudState& s, const std::string& help) {
     const int R = 640, B = 463 - int(race::panel_lift(true));
     // The tire diagram and the fuel bar at the bottom left (the reduced form: L + 26 and L + 74, the bar ❓ its
     // height judged from the original's B-spec display).
-    draw_tires(s, {0, 26, B, 40, 68, 4, 1});
-    draw_fuel(s, {0, 74, B - 4, 86, 11, 4, 1});
+    // (Ours: with their figures the diagram stands 7 and the bar 21 further right.)
+    const int room = s.tires_on && s.telemetry.tires_known ? 7 : 0;
+    draw_tires(s, {0, 26 + room, B, 40, 68, 4, 1});
+    draw_fuel(s, {0, 74 + 3 * room, B - 4, 86, 11, 4, 1});
+    if (s.fuel_on) draw_fuel_figures(s, race::place_rect({0, 74 + 3 * room, B - 4, 86, 11, 4, 1}, 86, 11, true).x + 16, float(B - 19));
     // The speed's small plate (82 x 28 at R - 26, B; the speed at R - 59, B - 8).
     draw_at(mph ? "remote_speed_mph" : "remote_speed_kmph", {0, R - 26, B, 82, 28, 13, 1}, kNeutral, o);
     draw_text(font("GT4meter", 100, 1), race::place_x({0, R - 59, B - 8, 0, 0, 13, 1}, true), float(B - 8), kEndsAtPen, kMeterBlue, o, speed_text(s));

@@ -327,9 +327,13 @@ race. Values are `original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`. An older `[
 value is migrated to `tire_wear_rate` when the rate key is absent.
 Online overrides require support from every connected build before the host can start.
 
-During a race the telemetry strip at the right shows the car's live fuel per lap, the estimated laps left on
-the tank and the tire wear per lap (also in B-spec's Race Monitor, over the car's picture; the tire and fuel panel there works for every car followed). A row shows `--` while its system is off
-or before enough of the race has run for an average.
+During a race the gauges carry small figures, in every view and in B-spec's Race Monitor (there for any car followed):
+
+- Beside each tire of the diagram, its own **wear**: 0% new, 100% at the most the race's rules count.
+- By the fuel gauge, the **liters** left and the tank's size, the fuel burned **per lap** (the race's average) and the **laps**
+  left at that rate; `--` until enough of the race has run. A hybrid's panel has the fuel figures alone.
+
+They show only while the race counts that wear or fuel.
 
 In the menus a pad works as the console's (the Gran Turismo layout of a DualShock 2: Cross and
 Circle confirm, Triangle and Square go back). In races, unless you change it:

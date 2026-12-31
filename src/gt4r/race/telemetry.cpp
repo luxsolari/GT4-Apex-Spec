@@ -15,8 +15,8 @@ bool telemetry_ready(const TelemetrySample& s) {
 
 Telemetry compute_telemetry(const TelemetrySample& s) {
     Telemetry t;
-    if (!telemetry_ready(s)) return t;
-    if (s.fuel_counted && s.fuel_used > 0) {
+    if (s.fuel_counted && s.tank > 0) t.tank_known = true, t.liters = std::clamp(s.fuel_left, 0.0f, s.tank), t.tank = s.tank;
+    if (s.fuel_counted && s.fuel_used > 0 && telemetry_ready(s)) {
         t.liters_per_lap = s.fuel_used * s.lap_length / s.distance;
         t.fuel_rate_known = std::isfinite(t.liters_per_lap) && t.liters_per_lap > 0;
         if (t.fuel_rate_known && s.fuel_left >= 0) {
@@ -24,13 +24,10 @@ Telemetry compute_telemetry(const TelemetrySample& s) {
             t.range_known = std::isfinite(t.laps_left);
         }
     }
-    if (s.wears_tires) {
-        const float tread = s.tread_on ? std::clamp(s.tread_progress, 0.0f, 1.0f) : 0.0f;
-        const float second = s.second_on ? std::clamp(s.second_progress, 0.0f, 1.0f) : 0.0f;
-        // Both wears running multiply the remaining tire life.
-        const float used = 1.0f - (1.0f - tread) * (1.0f - second);
-        t.tire_percent_per_lap = used * 100.0f * s.lap_length / s.distance;
-        t.tire_rate_known = std::isfinite(t.tire_percent_per_lap);
+    // The tread's wear lasts; the second falls again off load, so it is shown only where the race counts it alone.
+    if (s.tread_on || s.second_on) {
+        t.tires_known = true;
+        for (size_t w = 0; w < 4; ++w) t.tire_worn[w] = 100.0f * std::clamp(s.tread_on ? s.tread[w] : s.second[w], 0.0f, 1.0f);
     }
     return t;
 }
@@ -43,48 +40,45 @@ Telemetry telemetry_from_session(const sim::Session& session, size_t car, float 
     s.distance = session.distance_total(car);
     s.lap_length = lap_length;
     s.fuel_left = session.fuel(car);
+    s.tank = session.tank(car);
     const sim::rules::WearRules& w = session.wear_rules();
-    s.tread_on = w.tread_on != 0 && session.gt4_record(car).wear.category != 4;
-    s.second_on = w.second_on != 0 && session.gt4_record(car).wear.category != 4;
-    s.wears_tires = s.tread_on || s.second_on;
-    if (s.tread_on) {
-        const float neg = w.tread_neg.host(), span = w.tread_max.host() - neg;
-        if (span > 0) {
-            float sum = 0;
-            for (int k = 0; k < 4; ++k) sum += std::clamp((session.tread(car, k) - neg) / span, 0.0f, 1.0f);
-            s.tread_progress = sum * 0.25f;
-        }
-    }
-    if (s.second_on) {
-        const float neg = w.second_neg.host(), span = w.second_max.host() - neg;
-        if (span > 0) {
-            float sum = 0;
-            for (int k = 0; k < 4; ++k) sum += std::clamp((session.second_wear(car, k) - neg) / span, 0.0f, 1.0f);
-            s.second_progress = sum * 0.25f;
-        }
+    const bool wears = session.gt4_record(car).wear.category != 4;
+    const float tread_max = w.tread_max.host(), second_max = w.second_max.host();
+    s.tread_on = wears && w.tread_on != 0 && tread_max > 0;
+    s.second_on = wears && w.second_on != 0 && second_max > 0;
+    for (int k = 0; k < 4; ++k) {
+        if (s.tread_on) s.tread[size_t(k)] = session.tread(car, k) / tread_max;
+        if (s.second_on) s.second[size_t(k)] = session.second_wear(car, k) / second_max;
     }
     return compute_telemetry(s);
 }
 
+std::string telemetry_tank_text(const Telemetry& t) {
+    if (!t.tank_known) return "--";
+    char b[32];
+    std::snprintf(b, sizeof b, "%.1f/%.0f L", double(t.liters), double(t.tank));
+    return b;
+}
+
 std::string telemetry_fuel_text(const Telemetry& t) {
-    if (!t.fuel_rate_known) return "--";
+    if (!t.fuel_rate_known) return "-- L/lap";
     char b[32];
     std::snprintf(b, sizeof b, "%.2f L/lap", double(t.liters_per_lap));
     return b;
 }
 
 std::string telemetry_range_text(const Telemetry& t) {
-    if (!t.range_known) return "--";
+    if (!t.range_known) return "-- laps";
     char b[32];
     if (t.laps_left > 999.0f) std::snprintf(b, sizeof b, ">999 laps");
     else std::snprintf(b, sizeof b, "%.1f laps", double(t.laps_left));
     return b;
 }
 
-std::string telemetry_tire_text(const Telemetry& t) {
-    if (!t.tire_rate_known) return "--";
-    char b[32];
-    std::snprintf(b, sizeof b, "%.2f %%/lap", double(t.tire_percent_per_lap));
+std::string telemetry_tire_text(const Telemetry& t, int wheel) {
+    if (!t.tires_known || wheel < 0 || wheel > 3) return "";
+    char b[16];
+    std::snprintf(b, sizeof b, "%d%%", int(std::lround(t.tire_worn[size_t(wheel)])));
     return b;
 }
 

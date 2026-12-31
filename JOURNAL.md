@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-31 — Tire and fuel figures moved beside their gauges
+
+- What: the telemetry strip is gone. Each tire's own wear stands beside its box of the diagram; liters/tank, liters a lap and laps left stand by the fuel gauge; in the chase and driver's views, B-spec's display and the Race Monitor's panel. Small text in the display's own outlined font, on the monitor the plain one of its rows.
+- Wear was wrong, not only averaged: it mixed in the second wear, which falls again off load, and divided by the whole race's distance after a tire change (a car on fresh tires read 0.5 %/lap). Now the tread's wear over its greatest, a wheel at a time; the second only where a race counts it alone.
+- The diagram, the gauge and (chase view) the warning signs stand 6 to 21 units further right while the figures show, to clear the pedals and the panel's edge.
+- Verified: stills of the chase, in-car, B-spec, monitor and hybrid views at 16:9; the test suites below; `tests/test_telemetry.cpp` rewritten.
+- Open: 4:3, nitrous cars and split screen not looked at (split screen shows no figures, as before). In B-spec's live view another car's figures show only on the monitor, as its gauges do.
+- Ruled out: restyling the strip in place (done first, then replaced: the figures belong by the gauges).
+- Files: `src/gt4r/race/telemetry.{h,cpp}`, `src/gt4r/app/race_hud.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `docs/PLAYING.md`.
+
 ## 2026-12-31 — AI pit strategy: plans by the race left
 
 - What: fuel rules revision 2 (`kFuelRulesStrategy`), opponents only. Stops weighed once a lap against the laps left; fuel and tire stops combined; good tires kept at a fuel-only stop; start load from a new estimate; saving (95 % corner speed, 85 % throttle) where it spares a stop; a car stuck on the pit lane takes a stop if it gains by one; tires recorded at AI stops, so the monitor's F and R columns fill.

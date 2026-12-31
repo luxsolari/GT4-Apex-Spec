@@ -711,7 +711,7 @@ public:
     bool stepless(size_t i) const { return session_ && i < car_visuals_.size() && session_->gt4_record(i).drive.d.kind == 1; }
     // A car's fuel left as a share of its tank (1 without a tank).
     float fuel_share(size_t i) const;
-    // Live consumption telemetry of a car (fuel per lap, laps left on the tank, tire wear per lap).
+    // Live consumption telemetry of a car (the tank, fuel per lap, the laps left on it, each tire's wear).
     race::Telemetry telemetry(size_t car) const;
     std::optional<float> nitrous_share(size_t i) const;
     // A car's top speed as the program estimates it from the gearing (P +0xFD8, m/s; 0 not known): the
