@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Handoff: session closed, state for the next one
+
+- Changed: `master` pushed through 008b1d72 (engine 984846be) on both forks; main checkout pulled, `gt4r.exe` rebuilt at 21:32; old worktrees removed.
+- Verified: remote hashes matched after the push; the build log had no errors. The rebuilt exe has not been launched or driven.
+- Open: drive the new race options; very angled headlamp shadows (jagged on walls and banks) still not reproduced (start at `engine/gt3r/src/render/shaders/cinema_rt_shadow.comp`, headlamp rays); online untried between two machines.
+- Test pitfalls: `GT4R_NET_LOOPBACK=1` did not keep `--host` off the relay; a scratch data dir with a linked `mods` folder writes into the real one.
+- Left alone: an older stash (`sky-cycle work, before fuel-load merge`); this journal is past its compaction size.
+- Files: `JOURNAL.md`.
+
 ## 2026-12-30 — Closing the gaps in the race options; menus seen on screen
 
 - Added the three rows of conditions to Arcade's Driving Options window; full rates, time of day, clock speed and starting fuel in the campaign creator's All races (`[races]` keys); a chosen starting fuel now applies to computer drivers too.
