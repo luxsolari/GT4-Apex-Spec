@@ -543,11 +543,14 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
     if (tod_on_ && course_->load_time_skies(gpu, app.data_dir() + "skies", setup.tod_hour, setup.tod_speed > 0))
         LOG_INFO("Drive: the time of day's skies from %sskies", app.data_dir().c_str());
     if (tod_on_) {
-        m.track_lamps = race::place_lamps(race::lamp_runs(setup.course, app.data_dir() + "lights", course_->road().length), course_->road(), course_->occluder());
+        m.track_lamps = race::place_lamps(race::lamp_runs(setup.course, app.data_dir() + "lights", course_->road().length), course_->road(), course_->occluder(), course_->painted_lamps());
         if (!m.track_lamps.empty()) {
             m.track_posts = std::make_unique<render::GpuModel>(gpu, race::lamp_posts(m.track_lamps));
-            LOG_INFO("Drive: %zu lamps along the course, %zu under a roof", m.track_lamps.size(),
-                     size_t(std::count_if(m.track_lamps.begin(), m.track_lamps.end(), [](const race::TrackLamp& l) { return l.ceiling; })));
+            const auto of = [&](race::TrackLamp::Kind kind) {
+                return size_t(std::count_if(m.track_lamps.begin(), m.track_lamps.end(), [&](const race::TrackLamp& l) { return l.kind == kind; }));
+            };
+            LOG_INFO("Drive: %zu lamps along the course: %zu posts, %zu under a roof, %zu of its tunnels' own", m.track_lamps.size(),
+                     of(race::TrackLamp::Kind::Post), of(race::TrackLamp::Kind::Roof), of(race::TrackLamp::Kind::Fixture));
         }
     }
     // The course's glow filter (Env0 +0x1750); Prologue's program reads none of it.
@@ -770,7 +773,7 @@ constexpr float kNightGlow = 2.0f; // times, in full dark
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
-constexpr size_t kTrackLights = 16; // of full lighting's 48, kept for the lamps along the course
+constexpr size_t kTrackLights = 24; // of full lighting's 64 (render::kMaxCinemaLights), kept for the lamps along the course
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
 
 // The lamps along the course come up through dusk and go down at dawn (0 .. 1).
@@ -3299,13 +3302,13 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     } else {
         o.cinema.frame_dt = setup_.rate.length();
     }
-    // Up to 48 lights for tier3: the cars' headlamp beams and brake and tail lamps, then the course's nearest lamps.
+    // Up to 64 lights for tier3: the cars' headlamp beams and brake and tail lamps, then the course's nearest lamps.
     if (o.cinema.tier3 && o.cinema.dyn_lights) {
         m.cinema_lights.clear();
         // Every car's headlamps and brake and tail lamps (the hidden car's headlamps too), then the course's lamps
         // nearest a point along the view at the followed car's distance (at most 40 m).
         // With lamps along the course the cars farthest from the followed one give up theirs: a car has three lights, so
-        // sixteen cars would take all 48.
+        // twenty-two cars would take all 64.
         const float track_level = track_lamp_level();
         const size_t for_track = track_level > 0 ? std::min(kTrackLights, m.track_lamps.size()) : 0;
         m.car_order.clear();
@@ -3329,7 +3332,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             // A time of day's lamps go on and off with its clock.
             const std::optional<race::TimeLook> hour = time_look();
             const bool lit = hour ? hour->lamps > kLampsOn : false;
-            gt3r::race::add_car_lights(m.cinema_lights, car, o.cinema.night_course || lit, o.cinema.wet_road, 48 - for_track);
+            gt3r::race::add_car_lights(m.cinema_lights, car, o.cinema.night_course || lit, o.cinema.wet_road, render::kMaxCinemaLights - for_track);
             // A time of day's courses have no lamps of their own: the darker the hour, the more its headlamps (the narrow
             // spots) give over a night course's. Full lighting's ceiling keeps what is near from washing out.
             if (lit) {

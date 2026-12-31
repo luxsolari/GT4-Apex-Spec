@@ -1,5 +1,16 @@
 # Journal
 
+## 2026-12-31 — Trial Mountain and Deep Forest lit as race circuits; 64 lights
+
+- After a playtest (20 laps, time x60): too many lamps, too even, and some floating on Trial Mountain's back straight. The floating ones hung from trees: branches that meet over the road passed for a tunnel's roof, and every roof got lamps. Now a roof gets lamps only where a layout asks (`mount = roof`).
+- Layouts by section: pits and line white from both sides, the corners that matter in pools, long stretches dark for the headlamps. Trial Mountain 48 posts (was 116 lamps), Deep Forest 37 posts and 12 under tunnel roofs (was 97).
+- Trial Mountain's two tunnels light up from the lamps painted on their walls (`painted_lamps()` finds them in the textures).
+- Full lighting takes 64 lights (engine), 24 kept for the course: 13 cars keep all theirs, was 10.
+- Pitfall: `gt4tool course-glb` numbers the textures of several scenes in one list; the brighter copy of the tunnel lamps' texture there belongs to the scene for reflections, not to the scenery.
+- Verified: stills at 22:00 around both laps, both reversed, at 19:30 with 20 cars, and at noon; frame time with 20 cars alike before and after (medians 8.4-12.0 and 8.5-9.1 ms at the pits, 6.7-7.0 and 6.5-6.8 in the tunnel); `tests/test_track_lights.cpp`; both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
+- Open: not driven yet; mirror, split screen and wet races not looked at; the lighting shaders are without `spirv-opt` (engine journal).
+- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`.
+
 ## 2026-12-31 — Trial Mountain and Deep Forest at night: skies, trackside lamps, road paint
 
 - Skies: both tracks' skies are a dome without a separate skyline, which the hour's skies refused; they now paint it, each dome texture sized by the part of the sky it shows. Without installed skies the hour's color goes on each item, not over the finished picture, which had blacked out the headlamps' light.

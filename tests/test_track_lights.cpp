@@ -55,6 +55,8 @@ TEST(track_lights_layout_text) {
     CHECK(runs[0].from == 0 && runs[0].to == 0 && runs[0].every == 40 && runs[0].side == race::LampRun::Side::Outside);
     CHECK(runs[1].from == 100 && runs[1].to == 300 && runs[1].side == race::LampRun::Side::Both && runs[1].power == 2);
     CHECK(runs[1].every == 8); // (never closer)
+    CHECK(runs[0].mount == race::LampRun::Mount::Post);
+    CHECK(race::parse_lamp_runs(gt3r::IniDocument::parse("[run hall]\nmount = roof\n"))[0].mount == race::LampRun::Mount::Roof);
     CHECK(!race::lamp_runs("trialmt", "no such folder", 3922).empty());
     CHECK(!race::lamp_runs("r_deepforest", "no such folder", 3600).empty());
     CHECK(race::lamp_runs("tsukuba", "no such folder", 2000).empty());
@@ -69,7 +71,7 @@ TEST(track_lights_stand_behind_the_walls) {
     CHECK(lamps.size() >= 24 && lamps.size() <= 26); // (1257 m)
     float last = -1000, gap = 0;
     for (const race::TrackLamp& l : lamps) {
-        CHECK(!l.ceiling);
+        CHECK(l.kind == race::TrackLamp::Kind::Post && l.lights);
         CHECK(from_middle(l.foot) > 8.3f && from_middle(l.foot) < 9.5f); // (outside the bend, behind its wall)
         CHECK(from_middle(l.head) < from_middle(l.foot));
         CHECK(l.aim.y < 0 && l.gain > 0 && l.range > 10);
@@ -86,6 +88,58 @@ TEST(track_lights_stand_behind_the_walls) {
     const auto fewer = race::place_lamps({run, none}, road, open);
     CHECK(fewer.size() < lamps.size() && fewer.size() > 10);
     for (const race::TrackLamp& l : fewer) CHECK(l.v < 200 || l.v >= 600);
+}
+
+// Under a roof 5 m over a part of the circle: a layout's own lamps only where it says so, and those the walls show.
+TEST(track_lights_in_a_tunnel) {
+    const course::Runway road = circle();
+    gt3r::scene::Model roof;
+    gt3r::scene::Texture dark; // 16 x 64, a warm spot of 2 x 3 texels at its middle
+    dark.width = 16, dark.height = 64, dark.rgba.assign(16 * 64, 0xFF101010u);
+    for (int y = 30; y < 33; ++y)
+        for (int x = 7; x < 9; ++x) dark.rgba[size_t(y * 16 + x)] = 0xFF3078A0u;
+    roof.textures.push_back(dark);
+    gt3r::scene::Mesh mesh;
+    const auto quad = [&](const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, int texture) {
+        const gt3r::u32 base = gt3r::u32(mesh.vertices.size()), first = gt3r::u32(mesh.indices.size());
+        int k = 0;
+        for (const Vec3& p : {a, b, c, d}) {
+            gt3r::scene::Vertex v;
+            v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z, v.uv[0] = float(k & 1), v.uv[1] = float(k >> 1), ++k;
+            mesh.vertices.push_back(v);
+        }
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
+        mesh.primitives.push_back({first, 6, texture, 0});
+    };
+    const auto at = [](float radius, float v, float y) { return Vec3{radius * std::cos(v / kRadius), y, radius * std::sin(v / kRadius)}; };
+    for (float v = 200; v < 300; v += 10) {
+        quad(at(kRadius - 9, v, 5), at(kRadius - 9, v + 10, 5), at(kRadius + 9, v, 5), at(kRadius + 9, v + 10, 5), -1);
+        for (const float side : {kRadius - 8.1f, kRadius + 8.1f}) quad(at(side, v, 5), at(side, v + 10, 5), at(side, v, 1), at(side, v + 10, 1), 0);
+    }
+    roof.meshes.push_back(mesh);
+    gt3r::race::Occluder scenery;
+    scenery.add(roof), scenery.build();
+    const auto painted = race::painted_lamps(roof);
+    CHECK(painted.size() == 20);
+    for (const Vec3& p : painted) CHECK(std::fabs(p.y - 3.03f) < 0.1f && std::fabs(std::fabs(from_middle(p)) - 8.05f) < 0.15f);
+    race::LampRun run;
+    run.from = 100, run.to = 400, run.every = 20;
+    size_t fixtures = 0, lights = 0, posts = 0;
+    for (const race::TrackLamp& l : race::place_lamps({run}, road, scenery, painted)) {
+        CHECK(l.kind != race::TrackLamp::Kind::Roof);
+        if (l.kind == race::TrackLamp::Kind::Post) ++posts;
+        else ++fixtures, lights += l.lights;
+    }
+    CHECK(fixtures == 20 && lights >= 8 && lights <= 12); // (each glows, every other one lights the road)
+    CHECK(posts >= 8);
+    CHECK(race::place_lamps({}, road, scenery, painted).empty()); // (a course without a layout stays as it is)
+    run.mount = race::LampRun::Mount::Roof;
+    size_t under = 0;
+    for (const race::TrackLamp& l : race::place_lamps({run}, road, scenery)) {
+        CHECK(l.kind == race::TrackLamp::Kind::Roof && l.v > 199 && l.v < 301);
+        ++under;
+    }
+    CHECK(under == 5);
 }
 
 TEST(track_lights_nearest_fade_without_steps) {
@@ -129,7 +183,16 @@ TEST(track_lights_disc_courses) {
             any = true;
             const course::Runway road = course::Runway::parse(section);
             const auto lamps = race::place_lamps(race::lamp_runs(name, "no such folder", road.length), road, gt3r::race::Occluder{});
-            CHECK(lamps.size() > size_t(road.length / 70)); // (without the scenery: no roofs, nothing in the way)
+            // Uneven, as a circuit is lit: the line and the pits in pairs, long stretches with none. (Without the scenery: no
+            // roofs, nothing in the way.)
+            size_t at_line = 0;
+            float gap = 0;
+            for (size_t i = 0; i < lamps.size(); ++i) {
+                at_line += lamps[i].v < 150 || lamps[i].v > road.length - 150;
+                if (i) gap = std::max(gap, lamps[i].v - lamps[i - 1].v);
+            }
+            CHECK(lamps.size() >= 30 && lamps.size() < size_t(road.length / 50));
+            CHECK(at_line >= 16 && gap > 250);
             for (const race::TrackLamp& l : lamps) {
                 CHECK(std::isfinite(l.foot.y) && std::isfinite(l.head.y));
                 CHECK(l.v >= 0 && l.v <= road.length);

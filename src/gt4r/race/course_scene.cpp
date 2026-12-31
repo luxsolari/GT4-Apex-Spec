@@ -3,6 +3,7 @@
 #include "gt4r/race/gadget_bodies.h"
 #include "gt4r/race/picture_scale.h"
 #include "gt4r/race/road_reflection.h"
+#include "gt4r/race/track_lights.h"
 
 #include "gt4r/formats/course/runway_gtrw.h"
 
@@ -296,6 +297,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
             for (int k = 0; k < 3; ++k) ground_[k] = float(acc[k] / n);
     }
     occluder_.add(scenery);
+    painted_lamps_ = race::painted_lamps(scenery);
     scenery = {};
 
     scene::Model backdrop;

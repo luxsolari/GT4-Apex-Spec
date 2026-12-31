@@ -21,14 +21,138 @@ struct BuiltIn {
     const char* course;
     const char* layout;
 };
+// As a circuit that races at night is lit: the pits and the line bright, the corners that matter in pools, the rest left to the
+// cars' own lamps.
 constexpr BuiltIn kLayouts[] = {
+    // (its two tunnels, 770-850 m and 1580-1860 m, have their own lamps; dark: 610-950, 1330-1490, the wood from 1870 to 2310
+    // and the straight back to the last corners)
     {"trialmt", R"(
-[run]
-every = 55
+[run pits]
+from = 3780
+to = 150
+every = 26
+side = both
+height = 12
+power = 1.2
+color = white
+
+[run first corner]
+from = 170
+to = 290
+every = 38
+
+[run bridge corner]
+from = 480
+to = 590
+every = 38
+
+[run right hairpin]
+from = 950
+to = 1060
+every = 36
+
+[run crest]
+from = 1220
+to = 1320
+every = 45
+
+[run before the tunnel]
+from = 1490
+to = 1575
+every = 42
+
+[run far hairpin]
+from = 2310
+to = 2470
+every = 40
+
+[run out of the wood]
+from = 2640
+to = 2700
+every = 40
+
+[run downhill right]
+from = 2840
+to = 2950
+every = 40
+
+[run long left]
+from = 3130
+to = 3250
+every = 40
+
+[run last corners]
+from = 3580
+to = 3780
+every = 32
+power = 1.1
 )"},
+    // (its tunnels show no lamps: the two long ones get some under their roofs)
     {"deepforest", R"(
-[run]
-every = 55
+[run pits]
+from = 3400
+to = 150
+every = 30
+side = both
+height = 12
+power = 1.2
+color = white
+
+[run first corner]
+from = 320
+to = 500
+every = 36
+
+[run downhill]
+from = 760
+to = 850
+every = 45
+
+[run hairpin]
+from = 1010
+to = 1100
+every = 36
+
+[run short tunnel]
+from = 1110
+to = 1145
+every = 18
+mount = roof
+color = sodium
+
+[run gallery]
+from = 2215
+to = 2350
+every = 27
+mount = roof
+color = sodium
+
+[run long tunnel]
+from = 2415
+to = 2525
+every = 22
+mount = roof
+color = sodium
+
+[run lower left]
+from = 1580
+to = 1720
+every = 46
+
+[run lower hairpin]
+from = 1790
+to = 1890
+every = 40
+
+[run long left]
+from = 2540
+to = 2710
+every = 45
+
+[run last corner]
+from = 3080
+to = 3190
+every = 36
 )"},
 };
 
@@ -134,6 +258,7 @@ std::vector<LampRun> parse_lamp_runs(const gt3r::IniDocument& layout) {
             else if (key == "every") r.every = gt3r::parse_range(value, 50, 0, 1000); // (0: no lamps there)
             else if (key == "height") r.height = gt3r::parse_range(value, 9, 3, 40);
             else if (key == "power") r.power = gt3r::parse_range(value, 1, 0, 10);
+            else if (key == "mount") r.mount = value == "roof" ? LampRun::Mount::Roof : LampRun::Mount::Post;
             else if (key == "side")
                 r.side = value == "left" ? LampRun::Side::Left : value == "right" ? LampRun::Side::Right : value == "both" ? LampRun::Side::Both
                        : value == "alternate" ? LampRun::Side::Alternate : LampRun::Side::Outside;
@@ -166,8 +291,85 @@ std::vector<LampRun> lamp_runs(const std::string& course, const std::string& fol
     return runs;
 }
 
-std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery) {
+std::vector<Vec3> painted_lamps(const gt3r::scene::Model& scenery) {
+    // The textures: mostly dark, with one bright warm spot of a few texels.
+    struct Spot {
+        std::vector<std::pair<float, float>> texels; // u, v
+    };
+    std::vector<Spot> spots(scenery.textures.size());
+    bool any = false;
+    for (size_t t = 0; t < scenery.textures.size(); ++t) {
+        const gt3r::scene::Texture& tex = scenery.textures[t];
+        const size_t n = size_t(tex.width) * tex.height;
+        if (n < 64 || n > 65536 || tex.rgba.size() < n) continue;
+        const u32* px = std::as_const(tex.rgba).data();
+        const auto level = [](u32 c) { return int(std::max({c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF})); };
+        int top = 0;
+        double sum = 0;
+        for (size_t i = 0; i < n; ++i) top = std::max(top, level(px[i])), sum += level(px[i]);
+        if (top < 120 || sum / double(n) > 0.3 * top) continue;
+        Spot s;
+        double red = 0, green = 0, blue = 0;
+        for (size_t i = 0; i < n; ++i)
+            if (level(px[i]) > 0.7 * top) {
+                s.texels.emplace_back((float(i % tex.width) + 0.5f) / float(tex.width), (float(i / tex.width) + 0.5f) / float(tex.height));
+                red += px[i] & 0xFF, green += px[i] >> 8 & 0xFF, blue += px[i] >> 16 & 0xFF;
+            }
+        if (s.texels.size() * 16 > n || green > red || blue > 0.75 * red) continue; // (green: a leaf in the sun)
+        spots[t] = std::move(s), any = true;
+    }
+    if (!any) return {};
+    // Where they are in the world; the two triangles of a quad and a part's nearer and farther models show the same lamp.
+    struct Found {
+        Vec3 sum;
+        float n;
+    };
+    std::vector<Found> found;
+    for (const gt3r::scene::Mesh& m : scenery.meshes)
+        for (const gt3r::scene::Primitive& p : m.primitives) {
+            if (p.texture < 0 || spots[size_t(p.texture)].texels.empty()) continue;
+            for (u32 i = p.first_index; i + 2 < p.first_index + p.index_count; i += 3) {
+                const gt3r::scene::Vertex *a = &m.vertices[m.indices[i]], *b = &m.vertices[m.indices[i + 1]], *c = &m.vertices[m.indices[i + 2]];
+                const float bu = b->uv[0] - a->uv[0], bv = b->uv[1] - a->uv[1], cu = c->uv[0] - a->uv[0], cv = c->uv[1] - a->uv[1];
+                const float det = bu * cv - bv * cu;
+                if (std::fabs(det) < 1e-7f) continue;
+                const auto [u0, u1] = std::minmax({a->uv[0], b->uv[0], c->uv[0]});
+                const auto [v0, v1] = std::minmax({a->uv[1], b->uv[1], c->uv[1]});
+                if (u1 - u0 > 16 || v1 - v0 > 16) continue;
+                const Vec3 pa{a->pos[0], a->pos[1], a->pos[2]}, pb{b->pos[0], b->pos[1], b->pos[2]}, pc{c->pos[0], c->pos[1], c->pos[2]};
+                for (float tu = std::floor(u0); tu < u1; ++tu)
+                    for (float tv = std::floor(v0); tv < v1; ++tv) {
+                        Found f{{}, 0};
+                        for (const auto& [su, sv] : spots[size_t(p.texture)].texels) {
+                            const float x = su + tu - a->uv[0], y = sv + tv - a->uv[1];
+                            const float s = (x * cv - y * cu) / det, t = (y * bu - x * bv) / det;
+                            if (s >= 0 && t >= 0 && s + t <= 1) f.sum = f.sum + pa + (pb - pa) * s + (pc - pa) * t, ++f.n;
+                        }
+                        if (f.n == 0) continue;
+                        const Vec3 at = f.sum * (1.0f / f.n);
+                        const auto same = std::find_if(found.begin(), found.end(), [&](const Found& o) {
+                            const Vec3 d = o.sum * (1.0f / o.n) - at;
+                            return gt3r::render::dot(d, d) < 2.5f * 2.5f;
+                        });
+                        if (same == found.end()) found.push_back(f);
+                        else same->sum = same->sum + f.sum, same->n += f.n;
+                    }
+                if (found.size() > 2000) return {}; // (not lamps)
+            }
+        }
+    std::vector<Vec3> at;
+    for (const Found& f : found) at.push_back(f.sum * (1.0f / f.n));
+    // (a row of them: four others within 40 m)
+    std::vector<Vec3> rows;
+    for (const Vec3& p : at)
+        if (std::count_if(at.begin(), at.end(), [&](const Vec3& q) { return gt3r::render::dot(q - p, q - p) < 40.0f * 40.0f; }) >= 5) rows.push_back(p);
+    return rows;
+}
+
+std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery,
+                                   const std::vector<Vec3>& painted) {
     std::vector<TrackLamp> lamps;
+    if (runs.empty()) return lamps;
     if (road.checkpoints.size() < 3 || !(road.length > 0)) return lamps;
     const Line line(road);
     const std::vector<std::pair<u32, u32>> walls = road.wall_segments();
@@ -175,7 +377,8 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         if (r.from == 0 && r.to == 0) return true;
         return r.from <= r.to ? v >= r.from && v < r.to : v >= r.from || v < r.to;
     };
-    // The roof over the road at `a`, 0 for none: over its middle and both sides, so a tree's branch or a footbridge's edge is not one.
+    // What is over the road at `a`, 0 for nothing: over its middle and both sides. (Trees that meet over it count too, so only a
+    // layout says where a roof holds lamps.)
     const auto roof = [&](const Across& a) {
         float lowest = 1e9f, highest = 0;
         for (const Vec3& p : {a.middle, a.middle + (a.left - a.middle) * 0.6f, a.middle + (a.right - a.middle) * 0.6f}) {
@@ -214,6 +417,11 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         lamps.push_back(l);
         return true;
     };
+    if (report) // (the lap to lay lamps along: above 0 the road bends to the right)
+        for (float v = 0; v < road.length; v += 10) {
+            const Across a = between_walls(road, walls, line.at(v));
+            LOG_INFO("Lap: %5.0f m at %.0f %.0f %.0f bend %+.2f width %.0f roof %.1f", v, a.middle.x, a.middle.y, a.middle.z, line.bend(v), flat(a.right - a.left), roof(a));
+        }
     for (size_t r = 0; r < runs.size(); ++r) {
         const LampRun& run = runs[r];
         if (run.every <= 0) continue;
@@ -222,18 +430,17 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         const int n = std::max(int(span / run.every), 1);
         const float step = whole ? span / float(n) : run.every; // (around the whole lap: no short gap at the line)
         bool last_right = false;
-        float last_roof = -1000;
-        for (float s = 0.5f * step; s < span; s += 2.0f) { // (looked at every 2 m: a tunnel's lamps are closer together)
+        for (float s = 0.5f * step; s < span; s += step) {
             const float v = line.wrap(run.from + s);
             bool later = false;
             for (size_t k = r + 1; k < runs.size(); ++k) later |= covers(runs[k], v);
             if (later) continue;
             const Across a = between_walls(road, walls, line.at(v));
-            if (const float h = roof(a); h > 0) {
-                if (s - last_roof < 18.0f) continue;
-                last_roof = s;
+            if (run.mount == LampRun::Mount::Roof) {
+                const float h = roof(a);
+                if (h <= 0) continue;
                 TrackLamp l;
-                l.v = v, l.ceiling = true;
+                l.v = v, l.kind = TrackLamp::Kind::Roof;
                 l.head = a.middle + Vec3{0, h - 0.25f, 0}, l.foot = l.head;
                 LampRun low = run;
                 low.power *= 0.8f;
@@ -242,8 +449,6 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
                 lamps.push_back(l);
                 continue;
             }
-            const float k = std::fmod(s - 0.5f * step, step);
-            if (k >= 2.0f) continue;
             const float bend = line.bend(v);
             if (std::fabs(bend) > 0.12f) last_right = bend < 0;
             else if (run.side == LampRun::Side::Alternate) last_right = !last_right;
@@ -252,8 +457,49 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
             else if (!post(run, v, a, right)) post(run, v, a, !right);
         }
     }
+    // The course's own: those on a tunnel's walls, by the distance along the lap.
+    std::vector<TrackLamp> own;
+    std::vector<bool> own_right;
+    for (const Vec3& p : painted) {
+        float best = 30.0f, at = -1;
+        for (float v = 0; v < road.length; v += 2) {
+            const Vec3 d = p - line.at(v).middle;
+            if (const float away = flat(d); away < best && d.y > -6 && d.y < 14) best = away, at = v;
+        }
+        if (at < 0) continue;
+        const Across a = between_walls(road, walls, line.at(at));
+        const float high = p.y - a.middle.y;
+        const Vec3 d = p - a.middle;
+        const bool right = d.x * a.dir.x + d.z * a.dir.z > 0;
+        // (a roof over the lamp itself: at a tunnel's mouth the road's middle may have none yet)
+        const bool under = scenery.nearest(p + a.dir * (right ? -0.6f : 0.6f), {0, 1, 0}, 14.0f) < 13.9f;
+        if (high < 1.5f || high > 8.5f || flat(d) > 0.5f * flat(a.right - a.left) + 4 || !under) {
+            if (report) LOG_INFO("Lamps: %5.0f m painted: not on a tunnel's wall (%.1f up, %.1f out of %.1f%s)", at, high, flat(d), 0.5f * flat(a.right - a.left), under ? "" : ", open above");
+            continue;
+        }
+        TrackLamp l;
+        l.v = at, l.kind = TrackLamp::Kind::Fixture;
+        l.head = p + a.dir * (right ? -0.35f : 0.35f), l.foot = p;
+        LampRun low;
+        low.power = 0.8f, low.color = {1.0f, 0.62f, 0.28f};
+        set_light(l, low, a.middle);
+        own.push_back(l);
+    }
+    std::sort(own.begin(), own.end(), [](const TrackLamp& a, const TrackLamp& b) { return a.v < b.v; });
+    // A light every 16 m or so to a side, the sides in turn: as even as all of them, for a quarter of the frame's lights.
+    float lit = -1000;
+    bool lit_right = false;
+    for (TrackLamp& l : own) {
+        const Vec3 inward = l.head - l.foot, dir = line.at(l.v).dir;
+        const bool right = inward.x * dir.x + inward.z * dir.z < 0;
+        l.lights = l.v - lit >= (right == lit_right ? 15.0f : 7.0f);
+        if (l.lights) lit = l.v, lit_right = right;
+    }
+    lamps.insert(lamps.end(), own.begin(), own.end());
     if (report)
-        for (const TrackLamp& l : lamps) LOG_INFO("Lamps: %5.0f m %s head %.0f %.0f %.0f gain %.0f range %.0f", l.v, l.ceiling ? "roof" : "post", l.head.x, l.head.y, l.head.z, l.gain, l.range);
+        for (const TrackLamp& l : lamps)
+            LOG_INFO("Lamps: %5.0f m %s head %.0f %.0f %.0f gain %.0f range %.0f", l.v, l.kind == TrackLamp::Kind::Roof ? "roof" : l.kind == TrackLamp::Kind::Post ? "post" : l.lights ? "wall" : "glow",
+                     l.head.x, l.head.y, l.head.z, l.gain, l.range);
     std::sort(lamps.begin(), lamps.end(), [](const TrackLamp& a, const TrackLamp& b) { return a.v < b.v; });
     return lamps;
 }
@@ -290,10 +536,11 @@ gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
         mesh.name = "lamps";
         for (size_t k = i; k < std::min(i + kPerMesh, lamps.size()); ++k) {
             const TrackLamp& l = lamps[k];
+            if (l.kind == TrackLamp::Kind::Fixture) continue; // (there already)
             Vec3 inward = l.head - l.foot;
             inward.y = 0;
             inward = flat(inward) > 0.1f ? gt3r::render::normalize(inward) : Vec3{1, 0, 0};
-            if (!l.ceiling) {
+            if (l.kind == TrackLamp::Kind::Post) {
                 const Vec3 top{l.foot.x, l.head.y + 0.1f, l.foot.z};
                 box(mesh, l.foot - Vec3{0, 0.5f, 0}, top, 0.09f, 0.09f, kPost);
                 box(mesh, top, l.head + Vec3{0, 0.1f, 0}, 0.05f, 0.05f, kPost);
@@ -301,6 +548,7 @@ gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
             box(mesh, l.head - inward * 0.35f + Vec3{0, 0.08f, 0}, l.head + inward * 0.35f + Vec3{0, 0.08f, 0}, 0.17f, 0.07f, kHead);
             box(mesh, l.head - inward * 0.3f, l.head + inward * 0.3f, 0.14f, 0.02f, kLens);
         }
+        if (mesh.indices.empty()) continue;
         mesh.primitives.push_back({0, u32(mesh.indices.size()), -1, gt3r::scene::kUnlit | gt3r::scene::kDoubleSided});
         model.meshes.push_back(std::move(mesh));
     }
@@ -313,6 +561,7 @@ void add_track_lights(std::vector<gt3r::render::CinemaLight>& out, const std::ve
     constexpr float kFar = 260.0f;
     std::vector<std::pair<float, size_t>> near;
     for (size_t i = 0; i < lamps.size(); ++i) {
+        if (!lamps[i].lights) continue;
         const Vec3 d = lamps[i].head - point;
         if (const float d2 = gt3r::render::dot(d, d); d2 < kFar * kFar) near.emplace_back(std::sqrt(d2), i);
     }

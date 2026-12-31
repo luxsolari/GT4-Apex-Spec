@@ -212,6 +212,8 @@ public:
         if (occluder_job_.valid()) occluder_job_.wait();
         return occluder_;
     }
+    // The lamps its textures show in rows (a tunnel's walls), for a time of day's night (race/track_lights.h).
+    const std::vector<gt3r::render::Vec3>& painted_lamps() const { return painted_lamps_; }
     // The sections other parts of the race view read (views of the scene's own copy of the file, kept while it is; empty: none).
     ByteSpan section(int slot) const;
     // Mean colors of the sky's upper half and of the scenery: what a car's paint reflects where no
@@ -255,6 +257,7 @@ private:
     Bytes data_;
     course::CourseFile file_;
     course::Runway road_;
+    std::vector<gt3r::render::Vec3> painted_lamps_;
     gt3r::race::SunParams env_;
     float color_scale_ = 1;
     int scenery_fix_ = 128;

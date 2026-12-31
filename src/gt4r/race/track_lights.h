@@ -3,7 +3,7 @@
 // Lamps along a course for a time of day's night (ours; docs/specs/track_lights.md). A layout names runs of lamps by the
 // distance along the lap; where each stands comes from the course's own road, walls and scenery, so a layout holds no
 // coordinates and a course needs a few lines only. The layouts are ours (built in, or <data folder>/lights/<course>.ini in
-// their place); the game's courses have no such lamps.
+// their place); the game's courses have no such lamps but those painted on some tunnels' walls, which light up where they are.
 
 #include "gt4r/formats/course/runway.h"
 #include "base/config.h"
@@ -20,20 +20,24 @@ namespace gt4r::race {
 
 struct LampRun {
     enum class Side { Outside, Left, Right, Both, Alternate };
+    enum class Mount { Post, Roof };
     float from = 0, to = 0;      // metres along the lap; from > to passes the line, both 0 the whole lap
     float every = 50;            // metres between lamps
     Side side = Side::Outside;   // outside: of the bend, on a straight the last bend's
+    Mount mount = Mount::Post;   // roof: under a tunnel's or a bridge's, over the middle of the road
     float height = 9;            // of the lamp over the road
     float power = 1;             // on the light at the road
     std::array<float, 3> color{1.0f, 0.86f, 0.66f};
 };
 
 struct TrackLamp {
+    enum class Kind { Post, Roof, Fixture }; // fixture: painted on a tunnel's wall by the course itself
     gt3r::render::Vec3 foot, head, aim; // aim: unit, from the head
     std::array<float, 3> color{};
     float gain = 0, range = 0; // the light's (render::CinemaLight)
     float v = 0;               // metres along the lap
-    bool ceiling = false;      // under a tunnel's roof, without a post
+    Kind kind = Kind::Post;
+    bool lights = true;        // false: it only glows (a tunnel's fixtures stand closer than their lights need to)
 };
 
 // [run] and [run <name>] sections, in order (the reader joins sections of one name, so each needs its own). A run later in
@@ -43,9 +47,15 @@ std::vector<LampRun> parse_lamp_runs(const gt3r::IniDocument& layout);
 // other way) take their forward course's.
 std::vector<LampRun> lamp_runs(const std::string& course, const std::string& folder, float length);
 
+// Where the scenery's textures show lamps: small bright warm spots on a dark picture, each at its place in the world. Rows of
+// them only; place_lamps() keeps those on a tunnel's walls.
+std::vector<gt3r::render::Vec3> painted_lamps(const gt3r::scene::Model& scenery);
+
 // The lamps of `runs`. One stands behind the wall beside the road, seen from the road's middle; where there is no room on its
-// side it takes the other, and where there is on neither it is left out.
-std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery);
+// side it takes the other, and where there is on neither it is left out. With any run at all the course's `painted` lamps
+// under a roof light up too.
+std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery,
+                                   const std::vector<gt3r::render::Vec3>& painted = {});
 
 // Their posts and heads, a few lamps to a mesh.
 gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps);
