@@ -1,4 +1,5 @@
 #include "gt4r/menu/project.h"
+#include "gt4r/menu/fuel_column.h"
 #include "formats/pcsx2_textures.h"
 #include "gt4r/race/tire_pictures.h"
 
@@ -146,6 +147,13 @@ const gt3r::Tex1::Image* Project::shop_tire(const std::string& page, const std::
 
 const gt3r::Tex1::Image* Project::image(const std::string& page, const std::string& path, bool plain) {
     if (const gt3r::Tex1::Image* tire = shop_tire(page, path)) return tire;
+    if (path == kFuelColumn) {
+        if (!fuel_column_) {
+            const gt3r::Tex1::Image *five = own_image(page, "image/setting/setting_L4.png", false), *six = own_image(page, "image/setting/setting_L3.png", false);
+            if (five && six) fuel_column_ = std::make_unique<gt3r::Tex1::Image>(fuel_column(*five, *six));
+        }
+        return fuel_column_.get();
+    }
     return own_image(page, path, plain);
 }
 

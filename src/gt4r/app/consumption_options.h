@@ -49,6 +49,17 @@ struct ConditionRows {
                              race::Conditions::load_index(conditions.fuel_load)};
         for (size_t i = 0; i < std::size(names); ++i) control(pane, names[i])->set("index", V::integer(index[i]));
     }
+    // Starting fuel says nothing where none is burned: with consumption off, or left to a session that counts none.
+    static void limit(const W& pane, const std::string& section) {
+        const int rate = control(pane, "FuelRate")->index();
+        const bool none = section == "event.freerun" || section == "event.practice" || section == "event.photo_drive";
+        set_unused(pane->child("FuelLoad"), race::Consumption::rates[std::clamp(rate, 0, race::Consumption::count - 1)] == 0 || (rate == 0 && none));
+    }
+    static void set_unused(const W& row, bool unused) {
+        if (!row) return;
+        row->child("OptionMenu")->set_state(menu::kInsensitive, unused);
+        row->set_property("opacity", V::number(unused ? 0.4f : 1.0f));
+    }
     // Stores the rows' choices. An event left as `usual` (its author's and the GT mode's, section "event") keeps none of its
     // own, so that it follows them.
     static void keep(const W& pane, gt3r::IniDocument& config, const std::string& section, const gt3r::IniDocument& usual) {
@@ -121,6 +132,7 @@ public:
             ConditionRows::show(pane, config, section, authored);
             active_ = page->self();
         }
+        ConditionRows::limit(pane, section);
         if (const auto bounds = pane->data.rect("geometry")) {
             if (bounds->h > 420.0f) pane->set_property("spacing", V::integer(-4)); // (the Race page's rows close up to fit)
             pane->set_property("y", V::number(std::max(12.0f, (430.0f - bounds->h) / 2)));

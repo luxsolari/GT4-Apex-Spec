@@ -485,6 +485,8 @@ public:
     }
     // The race counts fuel (its gauge shown).
     bool counts_fuel() const { return counts_fuel_; }
+    // Whether the race's own rules count fuel, whatever rate the player chose.
+    bool rules_count_fuel() const;
     float fuel(size_t car) const { return session_ && car < car_visuals_.size() ? session_->fuel(car) : 0; }
     float tank(size_t car) const { return session_ && car < car_visuals_.size() ? session_->tank(car) : 0; }
     // What goes with the cars shown in a step, live (the simulation's) or recorded: smoke and dust

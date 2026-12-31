@@ -94,6 +94,7 @@ private:
     static constexpr int kShopWorkers = 4;
     std::vector<std::shared_future<std::vector<gt3r::Tex1::Image>>> shop_tires_;
     std::map<int, std::unique_ptr<gt3r::Tex1::Image>> shop_icons_;
+    std::unique_ptr<gt3r::Tex1::Image> fuel_column_; // (menu/fuel_column.h)
     std::map<int, std::unique_ptr<gt3r::Tex1::Image>> tire_grounds_; // GT Auto's four, and past them the groups' icon
 };
 

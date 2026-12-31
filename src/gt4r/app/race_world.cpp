@@ -860,6 +860,16 @@ RaceWorld::~RaceWorld() {
         }
 }
 
+// An event's race counts fuel (0x35E108 sets the rule block's +0x4C to 80; vf26 0x34CA20 clears it on a course
+// whose row's +0x14 is 0, a loose course and in a run alone, 0x3F7058 a training's and a mission's); a run
+// without laps (practice, a free run) runs on the free-run conductor, whose rule block holds 0 there (the
+// original's Practice state); an endurance race of a time limit has no laps and counts it.
+bool RaceWorld::rules_count_fuel() const {
+    const bool row_fuel = setup_.event_row.size() > 0x43 && (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0);
+    return (row_fuel || fuel_usage_forced(setup_.fuel_usage)) && setup_.conductor == race::Conductor::Other && !setup_.pace.solo && app_.db() &&
+           race::course_start(*app_.db(), setup_.course).fuel;
+}
+
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
@@ -882,6 +892,11 @@ void RaceWorld::build_simulation() {
         for (size_t i = 0; i < setup_.entries.size(); ++i) {
             WorldEntry& e = setup_.entries[i];
             const race::Conditions chosen{0, 0, setup_.fuel_load};
+            // (no fuel burned: every tank is empty and weighs nothing, rules::fuel_start)
+            if (race::Consumption::from(setup_.options).fuel == 0) {
+                e.start_litres = 0;
+                continue;
+            }
             // (a chosen load is every car's, computer drivers' too; else a player's own car setting)
             const int load = chosen.litres(e.tank_litres);
             e.start_litres = u8(load ? load : i < size_t(setup_.players) ? FuelSetup::saved(app_.config(), e.label) : 0);
@@ -918,7 +933,7 @@ void RaceWorld::build_simulation() {
                                                      : program.w(sim::Program::kSoft + 4 * m);
             std::vector<sim::Entry> entries(setup_.entries.size());
             const bool fuel_allowed = race::course_start(*app_.db(), setup_.course).fuel;
-            const bool fuel_forced = fuel_usage_forced(setup_.fuel_usage) && fuel_allowed;
+            const bool fuel_forced = fuel_usage_forced(setup_.fuel_usage) && fuel_allowed, rules_fuel = rules_count_fuel();
             for (size_t i = 0; i < entries.size(); ++i) {
                 const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
                 if (we.equipment) entries[i].equipment = *we.equipment; // a garage car's own
@@ -939,13 +954,7 @@ void RaceWorld::build_simulation() {
                 entries[i].driver = we.driver;
                 if (setup_.behavior) entries[i].event_ballast = setup_.behavior->cars[i].ballast_kg;
                 entries[i].control = players_car(i) ? 0 : i == 0 ? 1 : 2;
-                // An event's race counts fuel (0x35E108 sets the rule block's +0x4C to 80; vf26 0x34CA20 clears it on a course
-                // whose row's +0x14 is 0, a loose course and in a run alone, 0x3F7058 a training's and a mission's); a run
-                // without laps (practice, a free run) runs on the free-run conductor, whose rule block holds 0 there (the
-                // original's Practice state); an endurance race of a time limit has no laps and counts it.
-                const bool row_fuel = setup_.event_row.size() > 0x43 &&
-                                      (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0);
-                entries[i].fuel = (row_fuel || fuel_forced) && setup_.conductor == race::Conductor::Other && !setup_.pace.solo && fuel_allowed;
+                entries[i].fuel = rules_fuel;
             }
             const race::Consumption consumption = race::Consumption::from(setup_.options);
             if (consumption.fuel >= 0)

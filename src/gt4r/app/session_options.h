@@ -53,6 +53,7 @@ public:
             if (const W label = ok->child("label")) label->set_property("text", V::string(ours ? "OK" : ""));
             if (!length) ConditionRows::show(pane, config, section());
         }
+        ConditionRows::limit(pane, section());
         // The window's script gives the focus to its first slider, hidden here.
         const auto focus = rt.focused();
         if (ours && focus && !focus->shown()) rt.set_focus(*popup, ConditionRows::control(pane, "TireWearRate"));

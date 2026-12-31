@@ -660,6 +660,10 @@ private:
                              race.consumption.fuel < 0 ? "Original: the game's rules" : "Host's rate for every car");
             break;
         case kLoad:
+            if (race.consumption.fuel == 0) {
+                r = lobby_row_of(kLoad, "Starting fuel", "Not used", false, false, "Fuel consumption is off: every car runs with none");
+                break;
+            }
             r = lobby_row_of(kLoad, "Starting fuel", race.conditions.fuel_load ? race::Conditions::load_labels[race::Conditions::load_index(race.conditions.fuel_load)] : "Car setting",
                              host, host, "Every car's tank at the start");
             break;
@@ -726,7 +730,7 @@ private:
         case kLoad:
         case kTime:
         case kSpeed: {
-            if (!host || (!h && !cross)) break;
+            if (!host || (!h && !cross) || (id == kLoad && rules_.consumption.fuel == 0)) break;
             race::Conditions& c = rules_.conditions;
             const int way = h < 0 ? -1 : 1;
             if (id == kTime) c.time = std::clamp(c.time + way, 0, race::kTimeCount - 1);

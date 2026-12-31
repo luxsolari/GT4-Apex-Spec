@@ -5,6 +5,7 @@
 // rest. The litres are kept per car in the configuration ([start_fuel], by the car's label; 0 or nothing: full).
 
 #include "gt4r/app/app.h"
+#include "gt4r/menu/fuel_column.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/race/fuel_tanks.h"
@@ -27,8 +28,9 @@ public:
         return std::clamp(std::atoi(config.get(kSection, car).value_or("0").c_str()), 0, 255);
     }
 
-    // Each picture the menus show: `slot` is the garage car they set up.
-    void tidy(App& app, menu::Runtime& rt, int slot) {
+    // Each picture the menus show: `slot` is the garage car they set up; `burns`: whether the race at hand counts fuel. Where it
+    // does not, every car runs with none in its tank and the row is out of use.
+    void tidy(App& app, menu::Runtime& rt, int slot, bool burns = true) {
         menu::LiveWidget* page = rt.current_page();
         if (rt.is_prologue() || !rt.project() || rt.project()->name() != "setting" || !page) return;
         if (const W dialog = dialog_.lock()) {
@@ -51,8 +53,20 @@ public:
         if (!column->child("Fuel")) add_row(*column, *ballast);
         const menu::GameState& g = rt.game();
         const bool garage = slot >= 0 && size_t(slot) < g.garage.size() && g.garage[size_t(slot)].used;
-        if (const W row = column->child("Fuel")) row->set_property("visible", V::integer(garage)); // (a garage car's alone)
-        if (std::exchange(open_, false) && garage) open(app, rt, slot);
+        if (const W row = column->child("Fuel")) {
+            row->set_property("visible", V::integer(garage)); // (a garage car's alone)
+            const W wrench = row->child("Wrench"), note = row->child("Note");
+            wrench->set_state(menu::kInsensitive, !burns);
+            wrench->set_property("opacity", V::number(burns ? 1.0f : 0.35f));
+            note->set_property("visible", V::integer(!burns));
+        }
+        // (the picture behind the column: ours, a row longer, while the row shows)
+        if (const W bg = column->child("bg")) {
+            if (const auto r = bg->data.rect("geometry"); r && own_h_ <= 0) own_h_ = r->h, own_picture_ = bg->data.text("image_path");
+            bg->set_property("image_path", V::string(garage ? menu::kFuelColumn : own_picture_));
+            bg->set_property("h", V::number(garage ? float(menu::kFuelColumnHeight) : own_h_));
+        }
+        if (std::exchange(open_, false) && garage && burns) open(app, rt, slot);
     }
 
 private:
@@ -82,48 +96,19 @@ private:
         row->parent.reset();
         row->rename("Fuel");
         column.append(row);
-        draw_cell(*row);
         // (the settings page places its rows itself: ours goes one row under Weight Balance)
         if (const auto r = ballast.data.rect("geometry")) row->set_property("y", V::number(r->y + r->h));
         text(row->child("label"), "Fuel");
         const W wrench = row->child("Wrench");
         on(wrench, "onActivate", [this] { open_ = true; });
         help(wrench, "The fuel the car starts a race with.");
-    }
-
-    // A flat rectangle of the row's, under its own widgets; `rgb`: one colour, or the four corners'.
-    static void block(menu::LiveWidget& row, const menu::LiveWidget* before, float x, float y, float w, float h,
-                      std::initializer_list<u32> rgb) {
-        const W face = std::make_shared<menu::LiveWidget>();
-        face->data.type = "ColorFace", face->runtime = row.runtime;
-        const auto number = [](auto v) { return std::to_string(int(v)); };
-        menu::Property geometry;
-        geometry.name = "geometry", geometry.type = "rectangle", geometry.values = {number(x), number(y), number(w), number(h)};
-        menu::Property color;
-        color.name = "color", color.is_list = true;
-        for (const u32 c : rgb) {
-            menu::Property one;
-            one.type = "RGBA", one.values = {number(c >> 16 & 255), number(c >> 8 & 255), number(c & 255), "255"};
-            color.items.push_back(std::move(one));
-        }
-        face->data.properties = {std::move(geometry), std::move(color)};
-        row.append(face, before);
-    }
-
-    // The column's icons and grey band are one picture that ends at Weight Balance: our row draws its own cell of them,
-    // with a pump for its icon.
-    static void draw_cell(menu::LiveWidget& row) {
-        const W first = row.child("label");
-        const menu::LiveWidget* before = first.get();
-        block(row, before, 0, 0, 47, 47, {0x1a1a1b, 0x1a1a1b, 0x040404, 0x040404});
-        block(row, before, 47, 0, 216, 47, {0x78787c, 0x464646, 0x717174, 0x444444});
-        constexpr u32 ink = 0xd8d8dc, hole = 0x101010;
-        block(row, before, 13, 11, 16, 26, {ink});  // the pump
-        block(row, before, 16, 14, 10, 8, {hole});  // its window
-        block(row, before, 11, 37, 20, 3, {ink});   // its foot
-        block(row, before, 29, 30, 6, 3, {ink});    // the hose
-        block(row, before, 33, 18, 3, 15, {ink});
-        block(row, before, 30, 14, 6, 5, {ink});    // the nozzle
+        // (beside the wrench, in place of a help line: a row out of use cannot have the cursor)
+        const W note = row->child("label")->copy();
+        note->parent.reset();
+        note->rename("Note");
+        row->append(note);
+        note->set_property("x", V::number(106)), note->set_property("y", V::number(21)), note->set_property("w", V::number(172));
+        text(note, "Not used in this race");
     }
 
     void open(App& app, menu::Runtime& rt, int slot) {
@@ -201,6 +186,8 @@ private:
     }
 
     std::weak_ptr<menu::LiveWidget> dialog_;
+    float own_h_ = 0;         // the disc's picture behind the column
+    std::string own_picture_;
     std::string car_;
     bool open_ = false, fresh_ = false, estimated_ = false;
     int answer_ = 0; // the dialog's: 1 OK, -1 Cancel

@@ -314,6 +314,8 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
   Time speed goes from Real time (x1) up to x480. Online, Real time, x2, x5 and x20 need a build that knows them for every player.
 - **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. A percentage applies to
   every car, computer drivers included. On Car setting, computer drivers plan their own loads.
+  With fuel consumption off, or in a race whose own rules count none, every car runs with an empty tank and no fuel weight;
+  this setting and the car's Fuel row are then grayed out.
 
 Opponents weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
 fuel stop, and may ease off to save a stop. B-spec's own car keeps to your orders.

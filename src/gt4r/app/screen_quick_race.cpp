@@ -187,6 +187,7 @@ int skill_of(const std::string& t) { // a number (0 Beginner .. 4 Expert) or a n
     return std::isdigit(u8(t[0])) ? std::clamp(std::atoi(t.c_str()), 0, kSkillCount - 1) : kDefaultSkill;
 }
 // The starting fuel row.s choices.
+constexpr const char* kNoFuel = "Not used"; // (fuel consumption off: every car runs with none)
 std::vector<std::string> fuel_loads() {
     return {std::begin(race::Conditions::load_labels), std::end(race::Conditions::load_labels)};
 }
@@ -755,6 +756,7 @@ private:
             r.choice("Time speed", speeds, size_t(when_.speed), [this](size_t i) { when_.speed = int(i), keep(); });
             r.choice("Starting fuel", fuel_loads(), size_t(race::Conditions::load_index(when_.fuel_load)),
                      [this](size_t i) { when_.fuel_load = race::Conditions::loads[i], keep(); });
+            if (rates_.fuel == 0) r.rows.back().enabled = false, r.rows.back().value = kNoFuel;
         }
         r.action("Start", "", "start the race", [this] { go_ = [this] { start(app_); }; });
     }
@@ -888,6 +890,7 @@ private:
         }
         r.choice("Starting fuel", fuel_loads(), size_t(race::Conditions::load_index(custom_.fuel_load)),
                  [this](size_t i) { custom_.fuel_load = race::Conditions::loads[i], keep_custom(); });
+        if (custom_.consumption.fuel == 0) r.rows.back().enabled = false, r.rows.back().value = kNoFuel;
         r.choice("Qualifying", {"Off", "On"}, custom_.qualifying ? 1 : 0, [this](size_t i) { custom_.qualifying = i != 0, keep_custom(); });
         r.action("Tires", tire_name(custom_.tire), "tires, tire wear and fuel consumption", [this] { go_ = [this] { pages_.push_back({Page::Tires}); }; });
         }

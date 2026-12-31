@@ -123,6 +123,13 @@ TEST(arcade_driving_options_disc) {
         CHECK(field->index() == 32 && !qualify->insensitive() && !place->insensitive() && place->index() == 2);
         const auto wear = pane->child("TireWearRate")->child("OptionMenu");
         const auto fuel = pane->child("FuelRate")->child("OptionMenu");
+        const auto load = pane->child("FuelLoad")->child("OptionMenu");
+        const int rate = fuel->index();
+        for (const int i : {1, 4, 0}) { // Off, a rate, Original
+            fuel->set("index", script::Value::integer(i)), tidy();
+            CHECK(load->insensitive() == (i == 1));
+        }
+        fuel->set("index", script::Value::integer(rate)), tidy();
         f.rt->set_focus(*page, wear);
         f.press({K::Accept, K::Down, K::Down, K::Down, K::Down, K::Down, K::Accept});
         f.rt->set_focus(*page, fuel);

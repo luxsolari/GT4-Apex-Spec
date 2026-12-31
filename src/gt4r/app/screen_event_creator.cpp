@@ -662,6 +662,8 @@ private:
             pick("Time of day", "time_of_day", time_values, time_names);
             pick("Time speed", "time_speed", speed_values, speed_names);
             pick("Starting fuel", "fuel_load", load_values, load_names);
+            if (const auto fuel = race.host.find("fuel_consumption_rate"); fuel != race.host.end() && fuel->second == "off")
+                r.rows.back().enabled = false, r.rows.back().value = "Not used"; // (every car runs with no fuel)
         }
         if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Qualifying", {"Off", "On"}, race.qualifying ? 1 : 0,

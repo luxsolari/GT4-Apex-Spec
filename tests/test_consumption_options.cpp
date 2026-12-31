@@ -44,6 +44,8 @@ TEST(consumption_native_options_disc) {
             CHECK(tires->index() == 0);
             f.rt->set_focus(*page, fuel);
             f.press({menu::Key::Accept, menu::Key::Down, menu::Key::Accept}); // Off, independently
+            tidy();
+            CHECK(pane->child("FuelLoad")->child("OptionMenu")->insensitive()); // (no fuel burned, none to start with)
             f.rt->set_focus(*page, pane->child("Buttons")->child("OK"));
             f.press({menu::Key::Accept});
             const auto value = race::Consumption::load(config, std::string(name) == "RaceRoot" ? "races" : "arcade");

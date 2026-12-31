@@ -50,6 +50,12 @@ TEST(session_options_window_disc) {
         CHECK(f.rt->focused() && f.rt->focused()->shown());
         const auto bounds = pane->screen_rect();
         CHECK(bounds.y >= 0 && bounds.y + bounds.h <= 440);
+        // Starting fuel is out of use where none is burned: left to a course's session, or off.
+        CHECK(row("FuelLoad")->insensitive() == !synthesizer);
+        for (const auto& [rate, unused] : {std::pair{4, false}, {1, true}, {0, !synthesizer}}) {
+            row("FuelRate")->set("index", script::Value::integer(rate)), tidy();
+            CHECK(row("FuelLoad")->insensitive() == unused);
+        }
         // Cancel keeps nothing and costs nothing.
         f.rt->set_focus(*f.rt->current_page(), row("TimeSpeed"));
         f.press({K::Accept, K::Down, K::Down, K::Accept});

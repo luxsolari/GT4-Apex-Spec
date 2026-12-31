@@ -1296,6 +1296,7 @@ public:
         setup_.player_condition = c, world_->set_condition(0, c), stale_ = true;
     }
     const WorldSetup& world_setup() const { return world_->setup(); }
+    bool rules_count_fuel() const { return world_->rules_count_fuel(); }
     int laps() const { return setup_.laps; }
     // Keep the previous run's rules for its replay until the player starts another run.
     void set_run_options(int laps, const Setup& next, TireWearSetting tire_wear, FuelUsageSetting fuel_usage) {
@@ -9004,6 +9005,12 @@ private:
         for (int steps = take_sixtieths(menus_time_); steps > 0 && !menus_->finished(); --steps) menus_->set_pad(pad), menus_->update();
     }
 
+    // Whether the next run counts fuel: the chosen rate, else the race's own rules.
+    bool race_burns_fuel() const {
+        const int rate = race::Consumption::from(setup_.options).fuel;
+        return rate >= 0 ? rate > 0 : !race_ || race_->rules_count_fuel();
+    }
+
     void update_quick(App& app, const MenuInput& m, double dt) {
         qualifying_button_.tidy(*menus_, qualifying_available());
         if (const int way = page_way(m); way != 0 && !option_ && quick_grid_page()) {
@@ -9018,7 +9025,7 @@ private:
             options_tiles_.tidy(*menus_);
             consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section(), authored_conditions(app));
             send_menu_keys(*menus_, m);
-            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot);
+            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot, race_burns_fuel());
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);

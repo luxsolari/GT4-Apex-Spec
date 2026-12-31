@@ -6,6 +6,7 @@
 #include "gt4r/race/arcade_options.h"
 #include "gt4r/race/conditions.h"
 #include "gt4r/race/consumption.h"
+#include "gt4r/app/consumption_options.h"
 #include "gt4r/app/native_option_row.h"
 
 #include <functional>
@@ -105,6 +106,7 @@ public:
         const bool alone = pane->child("FieldSize")->child("slider")->index() == 1;
         const W qualify = pane->child("Qualifying")->child("OptionMenu");
         const W place = pane->child("StartPosition")->child("OptionMenu");
+        ConditionRows::limit(pane, "arcade");
         qualify->set_state(menu::kInsensitive, alone);
         place->set_state(menu::kInsensitive, alone || options.qualifying);
         // Do not reset a dropdown's tentative selection while it is open (Cancel restores it).

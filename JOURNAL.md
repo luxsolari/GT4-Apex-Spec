@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-31 — No fuel, no fuel settings; the Fuel row in the page's own style
+
+- Asked for: with fuel consumption off, every car at the least fuel and the fuel setting out of use, the same in every mode; the Fuel row on Parts Change/Settings to look like its neighbours.
+- The weight was right already: a race that counts no fuel builds every car with an empty tank (`rules::fuel_start`), whatever load was chosen. Now a test holds it (`fuel_off_weighs_nothing_disc`: 1521 kg dry and with none counted, 1558 with 50 L), and a chosen load is no longer passed on or logged with the rate Off.
+- The Fuel row goes gray with "Not used in this race" when the next run counts none: the chosen rate, else the race's own rules (`RaceWorld::rules_count_fuel`, the expression the race itself uses). The garage's page knows no race and keeps the row. "Starting fuel" goes out of use beside a rate of Off in Options, Arcade, the settings window, quick race, both creators and the online lobby; in Practice, Track Meet and Photo Drive also on Original, whose own rules count none. The saved load stays.
+- The look: the column's icons and bands are one picture, a row short of the other columns', so the row had been drawn from flat rectangles. `menu/fuel_column.*` now makes a six-row picture from the game's two, with a pump in Weight Balance's color.
+- Pitfall: the HD interface pack draws these tiles three quarters as wide, ending at the same place; the first pump was off its tile there. The pump goes by the tile now.
+- Verified: tests `fuel_off_weighs_nothing_disc`, `fuel_column_picture_disc`, `fuel_column_of_a_wide_pack`, and row checks in the settings window's, Options' and Arcade's tests. Seen at 1920x1080 with a test save, Spec II disc: the row in use, its dialog, and grayed out before a Practice and an Event Synthesizer race with fuel Off; in use with the HD interface pack too. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it). Built but neither tested nor seen: the grayed row in quick race, the two creators and the online lobby. Not driven.
+- Files: `src/gt4r/menu/{fuel_column,project}.*`, `src/gt4r/app/{fuel_setup,consumption_options,session_options,arcade_options}.h`, `src/gt4r/app/race_world.*`, `src/gt4r/app/screen_{race,quick_race,event_creator,online_lobby}.cpp`, `src/gt4r/app/campaign_creator_events.cpp`, `tests/test_{fuel_setup,session_options}.cpp`, `docs/PLAYING.md`, `docs/specs/fuel.md`.
+
 ## 2026-12-31 — A settings window before Practice, Track Meets, Photo Drives and the Event Synthesizer
 
 - Asked for: time progression, fuel consumption and tire wear, with their rates, for Practice, Track Meets, Family Cups and Photo Drives, on a menu in the game's style before the pre-race page.

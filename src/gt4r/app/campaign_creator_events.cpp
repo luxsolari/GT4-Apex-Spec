@@ -271,6 +271,7 @@ void Creator::event_pages(Panel& p) {
         r.pick("Time of day", times, own_value("time_of_day", 0), races("time_of_day"));
         r.pick("Time speed", speeds, own_value("time_speed", 0), races("time_speed"));
         r.pick("Starting fuel", loads, own_value("fuel_load", 0), races("fuel_load"));
+        if (own_value("fuel_consumption_rate", d.fuel_usage) == "off") r.rows.back().enabled = false, r.rows.back().value = "Not used"; // (every car runs with no fuel)
         r.heading("Halls");
         bool dealers = false;
         std::map<std::string, int> count;

@@ -20,9 +20,10 @@ Consequence: a full tank stays the default, but weight and range differ from tod
 
 ## 2. Starting fuel
 
-- A "Fuel" row under Weight Balance in the car's settings, opening its own dialog (`app/fuel_setup.h`): both are copies of the game's widgets. The row's icon cell is drawn from flat rectangles, since the column's icons are one picture.
+- A "Fuel" row under Weight Balance in the car's settings, opening its own dialog (`app/fuel_setup.h`): both are copies of the game's widgets. The column's icons and bands are one picture, a row short of the other columns'; ours (`menu/fuel_column.h`) is that picture with the sixth row of the column before it and a pump for its icon, made from the disc's or a texture pack's pictures.
 - The dialog: a litres bar (1 L to the tank) and the car's weight with that fuel. OK saves, Cancel does not. Default full, remembered per car in `config.ini [start_fuel]`.
 - Carried as `sim::Entry::start_litres` (0: full) in the world record (tag 3), the online lobby (tag `U`) and so in suspended races.
+- A race that counts no fuel runs every car with an empty tank and no fuel weight (`rules::fuel_start`), whatever load is set. The row is then out of use ("Not used in this race"), by the chosen rate or else the race's own rules (`RaceWorld::rules_count_fuel`), and so is "Starting fuel" wherever the rate beside it is Off. The saved load stays. The garage's page knows no race and keeps the row.
 - Only garage cars have the row; Arcade and quick races start full.
 - No front/rear split is shown in the dialog, though the sim now moves it (section 3).
 
