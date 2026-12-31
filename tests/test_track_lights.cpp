@@ -56,6 +56,8 @@ TEST(track_lights_layout_text) {
     CHECK(runs[1].from == 100 && runs[1].to == 300 && runs[1].side == race::LampRun::Side::Both && runs[1].power == 2);
     CHECK(runs[1].every == 8); // (never closer)
     CHECK(runs[0].mount == race::LampRun::Mount::Post);
+    CHECK(race::parse_lamp_runs(gt3r::IniDocument::parse("[run a]\nmount = garage\n"))[0].mount == race::LampRun::Mount::Garage);
+    CHECK(race::parse_lamp_runs(gt3r::IniDocument::parse("[run a]\nmount = lane\n"))[0].mount == race::LampRun::Mount::Lane);
     CHECK(race::parse_lamp_runs(gt3r::IniDocument::parse("[run hall]\nmount = roof\n"))[0].mount == race::LampRun::Mount::Roof);
     CHECK(!race::lamp_runs("trialmt", "no such folder", 3922).empty());
     CHECK(!race::lamp_runs("r_deepforest", "no such folder", 3600).empty());
@@ -88,6 +90,67 @@ TEST(track_lights_stand_behind_the_walls) {
     const auto fewer = race::place_lamps({run, none}, road, open);
     CHECK(fewer.size() < lamps.size() && fewer.size() > 10);
     for (const race::TrackLamp& l : fewer) CHECK(l.v < 200 || l.v >= 600);
+}
+
+// A pit lane 20 m outside the road with garages along a part: bays 6 m deep under a 3 m ceiling, a board over them up to 4 m.
+TEST(track_lights_at_the_pits) {
+    course::Runway road = circle();
+    const auto at = [](float radius, float v, float y) { return Vec3{radius * std::cos(v / kRadius), y, radius * std::sin(v / kRadius)}; };
+    for (int k = 0; k < 90; ++k) { // (ground to 40 m outside)
+        const float v0 = road.length * float(k) / 90, v1 = road.length * float(k + 1) / 90;
+        const gt3r::u16 base = gt3r::u16(road.vertices.size());
+        for (const Vec3& p : {at(kRadius - 8, v0, 0), at(kRadius - 8, v1, 0), at(kRadius + 40, v0, 0), at(kRadius + 40, v1, 0)}) {
+            course::Runway::Vertex v;
+            v.pos = {p.x, p.y, p.z};
+            road.vertices.push_back(v);
+        }
+        course::Runway::Triangle a, b;
+        a.v = {base, gt3r::u16(base + 1), gt3r::u16(base + 2)}, b.v = {gt3r::u16(base + 1), gt3r::u16(base + 3), gt3r::u16(base + 2)};
+        road.triangles.push_back(a), road.triangles.push_back(b);
+    }
+    gt3r::scene::Model house;
+    gt3r::scene::Mesh mesh;
+    const auto quad = [&](const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
+        const gt3r::u32 base = gt3r::u32(mesh.vertices.size());
+        for (const Vec3& p : {a, b, c, d}) {
+            gt3r::scene::Vertex v;
+            v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z;
+            mesh.vertices.push_back(v);
+        }
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
+    };
+    for (float v = 300; v < 400; v += 5) {
+        const float front = kRadius + 24, back = kRadius + 30;
+        quad(at(front, v, 2.4f), at(front, v + 5, 2.4f), at(front, v, 4), at(front, v + 5, 4));
+        quad(at(back, v, 0), at(back, v + 5, 0), at(back, v, 4), at(back, v + 5, 4));
+        quad(at(front, v, 3), at(front, v + 5, 3), at(back, v, 3), at(back, v + 5, 3));
+    }
+    mesh.primitives.push_back({0, gt3r::u32(mesh.indices.size()), -1, 0});
+    house.meshes.push_back(mesh);
+    gt3r::race::Occluder scenery;
+    scenery.add(house), scenery.build();
+    std::vector<Vec3> lane;
+    for (float v = 200; v <= 500; v += 20) lane.push_back(at(kRadius + 20, v, 99)); // (its heights are not read)
+    race::LampRun garages, posts;
+    garages.mount = race::LampRun::Mount::Garage, garages.from = 290, garages.to = 410, garages.every = 8;
+    posts.mount = race::LampRun::Mount::Lane, posts.from = 200, posts.to = 500, posts.every = 30, posts.height = 7;
+    size_t fronts = 0, bays = 0, beside = 0, lights = 0;
+    for (const race::TrackLamp& l : race::place_lamps({garages, posts}, road, scenery, {}, lane)) {
+        const float r = from_middle(l.head);
+        if (l.kind == race::TrackLamp::Kind::Front) {
+            CHECK(l.v > 295 && l.v < 405 && r > 22 && r < 24 && l.head.y > 4 && l.head.y < 5);
+            ++fronts, lights += l.lights;
+        } else if (l.kind == race::TrackLamp::Kind::Bay) {
+            CHECK(r > 24.5f && r < 29.5f && l.head.y > 2.4f && l.head.y < 3);
+            ++bays, lights += l.lights;
+        } else {
+            CHECK(l.kind == race::TrackLamp::Kind::Post && (l.v < 292 || l.v > 408) && l.head.y > 6.5f);
+            ++beside;
+        }
+    }
+    CHECK(fronts >= 10 && fronts <= 14 && bays == fronts && lights == bays); // (of each pair one lights the ground)
+    CHECK(beside >= 4);
+    CHECK(race::place_lamps({garages, posts}, road, scenery).empty()); // (no pit lane known)
 }
 
 // Under a roof 5 m over a part of the circle: a layout's own lamps only where it says so, and those the walls show.

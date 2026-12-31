@@ -1,5 +1,16 @@
 # Journal
 
+## 2026-12-31 — Pit lanes and garages lit; no more grey roads and tunnels under lamps
+
+- Pits: two new mounts for a layout, `garage` (a lamp over each bay's front and one in the bay) and `lane` (posts along the lane elsewhere). They follow the drivers' pit stop line, so a layout still holds no coordinates. Trial Mountain 26 garage lamps and 9 posts, Deep Forest 24 and 10; reversed courses too. 28 of the 64 lights are kept for the course, was 24.
+- Grey washout (reported from play): most of it was the lamps' highlight on the dry road, not bloom nor the brightness ceiling, which was suspected first. Fixed in the engine's lighting shader, together with highlights that follow the texture's relief and gloss; windows grey without ray tracing fixed there too. Lamps a third stronger to make up.
+- Tunnels were a second cause: the course bakes their darkness into the vertex colors, and the record the lamps read fell to its least value, one flat grey without any masonry. Lifted in the engine (`cinema_aux.frag`); dark walls shine less. The lamps painted on tunnel walls shine all around now, not only at the road.
+- Measured on Deep Forest's pit straight, mean brightness of the road on screen: 103 before, 46 with no highlight at all, 55 after the fix (before the stronger lamps).
+- Pitfalls: the driver file's lines are the world turned half round (x negated, y is z). A garage is told from a bridge or a stand only by its metres in the layout.
+- Verified: stills at 22:00 of both pits, both reversed pits, tunnels of both tracks, the Nurburgring, Hong Kong, Seoul, wet Tsukuba, ray tracing off, and Deep Forest at noon; frame time with 20 cars at Deep Forest's pits alike before and after (medians 10.8-11.0 and 10.8-10.9 ms) and in Trial Mountain's tunnel (6.3-6.9 and 6.3-7.0 ms, five runs each); test `track_lights_at_the_pits`; both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
+- Open: judged from stills, not driven; mirror and split screen not looked at. Normal and specular maps made from the texture packs were asked about: possible, not started.
+- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/app/race_world.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`, engine `cinema_lighting.frag`, `cinema_aux.frag`.
+
 ## 2026-12-31 — Trial Mountain and Deep Forest lit as race circuits; 64 lights
 
 - After a playtest (20 laps, time x60): too many lamps, too even, and some floating on Trial Mountain's back straight. The floating ones hung from trees: branches that meet over the road passed for a tunnel's roof, and every roof got lamps. Now a roof gets lamps only where a layout asks (`mount = roof`).

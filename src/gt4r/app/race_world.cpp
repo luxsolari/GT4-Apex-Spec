@@ -543,14 +543,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
     if (tod_on_ && course_->load_time_skies(gpu, app.data_dir() + "skies", setup.tod_hour, setup.tod_speed > 0))
         LOG_INFO("Drive: the time of day's skies from %sskies", app.data_dir().c_str());
     if (tod_on_) {
-        m.track_lamps = race::place_lamps(race::lamp_runs(setup.course, app.data_dir() + "lights", course_->road().length), course_->road(), course_->occluder(), course_->painted_lamps());
+        std::vector<RVec> pit_lane; // the drivers' stop line, in the world's axes
+        if (app.disc())
+            if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app.vfs()](const std::string& p) { return v->read(p); }, setup.course))
+                for (const course::AiLinePoint& p : data->lines[sim::ai::CourseLines::kPitStop]) pit_lane.push_back({-p.x, 0, p.y}); // (the file has them turned half round)
+        m.track_lamps = race::place_lamps(race::lamp_runs(setup.course, app.data_dir() + "lights", course_->road().length), course_->road(), course_->occluder(), course_->painted_lamps(), pit_lane);
         if (!m.track_lamps.empty()) {
             m.track_posts = std::make_unique<render::GpuModel>(gpu, race::lamp_posts(m.track_lamps));
             const auto of = [&](race::TrackLamp::Kind kind) {
                 return size_t(std::count_if(m.track_lamps.begin(), m.track_lamps.end(), [&](const race::TrackLamp& l) { return l.kind == kind; }));
             };
-            LOG_INFO("Drive: %zu lamps along the course: %zu posts, %zu under a roof, %zu of its tunnels' own", m.track_lamps.size(),
-                     of(race::TrackLamp::Kind::Post), of(race::TrackLamp::Kind::Roof), of(race::TrackLamp::Kind::Fixture));
+            LOG_INFO("Drive: %zu lamps along the course: %zu posts, %zu under a roof, %zu of its tunnels' own, %zu at the garages", m.track_lamps.size(),
+                     of(race::TrackLamp::Kind::Post), of(race::TrackLamp::Kind::Roof), of(race::TrackLamp::Kind::Fixture),
+                     of(race::TrackLamp::Kind::Front) + of(race::TrackLamp::Kind::Bay));
         }
     }
     // The course's glow filter (Env0 +0x1750); Prologue's program reads none of it.
@@ -773,7 +778,7 @@ constexpr float kNightGlow = 2.0f; // times, in full dark
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
-constexpr size_t kTrackLights = 24; // of full lighting's 64 (render::kMaxCinemaLights), kept for the lamps along the course
+constexpr size_t kTrackLights = 28; // of full lighting's 64 (render::kMaxCinemaLights), kept for the lamps along the course
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
 
 // The lamps along the course come up through dusk and go down at dawn (0 .. 1).

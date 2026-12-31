@@ -36,6 +36,21 @@ height = 12
 power = 1.2
 color = white
 
+[run garages]
+from = 3780
+to = 3896
+every = 8
+mount = garage
+color = white
+
+[run pit lane]
+from = 3560
+to = 95
+every = 34
+mount = lane
+height = 7
+power = 0.8
+
 [run first corner]
 from = 170
 to = 290
@@ -97,6 +112,21 @@ side = both
 height = 12
 power = 1.2
 color = white
+
+[run garages]
+from = 3464
+to = 3562
+every = 8
+mount = garage
+color = white
+
+[run pit lane]
+from = 3330
+to = 190
+every = 34
+mount = lane
+height = 7
+power = 0.8
 
 [run first corner]
 from = 320
@@ -232,7 +262,7 @@ Across between_walls(const course::Runway& road, const std::vector<std::pair<u32
     return a;
 }
 
-constexpr float kLight = 1100.0f; // a lamp's strength 9 m over the road (by eye, against the headlamps)
+constexpr float kLight = 1450.0f; // a lamp's strength 9 m over the road (by eye, against the headlamps)
 
 void set_light(TrackLamp& l, const LampRun& run, const Vec3& target) {
     const Vec3 to = target - l.head;
@@ -258,7 +288,8 @@ std::vector<LampRun> parse_lamp_runs(const gt3r::IniDocument& layout) {
             else if (key == "every") r.every = gt3r::parse_range(value, 50, 0, 1000); // (0: no lamps there)
             else if (key == "height") r.height = gt3r::parse_range(value, 9, 3, 40);
             else if (key == "power") r.power = gt3r::parse_range(value, 1, 0, 10);
-            else if (key == "mount") r.mount = value == "roof" ? LampRun::Mount::Roof : LampRun::Mount::Post;
+            else if (key == "mount")
+                r.mount = value == "roof" ? LampRun::Mount::Roof : value == "lane" ? LampRun::Mount::Lane : value == "garage" ? LampRun::Mount::Garage : LampRun::Mount::Post;
             else if (key == "side")
                 r.side = value == "left" ? LampRun::Side::Left : value == "right" ? LampRun::Side::Right : value == "both" ? LampRun::Side::Both
                        : value == "alternate" ? LampRun::Side::Alternate : LampRun::Side::Outside;
@@ -367,7 +398,7 @@ std::vector<Vec3> painted_lamps(const gt3r::scene::Model& scenery) {
 }
 
 std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery,
-                                   const std::vector<Vec3>& painted) {
+                                   const std::vector<Vec3>& painted, const std::vector<Vec3>& pit_lane) {
     std::vector<TrackLamp> lamps;
     if (runs.empty()) return lamps;
     if (road.checkpoints.size() < 3 || !(road.length > 0)) return lamps;
@@ -417,6 +448,8 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         lamps.push_back(l);
         return true;
     };
+    // Two runs over the same metres: the later one's, but the pits' lamps stand beside the road's.
+    const auto pits = [](const LampRun& r) { return r.mount == LampRun::Mount::Lane || r.mount == LampRun::Mount::Garage; };
     if (report) // (the lap to lay lamps along: above 0 the road bends to the right)
         for (float v = 0; v < road.length; v += 10) {
             const Across a = between_walls(road, walls, line.at(v));
@@ -424,7 +457,7 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         }
     for (size_t r = 0; r < runs.size(); ++r) {
         const LampRun& run = runs[r];
-        if (run.every <= 0) continue;
+        if (run.every <= 0 || pits(run)) continue;
         const bool whole = run.from == 0 && run.to == 0;
         const float span = whole ? road.length : line.wrap(run.to - run.from);
         const int n = std::max(int(span / run.every), 1);
@@ -433,7 +466,7 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
         for (float s = 0.5f * step; s < span; s += step) {
             const float v = line.wrap(run.from + s);
             bool later = false;
-            for (size_t k = r + 1; k < runs.size(); ++k) later |= covers(runs[k], v);
+            for (size_t k = r + 1; k < runs.size(); ++k) later |= !pits(runs[k]) && covers(runs[k], v);
             if (later) continue;
             const Across a = between_walls(road, walls, line.at(v));
             if (run.mount == LampRun::Mount::Roof) {
@@ -455,6 +488,90 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
             const bool right = run.side == LampRun::Side::Left ? false : run.side == LampRun::Side::Right ? true : last_right;
             if (run.side == LampRun::Side::Both) post(run, v, a, false), post(run, v, a, true);
             else if (!post(run, v, a, right)) post(run, v, a, !right);
+        }
+    }
+    // The pits: along the lane, every two metres looked at for a garage's front on the side away from the road.
+    const auto garages = [&](float v) {
+        return std::any_of(runs.begin(), runs.end(), [&](const LampRun& r) { return r.mount == LampRun::Mount::Garage && r.every > 0 && covers(r, v); });
+    };
+    std::vector<float> since(runs.size(), 1e9f);
+    std::vector<int> count(runs.size(), 0);
+    float hint = -1;
+    for (size_t i = 0; i + 1 < pit_lane.size(); ++i) {
+        const Vec3 way = pit_lane[i + 1] - pit_lane[i];
+        const float long_ = flat(way);
+        if (long_ < 0.5f || long_ > 400) continue;
+        for (float s = 0; s < long_; s += 2) {
+            Vec3 p = pit_lane[i] + way * (s / long_);
+            // Its distance along the lap and the road beside it.
+            float best = 60, at = -1;
+            const float reach = hint < 0 ? 0.5f * road.length : 60.0f;
+            for (float d = -reach; d < reach; d += 2) {
+                const float v = line.wrap(std::max(hint, 0.0f) + d);
+                if (const float away = flat(line.at(v).middle - p); away < best) best = away, at = v;
+            }
+            hint = at;
+            if (at < 0 || std::none_of(runs.begin(), runs.end(), [&](const LampRun& r) { return pits(r) && covers(r, at); })) continue;
+            const Vec3 beside = between_walls(road, walls, line.at(at)).middle;
+            if (!road.height_at(p.x, p.z, beside.y + 4, p.y)) continue;
+            Vec3 out{-way.z / long_, 0, way.x / long_};
+            if (const Vec3 d = p - beside; d.x * out.x + d.z * out.z < 0) out = out * -1.0f;
+            // A garage: open at the height of a man, closed over it.
+            const float low = scenery.nearest(p + Vec3{0, 1.2f, 0}, out, 30.0f);
+            float front = 30, front_y = 0;
+            for (float y = 2.6f; y < 6.1f; y += 0.5f)
+                if (const float d = scenery.nearest(p + Vec3{0, y, 0}, out, 30.0f); d < front - 0.3f) front = d, front_y = y;
+            const bool garage = front < 16 && low > front + 2.5f;
+            float top = front_y; // of the front's board, over which its lamps stand
+            while (garage && top < 6 && scenery.nearest(p + Vec3{0, top + 0.2f, 0}, out, 30.0f) < front + 0.5f) top += 0.2f;
+            float bay = 0; // (its ceiling over the lane)
+            const Vec3 in = p + out * (front + std::min(4.5f, 0.5f * (low - front)));
+            if (garage) bay = scenery.nearest(in + Vec3{0, 1.2f, 0}, {0, 1, 0}, 10.0f) + 1.2f;
+            if (report) LOG_INFO("Pits: %5.0f m at %.0f %.1f %.0f low %.1f front %.1f from %.1f to %.1f ceiling %.1f", at, p.x, p.y, p.z, low, front, front_y, top, bay);
+            for (size_t r = 0; r < runs.size(); ++r) {
+                const LampRun& run = runs[r];
+                since[r] += 2;
+                if (!pits(run) || run.every <= 0 || !covers(run, at) || since[r] < run.every) continue;
+                if (run.mount == LampRun::Mount::Lane) {
+                    if (garages(at)) continue;
+                    // (on the side away from the road, else between the two)
+                    bool placed = false;
+                    for (const Vec3& side : {out, out * -1.0f}) {
+                        const float wall = wall_distance(road, walls, p, side, 16.0f);
+                        TrackLamp l;
+                        l.v = at, l.foot = p + side * (std::min(wall, 7.0f) + 0.8f);
+                        l.head = l.foot - side * 1.6f, l.head.y = p.y + run.height;
+                        const float down = scenery.nearest({l.foot.x, l.head.y, l.foot.z}, {0, -1, 0}, run.height + 12.0f);
+                        if (down < 2.5f || scenery.segment_blocked(l.head - Vec3{0, 0.3f, 0}, p + Vec3{0, 0.4f, 0})) continue;
+                        l.foot.y = down < run.height + 11.9f ? l.head.y - down : p.y;
+                        set_light(l, run, p);
+                        lamps.push_back(l);
+                        placed = true;
+                        break;
+                    }
+                    if (!placed) continue;
+                } else {
+                    if (!garage || bay < 2.2f || bay > 7.5f) continue;
+                    // Each bay's and each front's lamp glows; by turns one of the two lights the ground.
+                    const bool even = count[r]++ % 2 == 0;
+                    TrackLamp l;
+                    l.v = at, l.kind = TrackLamp::Kind::Bay, l.lights = !even;
+                    l.head = l.foot = in + Vec3{0, bay - 0.25f, 0};
+                    LampRun soft = run;
+                    soft.power *= 1.3f; // (it hangs low)
+                    set_light(l, soft, in);
+                    l.aim = {0, -1, 0}, l.range = 14;
+                    lamps.push_back(l);
+                    l.kind = TrackLamp::Kind::Front, l.lights = even;
+                    l.head = p + out * (front - 0.9f) + Vec3{0, top + 0.3f, 0};
+                    l.foot = p + out * (front + 0.1f) + Vec3{0, top - 0.2f, 0}; // (its bracket's end)
+                    LampRun strong = run;
+                    strong.power *= 1.5f;
+                    set_light(l, strong, p - out * 1.5f);
+                    lamps.push_back(l);
+                }
+                since[r] = 0;
+            }
         }
     }
     // The course's own: those on a tunnel's walls, by the distance along the lap.
@@ -498,7 +615,8 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
     lamps.insert(lamps.end(), own.begin(), own.end());
     if (report)
         for (const TrackLamp& l : lamps)
-            LOG_INFO("Lamps: %5.0f m %s head %.0f %.0f %.0f gain %.0f range %.0f", l.v, l.kind == TrackLamp::Kind::Roof ? "roof" : l.kind == TrackLamp::Kind::Post ? "post" : l.lights ? "wall" : "glow",
+            LOG_INFO("Lamps: %5.0f m %s head %.0f %.0f %.0f gain %.0f range %.0f", l.v, l.kind == TrackLamp::Kind::Roof ? "roof" : l.kind == TrackLamp::Kind::Post ? "post" : l.kind == TrackLamp::Kind::Bay ? "bay"
+                     : l.kind == TrackLamp::Kind::Front ? "front" : l.lights ? "wall" : "glow",
                      l.head.x, l.head.y, l.head.z, l.gain, l.range);
     std::sort(lamps.begin(), lamps.end(), [](const TrackLamp& a, const TrackLamp& b) { return a.v < b.v; });
     return lamps;
@@ -545,6 +663,7 @@ gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
                 box(mesh, l.foot - Vec3{0, 0.5f, 0}, top, 0.09f, 0.09f, kPost);
                 box(mesh, top, l.head + Vec3{0, 0.1f, 0}, 0.05f, 0.05f, kPost);
             }
+            if (l.kind == TrackLamp::Kind::Front) box(mesh, l.foot, l.head + Vec3{0, 0.1f, 0}, 0.05f, 0.05f, kPost);
             box(mesh, l.head - inward * 0.35f + Vec3{0, 0.08f, 0}, l.head + inward * 0.35f + Vec3{0, 0.08f, 0}, 0.17f, 0.07f, kHead);
             box(mesh, l.head - inward * 0.3f, l.head + inward * 0.3f, 0.14f, 0.02f, kLens);
         }
@@ -578,6 +697,9 @@ void add_track_lights(std::vector<gt3r::render::CinemaLight>& out, const std::ve
         c.range = l.range;
         c.dir = l.aim;
         c.cos_outer = 0.12f, c.cos_inner = 0.72f; // (a wide pool; over 0.4 the shader takes it for a headlamp)
+        // All around: a garage's walls and the crew in it, a tunnel's masonry and roof.
+        if (l.kind == TrackLamp::Kind::Bay || l.kind == TrackLamp::Kind::Fixture) c.cos_outer = -2.0f;
+        if (l.kind == TrackLamp::Kind::Fixture) c.pos = l.head + (l.head - l.foot) * 2.0f; // (a metre off its wall, or it burns a spot there)
         for (int i = 0; i < 3; ++i) c.rgb[i] = l.gain * level * fade * l.color[size_t(i)];
         out.push_back(c);
     }
