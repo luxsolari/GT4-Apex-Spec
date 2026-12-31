@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Synced with upstream again; playable copy placed on E:
+
+- Merged `upstream/master` (618cd1ac, 7 commits) and the engine's (8ccf6dec, 7 commits). Brings stock figures and Filter / Sort to the Event and Campaign creators' car picker, and online course pictures that hash the same on every zlib.
+- Conflict: `car_picker.cpp`, both sides kept. Quick race keeps the fork's classes-and-makers picker, which has no filters; the creators use upstream's.
+- Verified: Windows Release build; no-disc 675 run / 11 failed checks, Spec II disc 1129 run / 22 failed (counts as before the merge); engine tests without a disc 0 failures. Headless stills from the installed copy: a Nurburgring race, both car pickers, the filter window.
+- Installed (`cmake --install build --config Release --prefix <folder>`) beside the ISO in `E:\Console games\GT4-Apex`. No `portable.ini`: it uses the usual data folder. No ANGLE DLLs (Vulkan GPU).
+- Open: not driven by hand; online course sharing not tried between two machines.
+- Files: `src/gt4r/app/car_picker.{h,cpp}`, `engine/gt3r`.
+
 ## 2026-12-30 — Handoff: session closed, state for the next one
 
 - Changed: `master` pushed through 008b1d72 (engine 984846be) on both forks; main checkout pulled, `gt4r.exe` rebuilt at 21:32; old worktrees removed.
