@@ -456,20 +456,30 @@ detail goes first when frames are slow, and the resolution rises once the cars n
 screen, the mirror, photo mode and a VR headset keep the game's rule (the free photo mode every car at level 0, a wet
 road's reflection too).
 
-**Tires by compound** (ours; with showroom wheels in races on). The disc has one tire picture a car (256x128, 55 of them, most
+**Tires by compound** (ours). The disc has one tire picture a car (256x128, 55 of them, most
 of a family "GRAN TURISMO DEF-01" to "RSD-01"), whatever is fitted. `race/tire_pictures.h` draws thirteen after that family,
-one for each tire kind (`sim::tire_kind`), 1024x512: a tread of its own and on the sidewall the tire's name and its compound,
-grey on road tires, white on sports tires, and on slicks orange, white, yellow, red and purple from super hard to super soft.
-Each is laid out like a mod car's tire picture, two of them round the tire, with a second one smeared round it for a wheel
-turning fast. A car keeps its own picture where a mod gives it one, where its tire set is not the common shape of 432
-vertices (the first cars, the Tank Car, the Caterham Seven Fire Blade), in the menus and in Prologue. A car sold on white-wall
+one for each tire kind (`sim::tire_kind`), 2048x512, laid out like a mod car's tire picture and once round the tire: a tread
+of its own and on the sidewall the tire's name ("GT RSD-03") and, on the opposite side of the wheel, its compound. Between
+the two runs a stripe: wide on slicks, with the letters in its color (orange, white, yellow, red, purple from super hard to
+super soft), narrow on sports tires (white, yellow, red), dirt and snow tires, none on road tires. A second picture, smeared
+round, is for a wheel turning fast. The material returns `kTirePaintLift` more light than a tire's own and the drawn rubber
+is as much darker, so that only the paint is brighter.
+Where the disc's picture names a maker (17 names in 34 of the 55 pictures, known by the picture's texture key: `tire_maker`),
+that name stands in place of the tire's own, on road tires in white. These are laid out so whatever their shape. The race
+loads the game's own tires in every paved kind, a maker's in the kinds of the class its cars start on (racing, sports or
+road): a stop chooses within the class fitted (`sim::PitTires`).
+A car keeps its own picture where a mod gives it one, where its tire set is neither the common shape of 432
+vertices nor a maker's (the first cars, the Tank Car), on the menus' cars and in Prologue. The tune shop draws the
+same tires (below, and docs/formats/menu.md). A car sold on white-wall
 tires (sidewall rows brighter than 62 in at least a tenth of the picture) has the white band on road compounds.
 The kinds are the equipment's, then the pits' (`RaceWorld::drawn_tires`; online, those the car's owner fitted). One visual
 draws every car of its model, so it is put on each car's tires just before that car is drawn (`CarVisual::set_tires`): the
 other compounds are the same models in another picture (`render::GpuModel`'s constructor from a `shape`). The stop fits the
 new tires just before the wheels come off: with the crew out the car, and then the wheels taken off, keep the old markings.
+The tune shop's line drawings (`tire_drawing`) and icons (`tire_icon`) are made from the same table of treads, names and
+colors, the treads twice as coarse to be read at that size.
 
-**Showroom wheels in races** (ours; `[video] showroom_wheels`, Settings → Display → Showroom wheels in races): level 0's wheels
+**Showroom wheels in races** (ours; always, on every platform): level 0's wheels
 and tires are the showroom model's (`car/menu/<model>`: its wheel set's four models and its tire sets, reshaped for the
 car's tire size as the race's are), a fitted wheel's `wheel/menu/<label>` (the race's `wheel/lod/<label>` when it has
 none), on the race body and in the same places; level 1 keeps them down to half the size on screen at which

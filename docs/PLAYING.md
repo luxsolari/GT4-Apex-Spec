@@ -464,10 +464,12 @@ shows which renderer the app chose.
   lightning and storm light of mod courses that ask for them, "Mod courses" below): Full (as the course asks), Reduced
   (fewer raindrops, less work for the GPU) or Off (no rain, no flashes, no thunder, the course's own light), Automatic by
   default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
-  more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus, the tires with the tread
-  and the name of the compound fitted, on slicks in its color: super hard orange, hard white, medium yellow, soft red, super
-  soft purple; off: the race
-  wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
+  more work each frame); the 3D renderer.
+
+  Cars up close in races always have the detailed rims and tires of the car menus, the tires with the tread, the name and
+  the colored stripe of the compound fitted (slicks: super hard orange, hard white, medium yellow, soft red, super soft
+  purple). Cars sold or raced on a maker's tires (Michelin, Bridgestone and others) have its name on them.
+  Gran Turismo mode's tune shop shows each compound with the same tread and color, in its icon and its drawing.
 
   The 90 and 120 fps targets appear when the display offers the corresponding refresh rate at its current
   resolution. A target saved on another display stays visible until you change it. On Android, choosing
@@ -539,7 +541,6 @@ texture_packs = on       ; on | off
 car_detail = auto        ; auto (the benchmark's, else original) | original (the game's own rule) | high (more while the frame rate holds) | full (every car's nearest model)
 generate_mod_lods = off  ; on: simpler far models made for detailed .glb mod cars without their own (car_detail original, high)
 draw_distance = original ; original (the game's visibility lists and far plane) | unlimited (full course scenery, proxies filtered)
-showroom_wheels = on     ; on | off (phones and tablets: off)
 heat_haze = off          ; on | off (replays, as the three below)
 replay_vignette = on     ; on | off
 replay_trail = on        ; on | off
@@ -1519,7 +1520,7 @@ cursor or a finger's drag. Its rim is a rim of the disc (`model = disc:<rim>`,
 the files `wheel/lod/<rim>` and `wheel/menu/<rim>`), a file of the mod's in that format (MDLS), or a binary glTF rim made as
 GT3 Revisited's MODDING.md says ("The rim model"), which a `[shape]` may reshape; the car wears it in the showroom and in
 races. The shop shows the mod's `picture`, else the disc rim's own tile, else one drawn from the rim's face. A save keeps a fitted wheel by a code its label gives; with its mod off the car shows its own wheels.
-With showroom wheels in races on (`[video] showroom_wheels`), a glTF showroom rim (`menu`) keeps its own texture up close in races, unless the
+A glTF showroom rim (`menu`) keeps its own texture up close in races, unless the
 `[wheel]` section says `race_texture = yes`: then it takes the race rim's (`race`) colors, as a disc rim's showroom wheel does.
 A disc rim has a turning face, its picture blurred, which the races draw once the wheel turns fast; a glTF race rim is the same
 rim turning unless `race_blur = models/<rim>_blur.glb` names one for that (the mod folder's path, made as the race rim; a

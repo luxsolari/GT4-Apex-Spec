@@ -69,7 +69,7 @@ Value video_json(const settings::Video& v) {
     o.set("car_detail", v.car_detail ? str(gt3r::render::car_detail_word(*v.car_detail)) : str("auto"));
     o.set("generate_mod_lods", boolean(v.generate_mod_lods));
     o.set("draw_distance", str(v.draw_distance == settings::DrawDistance::Unlimited ? "unlimited" : "original"));
-    o.set("showroom_wheels", boolean(v.showroom_wheels));
+    o.set("showroom_wheels", boolean(true));
     o.set("sharp_menu_models", boolean(v.sharp_menu_models));
     o.set("smoke_picture", str(smoke_name(v.smoke_picture)));
     o.set("car_reflection_method", str(gt3r::render::car_reflections_word(v.car_reflections)));

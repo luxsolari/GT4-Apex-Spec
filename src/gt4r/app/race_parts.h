@@ -38,7 +38,7 @@ struct RaceParts {
             bool drivers = true, split_screen = false;
             u32 mods = 0; // App::mods_generation
             gt3r::render::BlockFormat format{};
-            bool ray_tracing = false, per_pixel_reflections = false, mod_lods = false, showroom_wheels = false;
+            bool ray_tracing = false, per_pixel_reflections = false, mod_lods = false;
             std::vector<std::string> own_rims; // (settings::load_wheel_choice)
             bool operator==(const Look&) const = default;
         } look;

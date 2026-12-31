@@ -137,7 +137,7 @@ public:
         // A GLB `wheel`'s turning rim (a mod wheel's [wheel] race_blur: its face blurred), drawn while the wheel turns as a disc
         // set's turning face is. Empty: the same rim turning.
         ByteSpan wheel_blur;
-        // Showroom wheels in races ([video] showroom_wheels, ours): the nearest level's wheels and tires are the showroom
+        // Showroom wheels in races (ours): the nearest level's wheels and tires are the showroom
         // model's (`showroom_car`, car/menu/<model>: its wheel set and tire sets), a fitted wheel's `showroom_wheel`
         // (wheel/menu/<label>) in place of its wheel set; the farther level keeps the race's. A fitted wheel without a
         // showroom file keeps the race's wheel set. Prologue's cars take the rim and tire of theirs (Gran Turismo 3's
@@ -207,6 +207,7 @@ public:
     // the thread that draws. Nothing on a car with tires of its own (compound_tires).
     void set_tires(int front, int rear);
     bool compound_tires() const { return compound_tires_; }
+    int tire_maker() const { return tire_maker_; } // the maker its tires name (race/tire_pictures.h)
     // The same made away from the thread that owns the GPU (the menus load a car while they go
     // on drawing): the models are built and kept; upload() sends them to the GPU on its thread
     // before the car is drawn. Throws FormatError.
@@ -476,6 +477,7 @@ private:
     std::map<std::pair<const render::GpuModel*, int>, std::unique_ptr<render::GpuModel>> tire_skins_;
     std::array<int, 2> tire_made_{-1, -1}, tires_{-1, -1};
     bool compound_tires_ = false, white_walls_ = false;
+    int tire_maker_ = 0; // (tire_pictures.h)
     // A wheel's model on the tire fitted now.
     const render::GpuModel* worn(const std::unique_ptr<render::GpuModel>& model, size_t wheel) const;
     // Their rims' discs (in the wheel's frame): where rim_hidden looks for a sight line.

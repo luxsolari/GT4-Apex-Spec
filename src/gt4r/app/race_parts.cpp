@@ -20,8 +20,7 @@ RaceParts::Source RaceParts::Source::of(App& app, const WorldSetup& setup) {
     l.ray_tracing = app.gpu()->ray_tracing();
     l.per_pixel_reflections = app.per_pixel_reflections();
     l.mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
-    l.showroom_wheels = app.video().showroom_wheels || setup.showroom_wheels;
-    if (l.showroom_wheels) l.own_rims = settings::load_wheel_choice(app.save_dir());
+    l.own_rims = settings::load_wheel_choice(app.save_dir());
     s.pictures = gt3r::texture_pack::current_pack();
     return s;
 }

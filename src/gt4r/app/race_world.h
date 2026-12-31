@@ -123,9 +123,6 @@ struct WorldSetup {
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches (race/spec_ii_switches.h); none on another disc. Not in a race's record: how it is seen and heard alone
     int players = 1;    // the first cars are players' (two in the two-player battle), the others the computer's
     bool split_screen = false; // the two-player battle on one screen (its convertibles keep their tops up: race::open_body)
-    // The cars' race bodies always on their showroom wheels (car/menu/<model>'s, a fitted wheel's wheel/menu/<label>),
-    // whatever the races' option: Photo Travel's (docs/formats/photo.md "The car").
-    bool showroom_wheels = false;
     bool computer_player = false; // the computer drivers drive the player's car too
     u8 computer_cars = 0;         // a bit a player's car (two-player battle): the computer drivers drive it (videos: `ai=1`)
     // The B-spec driver's book (menu::bspec::Book: three tables of 8 x 8) and the course's marks, which give the race's

@@ -66,7 +66,6 @@ private:
             rows_.action(cars ? cars->name(label) : label, label, "remove it from the list", [change, label] {
                 change([&](std::vector<std::string>& list) { std::erase(list, label); });
             });
-        if (!app.video().showroom_wheels) rows_.info("Showroom wheels in races are off (Settings, Display): this list is used when they are on.", "");
     }
 
     PageRows rows_;

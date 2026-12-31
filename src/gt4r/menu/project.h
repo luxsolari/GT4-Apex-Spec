@@ -11,6 +11,7 @@
 #include "gt4r/menu/text_table.h"
 
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -68,6 +69,9 @@ public:
     bool load_pack(const std::string& folder, const std::string& name);
     void unload_pack(const std::string& name);
 
+    // The tune shop's icon of a tire kind (0 ..), a picture of ours: the disc has one a class (`image` finds it).
+    static std::string shop_tire_icon(int kind) { return "tire_kind_" + std::to_string(kind); }
+
 private:
     struct Pack {
         Bytes file;
@@ -76,6 +80,7 @@ private:
         std::unordered_map<const gt3r::Tex1::Image*, PicturePlace> places; // of the texture packs' among them
     };
     Pack& pack_of(const std::string& page);
+    const gt3r::Tex1::Image* shop_tire(const std::string& page, const std::string& path);
 
     bool face_alpha_ = false;
     FileReader read_;
@@ -84,6 +89,10 @@ private:
     TextTable text_;
     std::map<std::string, Pack> packs_;
     std::map<std::string, Pack> extra_; // by the name a script gave
+    // The tune shop's tires: their drawings, every kShopWorkers'th kind of one worker, and the icons by kind.
+    static constexpr int kShopWorkers = 4;
+    std::vector<std::shared_future<std::vector<gt3r::Tex1::Image>>> shop_tires_;
+    std::map<int, std::unique_ptr<gt3r::Tex1::Image>> shop_icons_;
 };
 
 } // namespace gt4r::menu

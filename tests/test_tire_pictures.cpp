@@ -1,12 +1,18 @@
 // The tires' pictures by compound (race/tire_pictures.h).
 
 #include "formats/png_writer.h"
+#include "formats/texture_pack.h"
+#include "gt4r/formats/model/car_model.h"
+#include "gt4r/formats/model/mdls.h"
+#include "gt4r/app/menu_image_key.h"
 #include "gt4r/race/tire_pictures.h"
 #include "test_framework.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
 
@@ -76,4 +82,56 @@ TEST(tire_pictures_by_compound) {
     CHECK(race::tire_picture(7, false, true) == all[7]);
     CHECK(race::tire_picture(255) == all[2] && race::tire_picture(-1) == all[2]);
     CHECK(std::string(race::tire_compound(13)).empty());
+}
+
+// Every car's own tires: the makers their pictures name are known. GT4R_TIRE_KEYS=1 prints each picture's key.
+TEST(tire_makers_of_the_cars_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        std::map<u64, std::string> seen; // each picture, by the first model with it
+        std::map<std::string, int> models;
+        for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
+            if (e.path.compare(0, 9, "car/menu/") != 0 || e.path.find('.') != std::string::npos) continue;
+            const Bytes f = disc->volume().read(e);
+            if (!car::CarFile::is_car(f)) continue;
+            const car::CarFile c = car::CarFile::parse(f);
+            if (!c.tire[0]) continue;
+            mdls::Options o;
+            o.scene.resolve_callbacks = true;
+            for (const gt3r::scene::Texture& t : mdls::build_model(ByteSpan(f).subspan(c.tire[0]), o).textures) {
+                if (!t.width) continue;
+                const int maker = race::tire_maker(t);
+                if (maker) ++models[race::tire_maker_name(maker)];
+                const u64 key = gt3r::texture_pack::key_of(t.width, t.height, t.rgba.data());
+                if (seen.emplace(key, e.path).second && std::getenv("GT4R_TIRE_KEYS")) std::printf("KEY %016llx %s %s\n", static_cast<unsigned long long>(key), e.path.c_str(), race::tire_maker_name(maker));
+            }
+        }
+        for (const auto& [name, n] : models) std::printf("  %-24s %d models\n", name.c_str(), n);
+        CHECK(models.size() == 17);
+    }
+}
+
+// The tune shop's drawings: one for each kind, as large on the page as the disc's, no two alike by the key the menus keep
+// textures under, which looks at some of the dots only. GT4R_SHOP_PNG=<folder>: written there.
+TEST(tune_shop_tire_drawings) {
+    gt3r::Tex1::Image tile;
+    tile.width = tile.height = 61, tile.rgba.assign(61 * 61, 0xCC202020u);
+    std::set<u64> keys;
+    const char* out = std::getenv("GT4R_SHOP_PNG");
+    for (int kind = 0; kind < race::kTirePictures; ++kind) {
+        const auto from = std::chrono::steady_clock::now();
+        const gt3r::Tex1::Image large = race::tire_drawing(kind), icon = race::tire_icon(kind, tile);
+        std::printf("  %s: %.0f ms\n", race::tire_compound(kind), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
+        CHECK(large.layout_width() == 320 && large.layout_height() == 150 && icon.layout_width() == 61 && icon.layout_height() == 61);
+        CHECK(large.rgba.size() == size_t(large.width) * large.height && icon.rgba.size() == size_t(icon.width) * icon.height);
+        CHECK(keys.insert(image_key(large)).second && keys.insert(image_key(icon)).second);
+        CHECK((large.rgba.front() >> 24) == 0 && (large.rgba[size_t(large.height / 2) * large.width + large.width / 2] >> 24) == 255);
+        CHECK((icon.rgba.front() >> 24) == 0xCC);
+        if (out)
+            for (const auto& [name, i] : {std::pair{"large", &large}, std::pair{"icon", &icon}}) {
+                const auto png = gt3r::encode_png(i->width, i->height, i->rgba);
+                std::ofstream(std::string(out) + "/sd_" + name + std::to_string(kind) + ".png", std::ios::binary).write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+            }
+    }
 }

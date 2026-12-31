@@ -1435,6 +1435,36 @@ TEST(disc_menu_tune_shop_presses_during_the_wait) {
     CHECK(t.page() == "TuningApplyRoot" && dialogs == 1 && t.clean());
 }
 
+// The tune shop's tires: every kind has an icon and a drawing of its own, the size of the disc's (race/tire_pictures.h).
+TEST(disc_menu_tune_shop_tires_by_compound) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    Flow t(*disc);
+    CHECK(t.gt_mode_with_a_car());
+    t.map_focus("DealerItaly");
+    t.press({menu::Key::Accept, menu::Key::Accept});
+    CHECK(t.page() == "DealerRoot" && t.focus_on("Tuner"));
+    t.press({menu::Key::Accept});
+    CHECK(t.page() == "TuningRoot" && t.focus_on("Tire"));
+    t.press({menu::Key::Accept});
+    CHECK(t.page() == "TuningApplyRoot" && t.clean());
+    std::set<std::string> icons, drawings;
+    std::set<const gt3r::Tex1::Image*> pictures;
+    const std::function<void(menu::LiveWidget&)> each = [&](menu::LiveWidget& w) {
+        const std::string path = w.get("image_path").to_string();
+        const bool icon = path.find("icon/tire_") != std::string::npos, drawing = path.find("parts/FRONTTIRE_") != std::string::npos;
+        if (icon || drawing) {
+            (icon ? icons : drawings).insert(path);
+            const gt3r::Tex1::Image* i = t.rt->project()->image("TuningApplyRoot", path);
+            CHECK(i && i->layout_width() == (icon ? 61u : 320u) && i->layout_height() == (icon ? 61u : 150u) && i->width > i->layout_width());
+            pictures.insert(i);
+        }
+        for (const auto& c : w.children) each(*c);
+    };
+    for (const auto& page : t.rt->open_pages()) each(*page);
+    CHECK(icons.size() == 13 && drawings.size() == 13 && pictures.size() == 26);
+}
+
 // A car of a dealer's sub-tuner (NISMO's at Nissan, TRD's at Toyota): the dealer's tune shop sells it parts. The shop asks
 // canTune with the dealer and its sub-tuner; the car's tuner is the second.
 TEST(disc_menu_tune_shop_of_a_sub_tuner) {

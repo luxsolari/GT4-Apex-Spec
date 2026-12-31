@@ -1,5 +1,6 @@
 #include "gt4r/menu/project.h"
 #include "formats/pcsx2_textures.h"
+#include "gt4r/race/tire_pictures.h"
 
 #include "formats/gs_memory.h"
 
@@ -97,7 +98,42 @@ Bytes Project::face_alpha(const gt3r::Tex1& set, Bytes data) {
     return data;
 }
 
+// The tune shop's tires by compound (race/tire_pictures.h) where the disc has one drawing and one icon a class. The drawings
+// are begun, on a few threads, with the first picture of the shop, before its page of tires asks for them.
+const gt3r::Tex1::Image* Project::shop_tire(const std::string& page, const std::string& path) {
+    constexpr std::string_view kShop = "image/gtmode/tuneshop/";
+    // The drawings' names by kind (the disc has front tires' only).
+    static constexpr const char* kNames[race::kTirePictures] = {"NORMAL_ECONOMY", "NORMAL_COMFORT", "NORMAL_STREET", "SPORTS_HARD", "SPORTS_MEDIUM", "SPORTS_SOFT",
+        "RACING_SUPER_HARD", "RACING_HARD", "RACING_MEDIUM", "RACING_SOFT", "RACING_QUALIFY", "DIRT", "SNOW"};
+    std::string_view name = path;
+    while (name.starts_with('/')) name.remove_prefix(1);
+    if (!name.starts_with(kShop) || !name.ends_with(".png")) return nullptr;
+    name.remove_prefix(kShop.size()), name.remove_suffix(4);
+    if (shop_tires_.empty())
+        for (int first = 0; first < kShopWorkers; ++first)
+            shop_tires_.push_back(std::async(std::launch::async, [first] {
+                std::vector<gt3r::Tex1::Image> out;
+                for (int kind = first; kind < race::kTirePictures; kind += kShopWorkers) out.push_back(race::tire_drawing(kind));
+                return out;
+            }).share());
+    const bool drawing = name.starts_with("parts/FRONTTIRE_");
+    if (!drawing && !name.starts_with("icon/tire_kind_")) return nullptr;
+    for (int kind = 0; kind < race::kTirePictures; ++kind) {
+        if (drawing) {
+            if (name.substr(16) == kNames[kind]) return &shop_tires_[size_t(kind % kShopWorkers)].get()[size_t(kind / kShopWorkers)];
+            continue;
+        }
+        if (name.substr(5) != shop_tire_icon(kind)) continue;
+        std::unique_ptr<gt3r::Tex1::Image>& icon = shop_icons_[kind];
+        if (!icon)
+            if (const gt3r::Tex1::Image* tile = image(page, std::string(kShop) + "icon/tire_r.png")) icon = std::make_unique<gt3r::Tex1::Image>(race::tire_icon(kind, *tile));
+        return icon.get();
+    }
+    return nullptr;
+}
+
 const gt3r::Tex1::Image* Project::image(const std::string& page, const std::string& path, bool plain) {
+    if (const gt3r::Tex1::Image* tire = shop_tire(page, path)) return tire;
     Pack& p = pack_of(page);
     const bool face = face_alpha_ && !plain;
     if (const gt3r::Tex1::Image* image = decode(p.pack, p.images, p.places, path, face)) return image;

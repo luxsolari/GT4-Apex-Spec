@@ -1829,6 +1829,12 @@ menus' natives on a new game (the save editor's `SaveEditor`, no page shown, not
   stage the scripts' `TuningApplyRoot::getPartsCondition(car, type, category)` says exists ([exists, owned, allowed, price];
   type 32, the rigidity refresh, Cr. 50,000), named by `getPartsShopName` in TuningApplyRoot's text. Category 0 (the part
   as sold or none) is left out but for the tires (the standard tires, free).
+- **The tune shop's tires** (ours): TuningApplyRoot shows each part's icon, `image/gtmode/tuneshop/icon/<pict_name[type][category]>.png`
+  (61x61), and its drawing, `.../parts/<getPartsShopName>.png` (320x150). The disc's tires (types 25, 26) have an icon and a drawing
+  a class only. The menus name an icon a kind (`shop_tire_icons` changes `pict_name`), and `Project::image` gives these and the
+  drawings `FRONTTIRE_<...>` from race/tire_pictures.h, three times as fine and as large on the page, before any the disc or a
+  texture pack has. An icon stands on the tile of the disc's `tire_r`. The drawings are begun on four threads with the shop's
+  first picture. The groups' page keeps the disc's icon of tires, GT Auto its four of wheels by tire.
 - **The events**: `EventData::AllEvents` (the halls' lists, as the save editor reads them) and, for each, the scripts'
   `getViolatedRegulatoin(car, race)` (`share/regulation.ad`) on the event's first race, as the event's page asks it of the
   car driven: a `Regulation` whose `violated` is set, and each of `drivetrain`, `aspiration`, `cartype`, `tiretype`,

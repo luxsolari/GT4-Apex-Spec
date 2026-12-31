@@ -1719,6 +1719,20 @@ namespace {
 // kTuneFill frames and closes it at kTuneShown: one second in all.
 constexpr u64 kTuneFill = 36, kTuneShown = 60;
 
+// The tune shop's icons of tires by compound: its table of them by parts type (GTmodeProject::TuningApplyRoot's pict_name)
+// names one a class ("tire_n", "tire_s", "tire_r", "tire_d", "tire_sn") for the kinds of types 25 and 26, front and rear.
+void shop_tire_icons(Vm& vm) {
+    const Value table = vm.lookup("GTmodeProject::TuningApplyRoot::pict_name");
+    const std::vector<Value>* types = table.items();
+    if (!types || types->size() <= 26) return;
+    for (const size_t type : {size_t(25), size_t(26)}) {
+        std::vector<Value>* kinds = (*types)[type].items();
+        if (!kinds) continue;
+        for (size_t k = 0; k < kinds->size() && k < 13; ++k)
+            if ((*kinds)[k].kind == Kind::String && (*kinds)[k].as_string().rfind("tire_", 0) == 0) (*kinds)[k] = Value::string(Project::shop_tire_icon(int(k)));
+    }
+}
+
 void shorten_tune_shop_wait(Runtime& rt, Vm& vm) {
     // (Widgets: their script's names are their members. The routine is the page's select box's.)
     const Value page = vm.lookup("GTmodeProject::TuningApplyRoot"), box = vm.lookup("GTmodeProject::TuningApplyRoot::ScrollBox::SelectBox");
@@ -1822,6 +1836,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         add_mod_courses_to_lists(*g);
         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
         shorten_tune_shop_wait(*r, vm);
+        shop_tire_icons(vm);
     };
     // Japan's program keeps the units by a language (GameState::unit_language): a new game's the console's language.
     if (const Database& d = n->db(); d.program.known() && d.program.release() == sim::Release::Japan) {

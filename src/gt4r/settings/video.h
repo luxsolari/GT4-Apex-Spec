@@ -40,7 +40,6 @@
 //   car_detail = auto        ; auto (the performance benchmark's, else original) | original: the game's | high: more than that while the frame rate holds | full: every car's nearest model
 //   generate_mod_lods = off  ; on: auto-generate LOD 1/2 for single-LOD high-poly .glb mod cars when car_detail is original or high
 //   draw_distance = original ; original: the game's visibility lists and far plane | unlimited: full course scenery (proxies filtered)
-//   showroom_wheels = on     ; on: cars up close in races get the car menus' rims and tires (phones and tablets: off)
 
 #include "platform/aspect.h"
 #include "render/car_reflections.h"
@@ -104,9 +103,6 @@ struct Video {
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.
     Stretch stretch_16_9 = Stretch::Automatic;
     bool quick_loading = true; // the loading pages: quick (a short dip to black) or the original's
-    // Race cars' nearest wheels and tires are their showroom models' (race::CarVisual::Options::showroom_car), read as a race
-    // loads; off: the race models' (a picture on a disc for the rim).
-    bool showroom_wheels = !gt3r::platform::is_mobile();
     std::optional<CarDetail> car_detail; // none: automatic (App::car_detail; taken at each picture)
     bool generate_mod_lods = false; // (auto-generate LOD 1/2 for single-LOD high-poly .glb mod cars; taken as a race loads)
     DrawDistance draw_distance = DrawDistance::Original; // (taken at each picture)

@@ -1,5 +1,38 @@
 # Journal
 
+## 2026-12-31 — The tune shop's tires drawn by tread and compound
+
+- Asked for: the shop's illustrations of tires to show the tread and the compound, the icons as well as the large pictures.
+- The disc has one line drawing and one icon a class. Now each of the thirteen kinds has its own, drawn from the table the race's tires are drawn from (treads, names, colors): the drawing with the compound and the tire's name on the sidewall and the stripe, in the shop's own manner (light gray, dark lines); the icon with the tread from the front between two bands of the compound's color, on the disc's tile. Road tires have no color, as on the car.
+- The icons are gray, no longer the red of the shop's Tires group: a red tread hid the soft compound's red. The labels under them (N1, S1, R1) keep the red.
+- `Project::image` gives them before the disc's or a texture pack's pictures; the script's table `pict_name` is changed so that each kind asks for its own icon.
+- Pitfall: the menus keep textures under a key of about 512 sampled dots, so two pictures alike but for a thin stripe could share one. `tune_shop_tire_drawings` checks that no two do.
+- Cost: 50 to 75 ms a drawing, on four threads from the shop's first page on; about 17 MB while Gran Turismo mode's project is open once the shop was visited. All thirteen at once at the first canvas size would have needed some 360 MB for a moment, hence four workers and a canvas no wider than the tire.
+- Not changed: the shop's front page icon for Tires; GT Auto's four pictures of wheels by tire class.
+- Verified: tests `tune_shop_tire_drawings` and `disc_menu_tune_shop_tires_by_compound` (the scripts' own page, all 13 icons and drawings); the page seen at 1920x1080 with a test save, Spec II disc, English. Both game suites show only the six tests that failed before. Not seen: the other discs and languages, a phone.
+- Files: `src/gt4r/race/tire_pictures.*`, `src/gt4r/menu/{project,game_natives}.*`, `tests/{test_tire_pictures,test_menu_run}.cpp`, `docs/formats/{menu,model}.md`, `docs/PLAYING.md`.
+
+## 2026-12-31 — Tire sidewalls: a colored stripe, two labels, makers' names
+
+- Asked for, in steps: "GT" for "GRAN TURISMO"; a colored stripe round the sidewall as on Pirelli's F1 tires; two labels instead of four, opposite each other; no frame round the text, a wider band, smaller text; the makers' tires in the same style with the maker's name.
+- The picture now goes round the tire once (2048x512) instead of twice. The compound stands opposite the tire's name, or the maker's where the disc's picture has one: 17 names in 34 of the disc's 55 pictures, known by the picture's texture key, so no list per car. Unknown pictures get the GT name.
+- Paint was murky in the shade: the material returns 1.42 times more light and the drawn rubber is as much darker, so only the paint is brighter. Makers' names on road tires are white.
+- The Prowler, the Caterham Seven Fire Blade and the Motor Triathlon Race Car, whose tires have another shape, are on the new pictures too (they name a maker). The first cars and the Tank Car keep theirs.
+- Read by eye, not certain: YOKOHAMA in red on the RAZO Silvia, MICHELIN on the Motor Triathlon car. "P Zero" on the rally cars is written PIRELLI P ZERO.
+- Ruled out: the stripe parting round the text in a frame (tried, looked like a name plate).
+- Cost: 16 pictures for a full field load in about 120 ms (before: 48); 20 cars 3.8 ms a frame before and after. A compound of the class loaded goes on in 3 to 5 ms. One of another class would take 240 ms, but a stop chooses within the class fitted (`sim::PitTires`), so it does not come up.
+- Verified: tests `tire_pictures_by_compound`, `tire_makers_of_the_cars_disc`; stills of all thirteen kinds and of twenty cars with makers' tires, one at night; compounds changed during a race by a temporary switch. Both game suites show only the six tests that failed before. Judged from stills, not driven; memory on phones not measured.
+- Files: `src/gt4r/race/{tire_pictures,car_visual}.*`, `src/gt4r/app/race_world.cpp`, `tests/test_tire_pictures.cpp`, `docs/formats/model.md`.
+
+## 2026-12-31 — Showroom wheels in races are no longer an option
+
+- Asked for: on by default and out of the menus, as the baseline. It was on already except on phones and tablets; now it is always on, on every platform. The Display row, `[video] showroom_wheels` and `WorldSetup::showroom_wheels` are gone. An old `showroom_wheels = off` in config.ini is ignored, so nobody is left with it off and no row to change it.
+- The world record keeps its byte for it, unused, so saved replays and suspended races still read.
+- Only this game: the engine's own Gran Turismo 3 keeps its option.
+- Verified: a race with `showroom_wheels = off` left in config.ini shows the detailed wheels and compound markings; the Display page without the row; both game suites show only the six tests that failed before. A record saved by an older build was not loaded.
+- Open: phones and tablets not measured; they draw more in races than before and cannot turn it off.
+- Files: `src/gt4r/settings/video.*`, `src/gt4r/app/{screen_settings,race_world,race_parts,world_record}.*`.
+
 ## 2026-12-31 — Tires show the compound fitted
 
 - Asked for: markings that match the fitted compound, and reworked tire textures for each type. The disc has one picture a car, so thirteen are drawn in code (`race/tire_pictures`): Economy, Comfort, Road, Sports Hard/Medium/Soft, Racing Super Hard to Super Soft, Dirt, Snow. Each has its own tread and its name on the sidewall; the slicks are told apart by color.

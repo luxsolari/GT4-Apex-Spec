@@ -325,8 +325,8 @@ void wear_tire_picture(scene::Model& tire, const scene::Texture* picture) {
     }
 }
 
-void lift_tire_material(scene::Model& tire) {
-    constexpr float kDiffuse = 0.45f, kAmbient = 0.7f;
+void lift_tire_material(scene::Model& tire, float lift = 1) {
+    const float kDiffuse = 0.45f * lift, kAmbient = 0.7f * lift;
     for (scene::Mesh& mesh : tire.meshes)
         for (scene::Primitive& p : mesh.primitives)
             for (int c = 0; c < 3; ++c) p.material.diffuse[c] = std::max(p.material.diffuse[c], kDiffuse), p.material.ambient[c] = std::max(p.material.ambient[c], kAmbient);
@@ -365,10 +365,10 @@ void bring_out_tire(scene::Model& tire) {
 }
 
 // The tire of a car with showroom wheels in its compound's picture (tire_pictures.h) in place of its own: laid out by rows,
-// two pictures round it (the sets have one or two).
+// one picture round it (the sets have one or two).
 const char* const kTireStill = "compound tire", * const kTireTurning = "compound tire, turning";
 
-void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall) {
+void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall, int maker) {
     std::set<int> lods;
     for (const scene::Mesh& mesh : tire.meshes) lods.insert(mesh.lod);
     for (const int lod : lods) {
@@ -381,20 +381,24 @@ void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall) {
         if (round < 1) continue;
         for (scene::Mesh& mesh : tire.meshes)
             if (mesh.lod == lod)
-                for (scene::Vertex& v : mesh.vertices) v.uv[0] *= 2 / round;
+                for (scene::Vertex& v : mesh.vertices) v.uv[0] /= round;
     }
-    const std::shared_ptr<const scene::Texture> picture = tire_picture(kind, turning, white_wall);
+    const std::shared_ptr<const scene::Texture> picture = tire_picture(kind, turning, white_wall, maker);
     for (scene::Texture& t : tire.textures) t = *picture, t.name = turning ? kTireTurning : kTireStill;
-    lift_tire_material(tire);
+    lift_tire_material(tire, kTirePaintLift);
 }
 
 // The tire set's shape is the one nearly every car has (432 vertices, one or two pictures round it); not the wooden and wire
 // wheels' of the first cars, nor a kart's or a tricycle's, which keep their own pictures. `white`: its sidewall has a white band.
-bool common_tire(const scene::Model& tire, bool& white) {
+// `maker`: the maker its picture names (tire_maker).
+bool common_tire(const scene::Model& tire, bool& white, int& maker) {
     size_t vertices = 0;
     float u0 = 1e9f, u1 = -1e9f;
     for (const scene::Mesh& mesh : tire.meshes)
         for (const scene::Vertex& v : mesh.vertices) ++vertices, u0 = std::min(u0, v.uv[0]), u1 = std::max(u1, v.uv[0]);
+    for (const scene::Texture& t : tire.textures)
+        if (!maker) maker = tire_maker(t);
+    if (maker) return true; // (a maker's is laid out anew whatever its shape)
     if (vertices != 432 || u0 < -0.01f || (std::fabs(u1 - 1) > 0.01f && std::fabs(u1 - 2) > 0.01f)) return false;
     for (const scene::Texture& t : tire.textures) {
         if (!t.width || t.rgba.size() < size_t(t.width) * t.height) continue;
@@ -1436,7 +1440,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 if (common && at) {
                     mdls::Options o;
                     o.scene.resolve_callbacks = true;
-                    common = common_tire(mdls::build_model(opt.showroom_car.subspan(at), o), white);
+                    common = common_tire(mdls::build_model(opt.showroom_car.subspan(at), o), white, tire_maker_);
                 }
             compound_tires_ = common && !mod_tire[0][0] && !mod_tire[1][0], white_walls_ = white;
             if (compound_tires_) tire_made_ = tires_ = opt.tires;
@@ -1469,7 +1473,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][size_t(turning)].get());
-                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], turning != 0, white_walls_);
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], turning != 0, white_walls_, tire_maker_);
                     else if (!mod_tire[size_t(axle)][size_t(turning)] && !opt.showroom_car.empty()) bring_out_tire(tire); // (as the near one it takes over from)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     tire_of[size_t(turning)] = std::move(tire);
@@ -1631,7 +1635,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][0].get());
-                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], false, white_walls_);
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], false, white_walls_, tire_maker_);
                     else if (!mod_tire[size_t(axle)][0]) bring_out_tire(tire); // (a mod's picture is as its maker wants it)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
@@ -1931,7 +1935,7 @@ void CarVisual::set_tires(int front, int rear) {
         std::vector<render::GpuModel::Picture> pictures;
         std::vector<std::shared_ptr<const scene::Texture>> held;
         for (const TireSlot& o : tire_slots_)
-            if (o.model == s.model) held.push_back(tire_picture(kind, o.turning, white_walls_)), pictures.push_back({o.texture, held.back().get()});
+            if (o.model == s.model) held.push_back(tire_picture(kind, o.turning, white_walls_, tire_maker_)), pictures.push_back({o.texture, held.back().get()});
         skin = std::make_unique<render::GpuModel>(*ctx_, *model, pictures);
     }
 }

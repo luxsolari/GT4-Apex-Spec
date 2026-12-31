@@ -208,6 +208,7 @@ private:
 struct RaceWorld::Impl {
     std::map<std::string, std::unique_ptr<race::CarVisual>> visuals_by_model;
     std::unique_ptr<render::GpuModel> tire_stock; // holds the pictures of the tires a stop may fit (hold_tires)
+    std::vector<std::shared_ptr<const gt3r::scene::Texture>> tires_held;
     std::unique_ptr<audio::RaceSound> sound;
     // The afterfire's flames and their glow on the road (race/after_fire.mdl under the course's color and sizes), drawn as the
     // cars' sounds start them.
@@ -390,10 +391,8 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
     // The open bodies (car/open/<model>): by the race's cars, its course's surface and the split screen (race::open_body).
     const bool dirt_course = !app.db()->prologue() && race::course_start(*app.db(), setup.course).kind == 2;
     const bool spec_ii = app.disc() && app.disc()->info().mod == DiscMod::SpecII;
-    // ([video] showroom_wheels; Photo Travel's car always)
-    const bool showroom_wheels = app.video().showroom_wheels || setup.showroom_wheels;
     // The cars whose showroom wheels keep their own texture (Developer tools' Car wheel texture choice, in the save folder).
-    const std::vector<std::string> own_rims = showroom_wheels ? settings::load_wheel_choice(app.save_dir()) : std::vector<std::string>{};
+    const std::vector<std::string> own_rims = settings::load_wheel_choice(app.save_dir());
     for (const WorldEntry& e : setup.entries) {
         const db::CarEntry* entry = nullptr;
         for (const db::CarEntry& c : cars)
@@ -402,7 +401,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
         const race::CarSpec spec = race::read_car_spec(*app.db(), entry->label);
         // The tires it starts on, for their pictures (drawn_tires).
         equipped_tires_.push_back({-1, -1});
-        if (showroom_wheels && !app.db()->prologue()) {
+        if (!app.db()->prologue()) {
             sim::Equipment eq;
             if (e.equipment) eq = *e.equipment;
             if (e.equipment || sim::stock_equipment(*app.db(), e.label, eq)) {
@@ -491,7 +490,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
                 if (job.wheel_rear) o.wheel_rear = *job.wheel_rear, read_blur(wheels.rear, job.wheel_rear_blur, o.wheel_rear_blur);
             }
             // Showroom wheels in races: the showroom model's wheels and tires up close (a fitted wheel's showroom file).
-            if (showroom_wheels && car::CarFile::is_car(*file)) {
+            if (car::CarFile::is_car(*file)) {
                 if (equipped_tires_.back().first >= 0) o.tires = {equipped_tires_.back().first, equipped_tires_.back().second};
                 job.showroom_car = app.vfs()->read("car/menu/" + entry->model);
                 if (job.showroom_car && car::CarFile::is_car(*job.showroom_car)) {
@@ -508,7 +507,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
                 }
             }
             // (Prologue's cars: the showroom file's own rim and tire; it has no fitted wheels)
-            if (showroom_wheels && race::CarVisual::is_gt3_car(*file)) {
+            if (race::CarVisual::is_gt3_car(*file)) {
                 job.showroom_car = app.vfs()->read("car/menu/" + entry->model);
                 if (job.showroom_car && race::CarVisual::is_gt3_car(*job.showroom_car)) o.showroom_car = *job.showroom_car;
             }
@@ -2010,15 +2009,28 @@ bool RaceWorld::pit_offer_over(size_t car) const {
 void RaceWorld::hold_tires() {
     if (std::none_of(car_visuals_.begin(), car_visuals_.end(), [](const race::CarVisual* v) { return v->compound_tires(); })) return;
     const auto from = std::chrono::steady_clock::now();
-    constexpr int kPaved = 11; // the kinds of the paved courses; the others are never changed
+    // The game's own tires in every kind of the paved courses (the others are never changed); a maker's in the kinds of the
+    // class its cars start on: a stop chooses within that class (sim::PitTires).
+    constexpr int kPaved = 11;
+    std::set<std::pair<int, int>> wanted; // maker, kind
+    for (size_t car = 0; car < car_visuals_.size(); ++car) {
+        if (!car_visuals_[car]->compound_tires()) continue;
+        const int maker = car_visuals_[car]->tire_maker();
+        if (!maker)
+            for (int kind = 0; kind < kPaved; ++kind) wanted.insert({0, kind});
+        else if (car < equipped_tires_.size())
+            for (const int on : {equipped_tires_[car].first, equipped_tires_[car].second})
+                for (int kind = on > 5 ? 6 : on > 2 ? 3 : 0; on >= 0 && on < kPaved && kind <= (on > 5 ? 10 : on > 2 ? 5 : 2); ++kind) wanted.insert({maker, kind});
+    }
     std::vector<std::future<std::shared_ptr<const gt3r::scene::Texture>>> made;
-    for (int kind = 0; kind < kPaved; ++kind) made.push_back(std::async(std::launch::async, [kind] { return race::tire_picture(kind); }));
+    for (const auto& [maker, kind] : wanted) made.push_back(std::async(std::launch::async, [maker, kind] { return race::tire_picture(kind, false, false, maker); }));
+    for (auto& t : made) impl_->tires_held.push_back(t.get());
+    for (const auto& [maker, kind] : wanted) impl_->tires_held.push_back(race::tire_picture(kind, true, false, maker));
     gt3r::scene::Model stock;
     stock.name = "tires";
-    for (auto& t : made) stock.textures.push_back(*t.get());
-    for (int kind = 0; kind < kPaved; ++kind) stock.textures.push_back(*race::tire_picture(kind, true));
+    for (const auto& t : impl_->tires_held) stock.textures.push_back(*t);
     impl_->tire_stock = std::make_unique<render::GpuModel>(*app_.gpu(), stock);
-    LOG_INFO("Drive: the tires' pictures by compound, %.0f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
+    LOG_INFO("Drive: the tires' pictures by compound, %zu, %.0f ms", wanted.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
 }
 
 std::pair<int, int> RaceWorld::drawn_tires(size_t car) const {

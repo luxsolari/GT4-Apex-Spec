@@ -41,9 +41,8 @@ choice: so Photo Travel's car stands on its showroom wheels, modelled spokes and
 picture on a disc: R32 GT-R `niss0078`'s race wheels 112 triangles and a 64 x 64 face, its showroom wheels 1,320). A
 fitted wing is read by the caller's choice alone (0x390340). The body drawn is the race model's: ✔ by picture (Brooklyn
 at night, the Ford GT in the finder and in the photo): its lenses lit by the course's night flag, its soft thrown
-shadow; the showroom body has neither. Ours: Photo Travel draws the race body on the showroom wheels whatever the races'
-option (`WorldSetup::showroom_wheels`). Races (ours, `[video] showroom_wheels`): the cars' nearest wheels and tires are
-the showroom model's too, on the race body (docs/formats/model.md "Showroom wheels in races").
+shadow; the showroom body has neither. Ours: Photo Travel draws the race body on the showroom wheels, as
+races do for the cars' nearest wheels and tires (docs/formats/model.md "Showroom wheels in races").
 
 `photo_labo` (0x1C7A88): the project `labomode`, no page named, again and again until
 `main::game.menu_result` is `exit`; `print` runs the project `print` in between, `develop` a film's

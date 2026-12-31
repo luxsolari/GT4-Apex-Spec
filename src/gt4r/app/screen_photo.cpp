@@ -201,7 +201,6 @@ private:
         }
         ws.entries.push_back(e);
         ws.own_hold = true;
-        ws.showroom_wheels = true;
         ws.options = rt_.game().options;
         world_ = std::make_unique<RaceWorld>(app_, ws);
         world_->quiet();

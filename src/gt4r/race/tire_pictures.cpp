@@ -1,9 +1,12 @@
 #include "gt4r/race/tire_pictures.h"
 
+#include "formats/texture_pack.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -48,39 +51,42 @@ struct Look {
     std::vector<Ring> rings;
     std::vector<Cut> cuts;
     Color letters;
-    bool band = false;  // a racing tire's colored line between its letters
+    // The stripe round the sidewall, broken by the letters: its width in rows (0: none) and its color.
+    float stripe = 0;
+    Color stripe_color{};
     bool wear_holes = false, studs = false;
 };
 
 const Look& look(int kind) {
     constexpr Color kGrey{118, 118, 120}, kWhite{205, 205, 205};
+    constexpr Color kSuperHard{232, 118, 30}, kHard{225, 225, 225}, kMedium{236, 200, 28}, kSoft{228, 44, 40}, kSuperSoft{196, 104, 240};
     static const std::array<Look, kTirePictures> looks{{
         // Road tires: many narrow grooves and sipes.
-        {"GRAN TURISMO DEF-01", "ECONOMY", {{0.22f, 9}, {0.62f, 9}},
+        {"GT DEF-01", "ECONOMY", {{0.22f, 9}, {0.62f, 9}},
          {{32, 0, 4, 0.66f, 1.22f, 10, 0}, {16, 4, 2.5f, 0, 0.17f, 6, 0}, {16, 8, 2.5f, 0.28f, 0.57f, -6, 0}}, kGrey},
-        {"GRAN TURISMO DEF-02", "COMFORT", {{0, 10}, {0.5f, 10}},
+        {"GT DEF-02", "COMFORT", {{0, 10}, {0.5f, 10}},
          {{32, 0, 5, 0.56f, 1.22f, 30, 0}, {32, 16, 4, 0.08f, 0.44f, 26, 0}, {32, 0, 2.5f, 0.12f, 0.36f, 26, 0}}, kGrey},
-        {"GRAN TURISMO DEF-03", "ROAD", {{0.2f, 12}, {0.6f, 12}},
+        {"GT DEF-03", "ROAD", {{0.2f, 12}, {0.6f, 12}},
          {{32, 0, 5, 0.65f, 1.22f, 14, 20}, {32, 10, 4, 0.25f, 0.5f, 22, 0}, {32, 0, 3, 0, 0.15f, 14, 0}}, kGrey},
         // Sports tires: arrows, larger blocks the softer they are.
-        {"GRAN TURISMO SPT-01", "SPORTS HARD", {{0.3f, 12}},
-         {{64, 0, 8, 0.35f, 1.2f, 70, 0}, {64, 32, 4, 0.6f, 1.15f, 40, 0}, {64, 20, 6, 0, 0.25f, 50, 0}}, kWhite},
-        {"GRAN TURISMO SPT-02", "SPORTS MEDIUM", {{0.14f, 11}},
-         {{64, 0, 9, 0.2f, 1.22f, 10, 90}, {64, 32, 5, 0.5f, 1.18f, 20, 60}}, kWhite},
-        {"GRAN TURISMO SPT-03", "SPORTS SOFT", {{0.25f, 9}},
-         {{128, 0, 9, 0.3f, 0.95f, 110, 0}, {128, 64, 6, 0.5f, 0.8f, 50, 0}}, kWhite},
-        // Slicks, told apart by their letters' color.
-        {"GRAN TURISMO RSD-01", "RACING SUPER HARD", {}, {}, {232, 118, 30}, true, true},
-        {"GRAN TURISMO RSD-02", "RACING HARD", {}, {}, {225, 225, 225}, true, true},
-        {"GRAN TURISMO RSD-03", "RACING MEDIUM", {}, {}, {236, 200, 28}, true, true},
-        {"GRAN TURISMO RSD-04", "RACING SOFT", {}, {}, {228, 44, 40}, true, true},
-        {"GRAN TURISMO RSD-05", "RACING SUPER SOFT", {}, {}, {196, 104, 240}, true, true},
+        {"GT SPT-01", "SPORTS HARD", {{0.3f, 12}},
+         {{64, 0, 8, 0.35f, 1.2f, 70, 0}, {64, 32, 4, 0.6f, 1.15f, 40, 0}, {64, 20, 6, 0, 0.25f, 50, 0}}, kWhite, 12, kHard},
+        {"GT SPT-02", "SPORTS MEDIUM", {{0.14f, 11}},
+         {{64, 0, 9, 0.2f, 1.22f, 10, 90}, {64, 32, 5, 0.5f, 1.18f, 20, 60}}, kWhite, 12, kMedium},
+        {"GT SPT-03", "SPORTS SOFT", {{0.25f, 9}},
+         {{128, 0, 9, 0.3f, 0.95f, 110, 0}, {128, 64, 6, 0.5f, 0.8f, 50, 0}}, kWhite, 12, kSoft},
+        // Slicks, told apart by the color of their letters and stripe.
+        {"GT RSD-01", "RACING SUPER HARD", {}, {}, kSuperHard, 36, kSuperHard, true},
+        {"GT RSD-02", "RACING HARD", {}, {}, kHard, 36, kHard, true},
+        {"GT RSD-03", "RACING MEDIUM", {}, {}, kMedium, 36, kMedium, true},
+        {"GT RSD-04", "RACING SOFT", {}, {}, kSoft, 36, kSoft, true},
+        {"GT RSD-05", "RACING SUPER SOFT", {}, {}, kSuperSoft, 36, kSuperSoft, true},
         // Loose ground: knobs; snow: blocks full of sipes, with studs.
-        {"GRAN TURISMO DRT-01", "DIRT", {{0, 22}, {0.55f, 22}},
-         {{64, 0, 20, 0.05f, 0.5f, 12, 0}, {64, 32, 22, 0.6f, 1.25f, 8, 0}}, {190, 160, 110}},
-        {"GRAN TURISMO SNW-01", "SNOW", {{0.2f, 14}, {0.6f, 14}},
+        {"GT DRT-01", "DIRT", {{0, 22}, {0.55f, 22}},
+         {{64, 0, 20, 0.05f, 0.5f, 12, 0}, {64, 32, 22, 0.6f, 1.25f, 8, 0}}, {190, 160, 110}, 12, {190, 160, 110}},
+        {"GT SNW-01", "SNOW", {{0.2f, 14}, {0.6f, 14}},
          {{32, 0, 9, 0.24f, 0.56f, 8, 0}, {32, 16, 9, 0.64f, 1.24f, 8, 0}, {32, 8, 7, 0, 0.16f, 6, 0}, {8, 3, 1.6f, 0, 0.98f, 14, 0}},
-         {150, 190, 220}, false, false, true},
+         {150, 190, 220}, 12, {150, 190, 220}, false, true},
     }};
     return looks[size_t(kind >= 0 && kind < kTirePictures ? kind : 2)];
 }
@@ -147,25 +153,64 @@ float grain(int x, int y) { // -1 .. 1, the same every time
     return float((h ^ (h >> 16)) & 1023) / 511.5f - 1.0f;
 }
 
-Texture draw(int kind, bool white_wall) {
+// The makers' names on the discs' own tire pictures, by the picture's key (texture_pack::key_of), as the discs' cars have them.
+struct Maker {
+    const char* name;
+    std::vector<u64> pictures;
+};
+const std::vector<Maker>& makers() {
+    static const std::vector<Maker> list{
+        {"", {}},
+        {"MICHELIN", {0x8810365064e22635, 0xdc6f9e0d20e710d2, 0xfb11d682090a520b, 0x15b058a6659bed62, 0x7e4fb212b32c7b23, 0x443fce5b0a0d76ad, 0xef1eaf3009394885, 0xc75aad8bcadd161f, 0x9bcc9112852a1cc2}},
+        {"MICHELIN PILOT SPORT", {0x2ef7a0a030c29089}},
+        {"BRIDGESTONE", {0xd1c6656f8b7a9843}},
+        {"BRIDGESTONE POTENZA", {0xa9372ba615d9dbba, 0x5512b7a0a90170d1, 0xb8bfb8d8a0d49eb0}},
+        {"DUNLOP", {0xfc7eeb8c1ca455f5, 0x5616d991f32047a2, 0x4c3021bda07df36b, 0xf00e99a8ac6d0bd7}},
+        {"DUNLOP DENLOC", {0x7870412993c40ca0}},
+        {"DUNLOP SP SPORT MAXX", {0xb1ccc734d4437534}},
+        {"YOKOHAMA", {0x2552ac90a2ed62b7}},
+        {"YOKOHAMA ADVAN", {0x6e965828cbc65830}},
+        {"PIRELLI P ZERO", {0xeafac4ea8fb0ec8d, 0x4f5c9d14285f9158}},
+        {"GOODYEAR", {0x33260736d03b0c65}},
+        {"GOODYEAR EAGLE", {0x3c688b5cb8ccace7, 0x5d7fdbe0f511002a, 0x64595db5a0fab132, 0x2c2db3370c618e1a}},
+        {"GOODYEAR POLYGLAS", {0x14e4694ba945ec80}},
+        {"FIRESTONE", {0xf2a791dde286ebf5}},
+        {"FIRESTONE WIDE OVAL", {0x924de5729514a745}},
+        {"BFGOODRICH", {0x47eb1aa776735ca0}},
+        {"AVON", {0x1f8fc71aa34d9726}},
+    };
+    return list;
+}
+
+Texture draw(int kind, bool white_wall, int maker) {
     const Look& l = look(kind);
+    const char* const model = maker ? tire_maker_name(maker) : l.model;
+    const Color letters_in = maker && kind <= 2 ? Color{205, 205, 205} : l.letters; // (white letters, as those had)
     std::vector<float> marks(size_t(W) * H);
-    // The tire's name, then its compound, each in the middle of its share of the half turn.
+    // The tire's name, then its compound, each in the middle of its half of the turn: opposite each other on the wheel.
     // (Below row 430 or so the rim's edge covers the sidewall on most cars.) A white wall has them small, above its band.
-    const int top = white_wall ? 330 : 348, bottom = white_wall ? 354 : 416;
+    const int top = white_wall ? 330 : 353, bottom = white_wall ? 354 : 411;
     std::vector<float> measure(size_t(W) * H);
-    const int name = letters(measure, l.model, 0, top, bottom), compound = letters(measure, l.compound, 0, top, bottom);
-    const int gap = std::max((W - name - compound) / 2, 0);
-    const int name_end = letters(marks, l.model, gap / 2, top, bottom), compound_end = letters(marks, l.compound, name_end + gap, top, bottom);
-    const auto in_gap = [&](int x) {
-        constexpr int kSpace = 22;
-        return (x > name_end + kSpace && x < name_end + gap - kSpace / 2) || x > compound_end + kSpace || x < gap / 2 - kSpace / 2;
+    const int name = letters(measure, model, 0, top, bottom), compound = letters(measure, l.compound, 0, top, bottom);
+    const int name_at = W / 4 - name / 2, compound_at = W * 3 / 4 - compound / 2;
+    const int name_end = letters(marks, model, name_at, top, bottom), compound_end = letters(marks, l.compound, compound_at, top, bottom);
+    // How much of the stripe is at a texel: it stops short of each text and goes on past it.
+    const auto stripe = [&](int x, int y) {
+        if (l.stripe <= 0 || white_wall) return 0.0f;
+        constexpr float kSpace = 28;
+        const float middle = 0.5f * float(top + bottom);
+        // The way in from the nearer end of a text (the letters lean, and the stripe's ends with them); < 0 between the two.
+        const float at = float(x) - 0.14f * (float(bottom) - float(y));
+        const float in = std::max(std::min(at - (float(name_at) - kSpace), float(name_end) + kSpace - at),
+                                  std::min(at - (float(compound_at) - kSpace), float(compound_end) + kSpace - at));
+        return cover(std::fabs(float(y) - middle), l.stripe) * std::clamp(0.5f - in, 0.0f, 1.0f);
     };
 
     std::vector<u32> px(size_t(W) * H);
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) {
             Color c;
+            float paint = 0; // how much of the texel is the stripe or colored letters
             const auto blend = [&](const Color& to, float a) {
                 for (size_t k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * a;
             };
@@ -186,15 +231,20 @@ Texture draw(int kind, bool white_wall) {
                 if (y > 494) blend({20, 20, 21}, 1);
                 if (white_wall && y >= 364) blend({190, 188, 180}, 1);
                 const size_t at = size_t(y) * W + size_t(x);
-                if (l.band && in_gap(x)) blend(l.letters, cover(std::fabs(float(y) - 382.0f), 9));
-                blend(l.letters, marks[at]);
+                const float band = stripe(x, y);
+                blend(l.stripe_color, band);
+                blend(letters_in, marks[at]);
+                paint = std::max(band, marks[at]);
             }
+            // (dress_tire lights this picture kTirePaintLift times what a tire's own gets: the paint stands out, the rubber stays.)
+            if (paint < 1)
+                for (float& k : c) k *= paint + (1 - paint) / kTirePaintLift;
             u32 out = 0xFF000000u;
             for (int k = 0; k < 3; ++k) out |= u32(std::clamp(c[size_t(k)] + 1.6f * grain(x, y), 0.0f, 255.0f)) << (8 * k);
             px[size_t(y) * W + size_t(x)] = out;
         }
     Texture t;
-    t.name = l.model;
+    t.name = model;
     t.width = u32(W), t.height = u32(H);
     t.rgba = std::move(px);
     t.clamp_v = true;
@@ -221,14 +271,287 @@ Texture smear(const Texture& still) {
     return t;
 }
 
+// ---- The tune shop's drawings of the same tires (tire_drawing, tire_icon) ----
+
+using Drawing = gt3r::Tex1::Image;
+
+u32 packed(const Color& c, float alpha) {
+    u32 out = u32(std::clamp(alpha, 0.0f, 255.0f) + 0.5f) << 24;
+    for (int k = 0; k < 3; ++k) out |= u32(std::clamp(c[size_t(k)], 0.0f, 255.0f) + 0.5f) << (8 * k);
+    return out;
+}
+
+// The parts of a tire a drawing puts a line between.
+enum Part : u8 { kNone, kTreadPart, kShoulderPart, kSidePart, kStripePart, kLipPart, kDishPart };
+
+constexpr Color kInk{26, 26, 28}, kGrooveInk{74, 74, 78};
+// A tread as the drawings have it: this many of its texels to one of the drawing's turn, or its sipes would be finer than a dot.
+constexpr float kCoarse = 0.5f;
+
+// The tread and shoulder of a drawing: `x` round the tire in texels of the picture, `s` as in groove().
+Color drawn_tread(const Look& l, float x, float s, float across, Color rubber) {
+    const auto blend = [&](const Color& to, float a) {
+        for (size_t k = 0; k < 3; ++k) rubber[k] += (to[k] - rubber[k]) * a;
+    };
+    blend(kGrooveInk, groove(l, x * kCoarse, s));
+    const float row = 0.5f * float(kTread);
+    if (l.wear_holes && s <= 1) {
+        const float d = std::hypot(wrapped(x, 256) * 0.6f, (s - 0.62f) * row);
+        blend(kInk, cover(d, 17)), blend({150, 150, 152}, cover(d, 9));
+    }
+    if (l.studs && s < 0.95f) blend({250, 250, 250}, cover(std::hypot(wrapped(x - (across < 0 ? 0.0f : 64.0f), 128) * 0.6f, (s - 0.42f) * row), 9));
+    return rubber;
+}
+
+Drawing draw_tire(int kind) {
+    const Look& l = look(kind);
+    // The sidewall's letters, laid out as the picture's, larger.
+    constexpr int kTop = 346, kBottom = 424;
+    std::vector<float> marks(size_t(W) * H), measure(size_t(W) * H);
+    const int compound = letters(measure, l.compound, 0, kTop, kBottom), name = letters(measure, l.model, 0, kTop, kBottom);
+    const int compound_at = W / 4 - compound / 2, name_at = W * 3 / 4 - name / 2;
+    letters(marks, l.compound, compound_at, kTop, kBottom), letters(marks, l.model, name_at, kTop, kBottom);
+
+    // The tire's outline from its inner edge over the tread and down the outer sidewall into the wheel's hole, in tire radii:
+    // where along the axle, how far from it, and `q` for the parts (-1 .. 1 tread, .. 1.25 shoulder, .. 2.25 sidewall, .. 2.4 lip, dish).
+    struct Point {
+        float z, r, q;
+    };
+    constexpr float kHalf = 0.4f, kRim = 0.61f;
+    std::vector<Point> line;
+    for (int i = 0; i <= 8; ++i) {
+        const float s = -1 + float(i) / 4;
+        line.push_back({s * kHalf, 1 - 0.012f * s * s, s});
+    }
+    for (int i = 1; i <= 6; ++i) {
+        const float a = float(i) / 6 * 1.2f;
+        line.push_back({kHalf + 0.07f * std::sin(a), 0.988f - 0.07f * (1 - std::cos(a)), 1 + 0.25f * float(i) / 6});
+    }
+    const Point edge = line.back();
+    for (int i = 1; i <= 10; ++i) {
+        const float v = float(i) / 10;
+        line.push_back({edge.z + 0.05f * std::sin(3.14159265f * v) - 0.05f * v, edge.r + (kRim - edge.r) * v, 1.25f + v});
+    }
+    line.push_back({line.back().z - 0.03f, kRim - 0.035f, 2.4f});
+    line.push_back({line.back().z - 0.05f, 0, 3.0f});
+
+    constexpr int kSuper = 2, kUnit = int(kTireDrawingScale) * kSuper; // samples to one of the page's units
+    constexpr int kWide = 140, kLeft = (int(kTireDrawingWidth) - kWide) / 2 * int(kTireDrawingScale); // (units the tire is drawn in, and the dots left of them)
+    constexpr int kW = kWide * kUnit, kH = int(kTireDrawingHeight) * kUnit, kAround = 256;
+    constexpr float kRadius = 71.0f * float(kUnit), kPi = 3.14159265f;
+    // Seen from the front and a little above, the outer sidewall to the right.
+    const float yaw = 0.92f, pitch = 0.2f, cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+    struct Seen {
+        float x, y, depth, turn, q;
+    };
+    const auto see = [&](const Point& p, float turn) {
+        const float x = -p.r * std::cos(turn), y = p.r * std::sin(turn); // (clockwise from the left, as the letters read from outside)
+        const float x1 = x * cy + p.z * sy, z1 = -x * sy + p.z * cy;
+        return Seen{x1, y * cp - z1 * sp, y * sp + z1 * cp, turn, p.q};
+    };
+    // The middle of what is seen, for the middle of the picture.
+    float x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    for (const Point& p : line)
+        for (int i = 0; i < kAround; ++i) {
+            const Seen v = see(p, 2 * kPi * float(i) / kAround);
+            x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
+        }
+    const float mx = 0.5f * float(kW) - 0.5f * (x0 + x1) * kRadius, my = 0.5f * float(kH) + 0.5f * (y0 + y1) * kRadius;
+
+    struct Sample {
+        float depth = -9, turn = 0, q = 0;
+        Part part = kNone;
+    };
+    std::vector<Sample> px(size_t(kW) * kH);
+    const auto triangle = [&](const Seen& a, const Seen& b, const Seen& c) {
+        const float ax = mx + a.x * kRadius, ay = my - a.y * kRadius, bx = mx + b.x * kRadius, by = my - b.y * kRadius, cx = mx + c.x * kRadius, c_y = my - c.y * kRadius;
+        const float area = (bx - ax) * (c_y - ay) - (cx - ax) * (by - ay);
+        if (std::fabs(area) < 1e-6f) return;
+        const int left = std::max(0, int(std::min({ax, bx, cx}))), right = std::min(kW - 1, int(std::max({ax, bx, cx})) + 1);
+        const int top = std::max(0, int(std::min({ay, by, c_y}))), bottom = std::min(kH - 1, int(std::max({ay, by, c_y})) + 1);
+        for (int y = top; y <= bottom; ++y)
+            for (int x = left; x <= right; ++x) {
+                const float fx = float(x) + 0.5f, fy = float(y) + 0.5f;
+                const float u = ((fx - ax) * (c_y - ay) - (cx - ax) * (fy - ay)) / area, v = ((bx - ax) * (fy - ay) - (fx - ax) * (by - ay)) / area;
+                if (u < 0 || v < 0 || u + v > 1) continue;
+                const float depth = a.depth + u * (b.depth - a.depth) + v * (c.depth - a.depth);
+                Sample& to = px[size_t(y) * kW + size_t(x)];
+                if (depth <= to.depth) continue;
+                to = {depth, a.turn + u * (b.turn - a.turn) + v * (c.turn - a.turn), a.q + u * (b.q - a.q) + v * (c.q - a.q), kNone};
+            }
+    };
+    for (size_t k = 0; k + 1 < line.size(); ++k)
+        for (int i = 0; i < kAround; ++i) {
+            const float t0 = 2 * kPi * float(i) / kAround, t1 = 2 * kPi * float(i + 1) / kAround;
+            const Seen a = see(line[k], t0), b = see(line[k], t1), c = see(line[k + 1], t0), d = see(line[k + 1], t1);
+            triangle(a, b, c), triangle(b, d, c);
+        }
+
+    constexpr float kTexels = float(W) / (2 * kPi); // of the picture round a radian
+    constexpr float kMiddle = 0.5f * float(kTop + kBottom);
+    const auto row_of = [](float q) { return 320 + (q - 1.25f) * 160; }; // the picture's sidewall
+    const float stripe = l.stripe > 0 ? 18 + 1.1f * l.stripe : 0; // (wider than on the tire: the drawing is small)
+    for (Sample& p : px) {
+        if (p.depth < -8) continue;
+        p.part = p.q <= 1 ? kTreadPart : p.q <= 1.25f ? kShoulderPart : p.q <= 2.25f ? kSidePart : p.q <= 2.4f ? kLipPart : kDishPart;
+        if (p.part != kSidePart || stripe <= 0) continue;
+        const float x = p.turn * kTexels, y = row_of(p.q), at = x - 0.14f * (float(kBottom) - y);
+        const float in = std::max(0.5f * float(compound) - std::fabs(at - float(W) / 4), 0.5f * float(name) - std::fabs(at - float(W) * 3 / 4));
+        if (std::fabs(y - kMiddle) < 0.5f * stripe && in < -30) p.part = kStripePart;
+    }
+    const auto color = [&](const Sample& p) -> Color {
+        const float x = p.turn * kTexels;
+        switch (p.part) {
+        case kTreadPart: return drawn_tread(l, x, std::fabs(p.q), p.q, {196, 196, 197});
+        case kShoulderPart: return drawn_tread(l, x, p.q, p.q, {206, 206, 207});
+        case kStripePart: return l.stripe_color;
+        case kLipPart: return {150, 150, 152};
+        case kDishPart: return {188, 188, 190};
+        default: break;
+        }
+        Color c{218, 218, 219};
+        const int tx = int(x) % W, ty = std::clamp(int(row_of(p.q)), 0, H - 1);
+        const float a = marks[size_t(ty) * W + size_t(tx)];
+        for (size_t k = 0; k < 3; ++k) c[k] += (kInk[k] - c[k]) * a;
+        return c;
+    };
+
+    Drawing out;
+    out.width = kTireDrawingWidth * kTireDrawingScale, out.height = kTireDrawingHeight * kTireDrawingScale;
+    out.original_width = kTireDrawingWidth, out.original_height = kTireDrawingHeight;
+    out.rgba.assign(size_t(out.width) * out.height, 0);
+    // A line where one part meets another, about a unit of the page wide, half of it outside the tire at its outline.
+    const auto part = [&](int x, int y) { return x < 0 || y < 0 || x >= kW || y >= kH ? kNone : px[size_t(y) * kW + size_t(x)].part; };
+    static const std::vector<std::pair<int, int>> ring = [] {
+        std::vector<std::pair<int, int>> r;
+        for (int i = 0; i < 16; ++i) r.emplace_back(int(std::lround(0.45f * float(kUnit) * std::cos(kPi * float(i) / 8))), int(std::lround(0.45f * float(kUnit) * std::sin(kPi * float(i) / 8))));
+        return r;
+    }();
+    for (u32 y = 0; y < out.height; ++y)
+        for (u32 x = 0; x < u32(kWide) * kTireDrawingScale; ++x) {
+            Color sum{};
+            float alpha = 0;
+            for (int k = 0; k < kSuper * kSuper; ++k) {
+                const int sx = int(x) * kSuper + k % kSuper, sy_ = int(y) * kSuper + k / kSuper;
+                const Sample& p = px[size_t(sy_) * kW + size_t(sx)];
+                bool inked = false;
+                for (const auto& [dx, dy] : ring) {
+                    const Part other = part(sx + dx, sy_ + dy);
+                    // (the tread runs over its shoulder without a line)
+                    if (other != p.part && !(p.part + other == kTreadPart + kShoulderPart && p.part != kNone && other != kNone)) {
+                        inked = true;
+                        break;
+                    }
+                }
+                if (!inked && p.part == kNone) continue;
+                const Color c = inked ? kInk : color(p);
+                for (size_t n = 0; n < 3; ++n) sum[n] += c[n];
+                alpha += 1;
+            }
+            if (alpha <= 0) continue;
+            for (float& c : sum) c /= alpha;
+            out.rgba[size_t(y) * out.width + size_t(kLeft) + x] = packed(sum, 255 * alpha / float(kSuper * kSuper));
+        }
+    return out;
+}
+
+// The tread from the front on the disc's own tile: `tile`, one of its tire icons, whose tire is painted over from the columns beside it.
+Drawing draw_icon(int kind, const Drawing& tile) {
+    const Look& l = look(kind);
+    constexpr int kSuper = 4;
+    const u32 w = tile.layout_width(), h = tile.layout_height();
+    Drawing out;
+    out.width = w * kTireDrawingScale, out.height = h * kTireDrawingScale, out.original_width = w, out.original_height = h;
+    out.rgba.resize(size_t(out.width) * out.height);
+    // The disc's icon in its own dots of 61 x 61.
+    const float unit = 61.0f / float(w);
+    const auto of_tile = [&](float x, float y) {
+        std::array<float, 4> c{};
+        const float fx = std::clamp(x / 61 * float(tile.width) - 0.5f, 0.0f, float(tile.width - 1)), fy = std::clamp(y / 61 * float(tile.height) - 0.5f, 0.0f, float(tile.height - 1));
+        const u32 ix = u32(fx), iy = u32(fy), jx = std::min(ix + 1, tile.width - 1), jy = std::min(iy + 1, tile.height - 1);
+        const float ax = fx - float(ix), ay = fy - float(iy);
+        for (size_t k = 0; k < 4; ++k) {
+            const auto at = [&](u32 px, u32 py) { return float((tile.rgba[size_t(py) * tile.width + px] >> (8 * k)) & 255); };
+            c[k] = (at(ix, iy) * (1 - ax) + at(jx, iy) * ax) * (1 - ay) + (at(ix, jy) * (1 - ax) + at(jx, jy) * ax) * ay;
+        }
+        return c;
+    };
+    constexpr float kLeft = 15.5f, kRight = 42.5f, kUp = 8.0f, kDown = 47.0f, kCorner = 5.0f, kBand = 4.0f;
+    for (u32 y = 0; y < out.height; ++y)
+        for (u32 x = 0; x < out.width; ++x) {
+            const float px = (float(x) + 0.5f) / float(kTireDrawingScale) * unit, py = (float(y) + 0.5f) / float(kTireDrawingScale) * unit;
+            std::array<float, 4> under = of_tile(px, py);
+            if (px > 11 && px < 48 && py > 6 && py < 51) {
+                const std::array<float, 4> a = of_tile(11, py), b = of_tile(48, py);
+                for (size_t k = 0; k < 4; ++k) under[k] = a[k] + (b[k] - a[k]) * (px - 11) / 37;
+            }
+            Color sum{};
+            float covered = 0;
+            for (int k = 0; k < kSuper * kSuper; ++k) {
+                const float sx = px + ((float(k % kSuper) + 0.5f) / kSuper - 0.5f) / float(kTireDrawingScale) * unit;
+                const float sy = py + ((float(k / kSuper) + 0.5f) / kSuper - 0.5f) / float(kTireDrawingScale) * unit;
+                // How far inside the tire's outline, a rectangle with round corners.
+                const float ex = std::max(kLeft + kCorner - sx, sx - (kRight - kCorner)), ey = std::max(kUp + kCorner - sy, sy - (kDown - kCorner));
+                const float in = kCorner - (ex > 0 && ey > 0 ? std::hypot(ex, ey) : std::max(ex, ey));
+                if (in < 0) continue;
+                Color c;
+                const bool striped = l.stripe > 0;
+                const float side = std::min(sx - kLeft, kRight - sx), tread = kRight - kLeft - (striped ? 2 * kBand + 2 : 2.0f);
+                const float across = 2 * (sx - 0.5f * (kLeft + kRight)) / tread;
+                const float round = std::asin(std::clamp(2 * (sy - 0.5f * (kUp + kDown)) / (kDown - kUp) * 0.97f, -1.0f, 1.0f)); // the wheel's turn at this height
+                if (in < 0.8f) c = kInk;
+                else if (std::fabs(across) > 1) c = !striped ? Color{206, 206, 207} : side < kBand ? l.stripe_color : kInk;
+                else c = drawn_tread(l, 1024 + round * (l.wear_holes ? 300.0f : 190.0f), std::fabs(across), across, {196, 196, 197});
+                if (std::fabs(across) <= 1 || !striped || side >= kBand) // (the rubber falls away to the top and the bottom)
+                    for (float& n : c) n *= 0.72f + 0.28f * std::cos(round);
+                for (size_t n = 0; n < 3; ++n) sum[n] += c[n];
+                covered += 1.0f / float(kSuper * kSuper);
+            }
+            const float alpha = under[3] + (255 - under[3]) * covered;
+            Color c{under[0], under[1], under[2]};
+            if (covered > 0)
+                for (size_t n = 0; n < 3; ++n) c[n] = (sum[n] / float(kSuper * kSuper) * 255 + c[n] * under[3] * (1 - covered)) / std::max(alpha, 1.0f);
+            out.rgba[size_t(y) * out.width + x] = packed(c, alpha);
+        }
+    return out;
+}
+
 } // namespace
 
 const char* tire_compound(int kind) { return kind >= 0 && kind < kTirePictures ? look(kind).compound : ""; }
 const char* tire_model(int kind) { return kind >= 0 && kind < kTirePictures ? look(kind).model : ""; }
 
-std::shared_ptr<const Texture> tire_picture(int kind, bool turning, bool white_wall) {
+const char* tire_maker_name(int maker) { return maker > 0 && size_t(maker) < makers().size() ? makers()[size_t(maker)].name : ""; }
+
+int tire_maker(const Texture& own) {
+    if (!own.width || own.rgba.size() < size_t(own.width) * own.height) return 0;
+    const u64 key = gt3r::texture_pack::key_of(own.width, own.height, own.rgba.data());
+    for (size_t k = 1; k < makers().size(); ++k)
+        if (const std::vector<u64>& p = makers()[k].pictures; std::find(p.begin(), p.end(), key) != p.end()) return int(k);
+    return 0;
+}
+
+std::shared_ptr<const Texture> tire_picture(int kind, bool turning, bool white_wall, int maker) {
     if (kind < 0 || kind >= kTirePictures) kind = 2;
     if (kind > 2) white_wall = false;
+    if (!*tire_maker_name(maker)) maker = 0;
+    if (maker) {
+        // (held by the models that wear them: every maker in every compound would be too much to keep)
+        struct Lent {
+            std::mutex mutex;
+            std::weak_ptr<const Texture> picture;
+        };
+        static std::mutex mutex;
+        static std::map<std::array<int, 4>, Lent> lent;
+        Lent& k = [&]() -> Lent& {
+            const std::lock_guard lock(mutex);
+            return lent[{kind, white_wall, maker, turning}];
+        }();
+        const std::lock_guard lock(k.mutex);
+        std::shared_ptr<const Texture> t = k.picture.lock();
+        if (!t) t = std::make_shared<const Texture>(turning ? smear(*tire_picture(kind, false, white_wall, maker)) : draw(kind, white_wall, maker)), k.picture = t;
+        return t;
+    }
     struct Kept {
         std::mutex mutex;
         std::shared_ptr<const Texture> still, turning;
@@ -237,10 +560,13 @@ std::shared_ptr<const Texture> tire_picture(int kind, bool turning, bool white_w
     Kept& k = kept[size_t(kind)][white_wall ? 1 : 0];
     const std::lock_guard lock(k.mutex);
     if (!k.still) {
-        k.still = std::make_shared<const Texture>(draw(kind, white_wall));
+        k.still = std::make_shared<const Texture>(draw(kind, white_wall, 0));
         k.turning = std::make_shared<const Texture>(smear(*k.still));
     }
     return turning ? k.turning : k.still;
 }
+
+gt3r::Tex1::Image tire_drawing(int kind) { return draw_tire(kind); }
+gt3r::Tex1::Image tire_icon(int kind, const gt3r::Tex1::Image& tile) { return draw_icon(kind, tile); }
 
 } // namespace gt4r::race
