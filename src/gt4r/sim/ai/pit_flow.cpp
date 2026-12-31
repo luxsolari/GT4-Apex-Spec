@@ -7,7 +7,6 @@ namespace {
 
 // The constants as the program's code builds them.
 const F kHalf = F::raw(0x3F000000);       // 0.5
-const F k25 = F::raw(0x41C80000);         // 25 m before the box: onto the stop line
 const F k100kmh = F::raw(0x41DE38E2);     // 27.78 m/s: too fast to stop
 const F k40kmh = F::raw(0x4131C71B);      // 11.11 m/s
 const F k10kmh = F::raw(0x4031C71B);      // 2.78 m/s
@@ -121,7 +120,7 @@ void PitFlow::pass(PitCar& c, const PitInputs& in, const PitLine& line, std::vec
             act(PitAction::CountStop);
             c.service = service();
         }
-        const F bd = line.box_dist(c.box) - k25;
+        const F bd = line.box_dist(c.box) - in.join;
         if (between(dp, bd, d)) {
             if (s3) {
                 act(PitAction::Leave);

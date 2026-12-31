@@ -268,6 +268,12 @@ public:
     // Ours: the shares of its corner speeds and of full throttle a car's driver uses, in percent (100, 100: all; PitStops has
     // one save fuel and tires).
     void set_saving(size_t car, int speed, int throttle);
+    // Ours: in a field larger than the pit lane's boxes a driver in the pits minds the cars around it (the program's six, each
+    // with its own box, do not), and passes the course distance `at` (0: none) at no more than `speed` m/s (PitStops: where a
+    // car waits for a box, or turns in to one).
+    void set_pit_traffic(size_t car, bool minds, float at = 0, float speed = 0);
+    // The course distance over the line in one count: the first half of the lap past the last.
+    float pit_distance(size_t car) const;
     // The suggested gear's speed (0x469E58, each step after the decision, for every driven car): the driver's target speed
     // (D +0x28; mode 4 the lesser of it and D +0x24) when the car is at or above it, else none (D +0x40 = -1). The gear is
     // the gearbox's lowest whose up-shift rpm less 500 (2,000 in first) reaches that speed (0x36BF68, the session's).
@@ -471,6 +477,7 @@ private:
     void set_kind(Driver& d, int kind);
     void blip(Driver& d, u32 count);
     gt3r::ee::F pedal(const Driver& d) const;
+    void mind_pit_traffic(Driver& d);
     void clear(Driver& d, const gt3r::sim::exact::Car& c);
     void idle(Driver& d);
     void stop(Driver& d, gt3r::ee::F steer);

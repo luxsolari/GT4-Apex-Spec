@@ -324,6 +324,40 @@ void wear_tire_picture(scene::Model& tire, const scene::Texture* picture) {
     }
 }
 
+// A tire of a car with showroom wheels (ours), its own picture brought out. The disc's are lettered and treaded, a road
+// tire's maker, a slick's "GRAN TURISMO RSD-01" and its wear holes, but at an eighth of full brightness under a material
+// that returns 0.15 to 0.4 of the light: in a race's light a flat black ring. Round the tire a row of the picture is one
+// ring of rubber: what stands off its middle value is the marking there, set further off it.
+void bring_out_tire(scene::Model& tire) {
+    constexpr float kRubber = 1.15f, kMarks = 2.0f, kDiffuse = 0.45f, kAmbient = 0.7f;
+    for (scene::Texture& t : tire.textures) {
+        if (t.rgba.size() < size_t(t.width) * t.height || !t.width) continue;
+        std::vector<u32> px(t.rgba.begin(), t.rgba.end());
+        std::vector<u8> row(t.width);
+        for (u32 y = 0; y < t.height; ++y) {
+            u32* const at = px.data() + size_t(y) * t.width;
+            float middle[3];
+            for (int c = 0; c < 3; ++c) {
+                for (u32 x = 0; x < t.width; ++x) row[x] = u8(at[x] >> (8 * c));
+                std::nth_element(row.begin(), row.begin() + t.width / 2, row.end());
+                middle[c] = row[t.width / 2];
+            }
+            for (u32 x = 0; x < t.width; ++x) {
+                u32 out = at[x] & 0xFF000000u;
+                for (int c = 0; c < 3; ++c) {
+                    const float v = float((at[x] >> (8 * c)) & 255);
+                    out |= u32(std::clamp(middle[c] * kRubber + (v - middle[c]) * kMarks, 0.0f, 255.0f)) << (8 * c);
+                }
+                at[x] = out;
+            }
+        }
+        t.rgba = std::move(px);
+    }
+    for (scene::Mesh& mesh : tire.meshes)
+        for (scene::Primitive& p : mesh.primitives)
+            for (int c = 0; c < 3; ++c) p.material.diffuse[c] = std::max(p.material.diffuse[c], kDiffuse), p.material.ambient[c] = std::max(p.material.ambient[c], kAmbient);
+}
+
 // A model put together from several decodes of a set (its levels of detail, its lit and unlit lamps) holds the set's
 // pictures once for each: the pictures its shapes use, each kept once.
 void share_textures(scene::Model& m) {
@@ -1368,6 +1402,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][size_t(turning)].get());
+                    if (!mod_tire[size_t(axle)][size_t(turning)] && !opt.showroom_car.empty()) bring_out_tire(tire); // (as the near one it takes over from)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     tire_of[size_t(turning)] = std::move(tire);
                 }
@@ -1528,6 +1563,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][0].get());
+                    if (!mod_tire[size_t(axle)][0]) bring_out_tire(tire); // (a mod's picture is as its maker wants it)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
                 {
@@ -2205,6 +2241,15 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
         }
     }
     const size_t body_end = items.size();
+    // The showroom wheels (ours) stay on past the body's nearest level, down to half its size on screen, and once off come
+    // back at 0.6 of it: changed at the body's own limit, with none between, they flicked to the race's wheels and back on a
+    // car standing in its pit box, a few metres away.
+    bool near_wheels = lod == 0;
+    if (!near_wheels && view && view->forced < 0 && lod < kWheelLevels) {
+        const bool were = view->near_wheels && *view->near_wheels;
+        near_wheels = screen_size(s, eye, *view) > view->limit * (were ? 0.5f : 0.6f);
+    }
+    if (view && view->near_wheels) *view->near_wheels = near_wheels;
     if (!link_parts_.empty()) {
         const std::vector<Mat4> frames = link_frames(s, spec_, links_);
         for (size_t k = 0; k < link_parts_.size() && k < frames.size(); ++k)
@@ -2218,7 +2263,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             bool parts = false;
             if (gt3_brakes_shown(s, w, eye, view, parts)) {
                 // (behind a showroom rim, the parts moved in for it)
-                const bool near = lod == 0 && showroom_wheels_[size_t(w)];
+                const bool near = near_wheels && showroom_wheels_[size_t(w)];
                 const render::GpuModel* brake = near && showroom_brakes_[size_t(w)] ? showroom_brakes_[size_t(w)].get() : brakes_[size_t(w)].get();
                 const render::GpuModel* hot = near && showroom_glows_[size_t(w)] ? showroom_glows_[size_t(w)].get() : glows_[size_t(w)].get();
                 if (parts && brake) {
@@ -2251,7 +2296,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
         }
         const bool turning = gt3r::race::rim_spinning_image(turn, gt3r::race::kGt4SpinningImage);
         const render::GpuModel* wheel = wheels_[size_t(w)][turning ? 1 : 0] ? wheels_[size_t(w)][turning ? 1 : 0].get() : wheels_[size_t(w)][0].get();
-        if (const render::GpuModel* near = showroom_wheels_[size_t(w)].get(); near && lod == 0) {
+        if (const render::GpuModel* near = showroom_wheels_[size_t(w)].get(); near && near_wheels) {
             // The showroom wheel, its turning shown by copies of it turned back over the wheel's turn above about its axle
             // (+x; the right wheels' frame turned half a turn about y, so their turn the other way).
             // (the camera's car at any turn, as the game's smear (kind 16); the others past 5 degrees, where their turning picture shows)

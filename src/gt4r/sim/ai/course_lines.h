@@ -43,7 +43,7 @@ public:
     static constexpr int kMain = 6, kPitLane = 3, kPitStop = 4, kSideMap = 5;
 
     CourseLines() = default;
-    CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables);
+    CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables, size_t field_size = 6);
 
     float lap() const { return lap_; }
     bool empty() const;
@@ -88,6 +88,11 @@ public:
     // 0x46BEC0: where a car of a pit start (start kinds 6 and 7) stands: the stop line's point `point` (its box), facing the
     // point's heading, the road under it (its triangle the car's hint). False without the line or the point.
     bool box_place(int point, StartPlace& out) const;
+    // The boxes are the stop line's points from 3 on: the course's six at most, or as many as half a larger field (ours,
+    // adaptive_pits). box_for_place: the one of a place on the grid (0: the pole).
+    int pit_boxes() const { return pit_boxes_; }
+    bool adaptive_pits() const { return adaptive_pits_; }
+    int box_for_place(int grid_place) const;
     // The kind of line `line`'s stretch (0 a straight, 1 / 2 an arc) a driver put on it at course distance s starts in
     // (0x467AA8 with 0x4679C0: D +0x1E).
     int mode_at(int line, gt3r::ee::F s) const;
@@ -100,10 +105,14 @@ public:
 private:
     bool place_at(int line, int hint, gt3r::ee::F s, const gt3r::ee::F* along, gt3r::ee::F& x, gt3r::ee::F& y, gt3r::ee::F& h, DistanceSample* sample) const;
     void prepare(int k);
+    void fit_pit_boxes(size_t field_size);
+    bool fit_pit_boxes(int wanted, float spacing);
     int span(int k, int hint, float s, int& from, int& to) const;
 
     const RoadGround* ground_ = nullptr;
     float lap_ = 0;
+    int pit_boxes_ = 0;
+    bool adaptive_pits_ = false;
     std::optional<gt3r::sim::exact::AiCourse> prologue_; // (Prologue's road: its own course object, the queries on it)
     std::array<std::vector<LinePoint>, 8> lines_;
     std::array<std::array<s8, 6>, 8> fallback_{};

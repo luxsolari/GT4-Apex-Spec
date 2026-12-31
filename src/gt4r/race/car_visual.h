@@ -273,6 +273,8 @@ public:
         // With view_proj: where this car's wheels were on that screen (one record per car, not per CarVisual: cars of one
         // model share it) and the main view's frame number (HubTrack, hub_moved). Null: no camera term.
         HubTrack* hubs = nullptr;
+        // Ours: whether this car's showroom wheels were shown last (one record per car, as `hubs`; null: none kept).
+        bool* near_wheels = nullptr;
         int frame = 0;
         // The game draws 60 frames a second: the movement on screen over a frame is taken as over 1/60 s, this x it
         // ((1/60) / the displayed frames' time).

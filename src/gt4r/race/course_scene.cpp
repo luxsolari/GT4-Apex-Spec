@@ -221,7 +221,7 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
         if (!animated->models.empty()) {
             scene::Model holder = animated->models.textures();
             holder.name = label + "/animated";
-            if (ctx.ray_tracing() && ctx.cinema_supported()) add_surface_maps(holder, {});
+            if (ctx.surface_maps()) add_surface_maps(holder, {});
             animated->textures = std::make_unique<render::GpuModel>(ctx, holder);
             animated->gpu = std::make_unique<render::GpuModel>(ctx, *animated->textures);
             animated->gpu->keep_geometry();
@@ -232,8 +232,8 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
         }
     }
     if (adjust) adjust(m, label);
-    // (what is drawn in the race's view, where its race may be lit in full: known only by the setting ray tracing goes by)
-    const bool maps = keep && !gtm1 && ctx.ray_tracing() && ctx.cinema_supported();
+    // (what is drawn in the race's view, where lamps may be lit)
+    const bool maps = keep && !gtm1 && ctx.surface_maps();
     if (maps) add_surface_maps(m, label.ends_with("/scenery") ? glow_runs(label.substr(0, label.find('/')), layout_folder()) : std::vector<GlowRun>{});
     std::unique_ptr<render::GpuModel> gpu;
     if (!m.meshes.empty()) gpu = std::make_unique<render::GpuModel>(ctx, m, keep);
@@ -353,7 +353,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
             for (const scene::Mesh& mesh : m.meshes) nodes += " " + std::to_string(mesh.node);
             LOG_INFO("Course %s: %zu cones and boards of %zu kinds (%zu the section's); shapes of models%s", name.c_str(), gadgets_.placements.size(), gadgets_.kinds.size(),
                      gadgets_.placements.size() - gadgets_.section_from, nodes.c_str());
-            if (ctx.ray_tracing() && ctx.cinema_supported()) add_surface_maps(m, {});
+            if (ctx.surface_maps()) add_surface_maps(m, {});
             if (!m.meshes.empty()) gadget_model_ = std::make_unique<render::GpuModel>(ctx, m);
             for (const Gadgets::Kind& k : gadgets_.kinds) gadget_nodes_.push_back({u16(2 * k.index)}), gadget_shadow_nodes_.push_back({u16(2 * k.index + 1)});
         }

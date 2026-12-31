@@ -761,7 +761,16 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
 - **The box** (0x363B10 by 0x46BDA0): the stop line's (line 4) point 8 less the car's grid place (0 without lines).
   Every course's road with a stop line has six pit stops and its line 12 or 13 points (US disc), the middle ones from point 3
   on the stops: points 8 .. 3 are the six cars' boxes, and a seventh car's point 2 is none (it drives through without
-  stopping and is asked in again each lap). Ours: places past six share points 7 .. 3 in turn, point 8 the first car's alone.
+  stopping and is asked in again each lap).
+- **A larger field's pits** (ours; six cars and fewer keep the program's). `CourseLines::fit_pit_boxes`: a box for every second
+  car, 16 m apart like the program's or down to 7.75 m where the lane is short, each on pit ground, off the walls and as far
+  off the pit lane's line as the course's own (a box on it blocks everybody behind); where half the field has no room, the most
+  that has. Of 64 circuits all hold 10 for 20 cars and 57 hold 16 for 32. `PitStops::take_box`: a computer driver takes a free
+  box as it comes to them, the farthest whose neighbour before it is free, and waits 45 m before the first until there is one
+  (box -1). The box of a car the player or B-spec has is its alone. `Field::mind_pit_traffic`: drivers in the pits brake for the car ahead
+  in the lane or before their nose (the program looks at nobody on the stop line). A car turns in 25 m before its box, or past
+  the car in the box before it; it leaves once the lane behind is clear. By `pit_strategy`, a stop that can wait a lap does
+  while the lane is full. An online race keeps one box a place, the same on every machine: cars may share one there.
 - **The request** (0x353218, the wear phase, every step, with the race's pit stops on, the car not asked yet, F +0x4B2
   0 and racing, 0x343C20 = 0): fuel counted and over 500 m since the last fill, before the stop line's point 1: the fuel
   to reach it a lap later ((point 1 − d) + lap) / (metres per unit since the fill) x 1.05 more than the fuel left; or the

@@ -165,6 +165,17 @@ private:
     // A stop's service by the strategy; what it fills up to goes into the car's x64C.
     // 0 for a car that strayed onto the lane and gains nothing by one.
     u16 planned_service(PitCar& c, const PitPlanInput& in) const;
+    // Ours, for a field larger than the lane's boxes: a computer driver takes a box as it comes to them, one free then, and
+    // waits before the first one until there is (its box -1).
+    void take_box(size_t car, const Field& field);
+    bool box_taken(size_t car, int box, const Field& field) const; // (by another car than `car`)
+    bool lane_clear(size_t car, const Field& field) const;         // for the car to leave its box
+    bool lane_full(size_t car, const Field& field) const;          // as many cars in, or on their way, as there are boxes for them
+    float waits_at() const;                                        // the course distance where the first in the queue waits
+    F joins(size_t car, const Field& field) const;                 // PitInputs::join
+    static constexpr int kLast = 3; // the first box along the lane
+    int boxes_ = 0;                 // (the lines' own count: made again with them)
+    bool traffic_ = false;
     PitFlow flow_;
     PitLine line_;
     PitHooks hooks_;

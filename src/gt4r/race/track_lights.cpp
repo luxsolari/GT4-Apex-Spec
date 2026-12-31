@@ -924,6 +924,26 @@ gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
     return model;
 }
 
+gt3r::scene::Model lamp_faces(const std::vector<TrackLamp>& lamps) {
+    gt3r::scene::Model model;
+    model.name = "track_lamp_faces";
+    constexpr size_t kPerMesh = 4;
+    for (size_t i = 0; i < lamps.size(); i += kPerMesh) {
+        gt3r::scene::Mesh mesh;
+        mesh.name = "lamps";
+        for (size_t k = i; k < std::min(i + kPerMesh, lamps.size()); ++k) {
+            const TrackLamp& l = lamps[k];
+            const auto c = [&](int j) { return u32(std::lround(255 * std::clamp(l.color[size_t(j)], 0.0f, 1.0f))); };
+            const float half = l.kind == TrackLamp::Kind::Post ? 0.55f : 0.3f;
+            box(mesh, l.head - Vec3{half, 0, 0}, l.head + Vec3{half, 0, 0}, half, 0.12f, c(0) | c(1) << 8 | c(2) << 16 | 0xFF000000u);
+        }
+        mesh.primitives.push_back({0, u32(mesh.indices.size()), -1, gt3r::scene::kUnlit | gt3r::scene::kDoubleSided});
+        model.meshes.push_back(std::move(mesh));
+    }
+    model.compute_bounds();
+    return model;
+}
+
 gt3r::scene::Model reflector_posts(const std::vector<TrackReflector>& reflectors) {
     gt3r::scene::Model model;
     model.name = "track_reflectors";

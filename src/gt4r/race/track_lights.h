@@ -78,6 +78,8 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
 
 // Their posts and heads, a few lamps to a mesh.
 gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps);
+// Their lit faces alone, white and larger than they are: for the cars' reflection picture, 128 pixels across.
+gt3r::scene::Model lamp_faces(const std::vector<TrackLamp>& lamps);
 
 // Reflectors along a course's bends: small plates that send a car's headlamps back to it, on the guardrail or the wall beside
 // the road, on short posts where there is none. They give no light: dark but for the player's own lamps.

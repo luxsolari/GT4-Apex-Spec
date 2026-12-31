@@ -1,5 +1,18 @@
 # Journal
 
+## 2026-12-31 — After the Trial Mountain playtest: pits, tail lamps, night paint, wheels, tires
+
+- Pits, "cars crash into stopped cars": six fixed boxes were shared by the whole field. This fork had boxes for half the field and a queue; they were dropped for upstream's in the merge of 2026-12-30, which brought the collisions. Back, 16 m apart instead of 7.75 where there is room, with free boxes given out on arrival, drivers that brake for each other in the pits, and late turning in past a taken box. 20 cars sent in on one lap, Trial Mountain: 186 contacts and 4184 steps reversing before, none after (`docs/specs/ai.md`, "A larger field's pits").
+- Tail lamps gone from the bonnet camera: the player's own body, drawn in that view, hid every lamp and trackside halo behind it. A car the camera sits in hides nothing now. Rear lamps also keep a least size on screen when far.
+- Paint dull at night: stickers were drawn as glass (black, or negative under headlamps with ray tracing), the clear coat's reflection was dimmed with the night, and only the first 16 lights reached traced reflections. Rims cut out by a blended picture were glass too, and black (engine journal).
+- Wheels swapping up close: the detailed wheels hung on the body's nearest level alone. They stay to half that size, with a margin between off and on.
+- Tires flat: the showroom tire's own picture was drawn at about an eighth of its brightness. Its lettering and tread are brought out (`bring_out_tire`). The markings are the car's, not the fitted compound's: the disc has one tire set a car.
+- Surface maps no longer need ray tracing. 20 cars at Trial Mountain, 22:00, mean of two runs: 9.0 ms a frame with ray tracing, 6.4 without. The build before this work: 8.3 with it.
+- Pitfalls: a box fitted where the lane still curves stands on the driving line and jams everybody (first try, Trial Mountain and Mini). On the lane a car ahead has to be found by course distance: by the nose alone a queue round a bend is seen too late. A car that runs into the wall at the pit entry is sent in by the program's own rule; not a fault of the boxes.
+- Verified: `ai_pits_full_field_{trialmt,deepforest}_disc` (every car served, no contact in the lane, saved and resumed with the lane busy), `ai_pits_boxes_all_circuits_disc`; the first by hand on seven more circuits (Laguna Seca 1 touch, Mini 2, Midfield 168 steps reversing, the others none); stills of both tracks. Both game suites show only the six tests that failed before (11 failed checks without a disc, 22 with). The tests against the original's own pit stops need the retail disc and were skipped.
+- Open: cars still touch side by side at racing speed where they turn off for the pits. Seven circuits hold 13 to 15 boxes for 32 cars; at 7.75 m apart (32 cars on short lanes) nothing was raced. Online races share boxes. Judged from stills, not driven; the wheels in the pit cameras stood behind the crew, so their change was compared at set distances instead. Mirror and split screen not looked at.
+- Files: `src/gt4r/sim/ai/{course_lines,drivers,pit_flow,pit_stops}.{h,cpp}`, `src/gt4r/race/{race_start,car_visual,track_lights,course_scene}.*`, `src/gt4r/app/race_world.cpp`, `tests/test_ai_pits.cpp`.
+
 ## 2026-12-31 — Relief maps for every course, glowing signals and windows, reflectors on the Nürburgring
 
 - Relief and gloss maps: every course's textures (or the texture pack's) get them as it loads, nothing stored and no list per course (engine: `scene/surface_maps.h`). Only with ray tracing on.

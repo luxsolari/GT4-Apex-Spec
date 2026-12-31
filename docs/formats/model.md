@@ -459,8 +459,10 @@ road's reflection too).
 **Showroom wheels in races** (ours; `[video] showroom_wheels`, Settings → Display → Showroom wheels in races): level 0's wheels
 and tires are the showroom model's (`car/menu/<model>`: its wheel set's four models and its tire sets, reshaped for the
 car's tire size as the race's are), a fitted wheel's `wheel/menu/<label>` (the race's `wheel/lod/<label>` when it has
-none), on the race body and in the same places; level 1 and the far level keep the race's
-(`CarVisual::Options::showroom_car`, `showroom_wheel`). The showroom rim has no turning picture: while the race would show
+none), on the race body and in the same places; level 1 keeps them down to half the size on screen at which
+the body leaves level 0 (back at 0.6 of it, so they do not flicker), and the far level has the race's
+(`CarVisual::Options::showroom_car`, `showroom_wheel`). The showroom tire's picture, made for the menus' lights, is
+brightened with its lettering and tread brought out (`bring_out_tire`). The showroom rim has no turning picture: while the race would show
 the turning one, it is drawn as copies of itself turned back about its axle over the last step's turn
 (`render::DrawItem::spin_turn`, with its filter's mask from the rim's disc and the tire's inner ring), plain where the
 renderer has no such copies (OpenGL ES). Phones and tablets draw half as many copies at every size on screen

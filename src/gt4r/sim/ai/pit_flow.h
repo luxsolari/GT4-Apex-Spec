@@ -57,6 +57,7 @@ struct PitInputs {
     bool race_over = false; // the race's state byte (cond + 0xCBDE) is 2: no pit pass
     bool counting = false;  // the start's count runs (0x34C210): no pit pass
     bool japan = false;     // SCPS-17001 v1.05's pass (0x355708)
+    F join = F::raw(0x41C80000); // how far before its box the car turns onto the stop line (0x35B060: 25 m; ours less, past a car in the box before)
     u8 mode = 0;            // the conductor's mode (K +0xCBDC: 1 a B-spec race, 2 a B-spec race's replay)
 };
 

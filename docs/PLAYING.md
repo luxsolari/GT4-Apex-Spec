@@ -313,6 +313,9 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
 Opponents weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
 fuel stop, and may ease off to save a stop. B-spec's own car keeps to your orders.
 
+With more than six cars the pit lane has a box for every second car, as far as it has room. Yours is kept for you; opponents take a
+free one, queue before the first when there is none, or stay out a lap longer if they can.
+
 Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`); an
 event left the same as the mode's settings follows them. The event creator can set all five per race (*Player's* leaves
 the player's choice). Order of precedence: your choice for the event, the event author's, the mode's.

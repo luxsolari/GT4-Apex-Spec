@@ -38,6 +38,8 @@ struct Field::Driver {
     gt3r::rules::Driving profile;
     u32 soft_materials = 0;
     int save_speed = 100, save_throttle = 100; // Field::set_saving
+    bool pit_traffic = false;                  // Field::set_pit_traffic
+    float pit_at = 0, pit_at_speed = 0;
     int pace_percent() const { return save_speed == 100 ? profile.speed : profile.speed * save_speed / 100; }
 
     size_t car = 0;
@@ -193,7 +195,7 @@ static Params params_from(const std::array<u8, 0x80>& s, int cls, const Tuning& 
 }
 
 Field::Field(const Session& session, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_),
+    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_, session.cars().size()),
       pace_(pace) {
     // The drivers' copy of phase 14 obeys the same contact switch as the car records.
     if (session.rule_kind() == 6) pace_.contact = false;
@@ -201,7 +203,7 @@ Field::Field(const Session& session, const course::AiData& data, const Program& 
 }
 
 Field::Field(const Cars& cars, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_), pace_(pace) {
+    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_, cars.size()), pace_(pace) {
     init(data, program, computer);
 }
 
@@ -1251,6 +1253,58 @@ void Field::set_saving(size_t car, int speed, int throttle) {
     drivers_[car]->save_speed = std::clamp(speed, 50, 100), drivers_[car]->save_throttle = std::clamp(throttle, 50, 100);
 }
 
+void Field::set_pit_traffic(size_t car, bool minds, float at, float speed) {
+    if (car >= drivers_.size() || !drivers_[car]) return;
+    drivers_[car]->pit_traffic = minds, drivers_[car]->pit_at = at, drivers_[car]->pit_at_speed = speed;
+}
+
+float Field::pit_distance(size_t car) const {
+    const float lap = lines_.lap(), s = course_s(car).host();
+    return s < lap * 0.5f ? s + lap : s;
+}
+
+// Ours, after the decision: a car on the pit lane follows the one ahead along it, however the lane bends; any car in the pits
+// slows for what stands or drives in front of its nose.
+void Field::mind_pit_traffic(Driver& d) {
+    if (!d.pit_traffic || d.kind < 2 || d.kind > 4) return;
+    constexpr float kBrake = 4.5f, kRoom = 2.0f; // m/s2, and the metres left to the car ahead
+    const ex::Car& c = session_->record(d.car);
+    const float v = c.speed.host(), own = pit_distance(d.car), lap = lines_.lap();
+    float allowed = 1000.0f;
+    const auto slow_for = [&](float gap, float speed) {
+        const float to = gap > 0 ? std::sqrt(speed * speed + 2 * kBrake * gap) : std::max(speed - 1.5f, 0.0f);
+        allowed = std::min(allowed, to);
+    };
+    if (d.kind == 2 && d.pit_at > 0) allowed = std::min(allowed, std::sqrt(d.pit_at_speed * d.pit_at_speed + 2 * kBrake * std::max(d.pit_at - own, 0.0f)));
+    for (size_t j = 0; j < near_.size(); ++j) {
+        if (j == d.car) continue;
+        const ex::Car& o = session_->record(j);
+        const int kind = drivers_[j] ? drivers_[j]->kind : 0;
+        if (o.ghost || (!(kind >= 2 && kind <= 4) && !(o.x535 & 0x10))) continue;
+        const float ahead = pit_distance(j) - own;
+        if (ahead < -15.0f || ahead > 120.0f) continue;
+        const float width = (c.p.body_width.host() + o.p.body_width.host()) * 0.5f;
+        const float length = c.p.body_front.host() + o.p.body_rear.host();
+        const float speed = std::max(o.speed.host(), 0.0f);
+        const float dx = (o.pos.x - c.pos.x).host(), dy = (o.pos.y - c.pos.y).host(), dz = (o.pos.z - c.pos.z).host();
+        if (std::fabs(dz) > 8.0f) continue;
+        const float u = c.fwd.x.host() * dx + c.fwd.y.host() * dy + c.fwd.z.host() * dz;
+        const float side = std::fabs(c.lat.x.host() * dx + c.lat.y.host() * dy + c.lat.z.host() * dz);
+        if (u > 0 && u < 30.0f && side < width + 0.4f) slow_for(u - length - (o.hold != 0 ? 0.5f : kRoom), speed);
+        if (d.kind != 3 && kind != 3 && ahead > 0 && ahead < length && side < width + 1.2f) slow_for(0, speed); // (side by side: the one behind gives way)
+        if (d.kind != 3 && ahead > 0) {
+            F x, y, h;
+            const float at = pit_distance(j); // (one turning in or out stands askew: wider)
+            if (!lines_.place(CourseLines::kPitLane, -1, F(at >= lap ? at - lap : at), x, y, h)) continue;
+            if (std::hypot(o.pos.x.host() - x.host(), o.pos.y.host() - y.host()) < width + (kind != 2 && o.hold == 0 ? 1.2f : 0.4f)) slow_for(ahead - length - kRoom, speed);
+        }
+    }
+    if (v < allowed - 1.0f) return;
+    d.throttle = F(), d.reverse = false;
+    if (allowed < 0.5f || v > allowed + 0.5f) d.brake = kOne;
+    else if (v > allowed) d.brake = F(0.35f);
+}
+
 void Field::set_shadow(size_t car) {
     Driver* d = car < drivers_.size() ? drivers_[car].get() : nullptr;
     if (!d) return;
@@ -2139,7 +2193,7 @@ void Field::decide_car(size_t car, race::CarInput& in) {
     {
         const ex::Car& c = session_->record(d.car);
         if ((d.control != 0 || d.kind != 0) && c.race_hold == 0 && (c.hold != 0 || d.kind == 8)) idle(d);
-        else decide(d);
+        else decide(d), mind_pit_traffic(d);
     }
     // The outputs into the controls (0x464F38): the throttle pedal slews to the wanted throttle by the step in the arcs.
     const ex::Car& c = session_->record(d.car);

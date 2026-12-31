@@ -116,8 +116,8 @@ whose baked shade is its shape.
 
 ## Relief and gloss
 
-Every course gets relief and gloss maps, made from its own textures (or the texture pack's) as it loads: no layout, no files. Only with
-ray tracing on, since full lighting reads them. How they are made: the engine's `docs/dev/RENDERING.md`, "Surface maps".
+Every course gets relief and gloss maps, made from its own textures (or the texture pack's) as it loads: no layout, no files. With
+Full lighting, ray tracing on or off (off is the lighter way to have them). How they are made: the engine's `docs/dev/RENDERING.md`, "Surface maps".
 The log says how many and how long ("surface maps for N of M textures").
 
 ## Windows and lamps that glow
