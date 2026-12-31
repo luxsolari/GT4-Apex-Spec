@@ -1,5 +1,22 @@
 # Journal
 
+## 2026-12-31 — Tire wear percent counted from new
+
+- What: the percent beside each wheel read 0 % for as long as the wheel was blue. It is now the way from a new tire to the wear's greatest: 0 % new, 11 % where blue turns green on the usual curve, 100 % at the greatest wear.
+- Why it was so: a new tire's wear starts under 0 (grip 95 %, full at 0), and the figure took everything under 0 as not yet worn. Grip and pit decisions are untouched.
+- Pitfall: on Spec II (the online public test's program) the network battle's curve has no blue part, and a race started by `GT4R_RACE` without an event row takes it. Check wear figures with a custom race's own curve (`race::put_tire_damage`).
+- Verified: a computer driver on Trial Mountain with a custom race's curve, test `telemetry_wear_from_new_disc`: after laps 1, 2, 3 the front tires read 2-3 %, 5 %, 8-9 %, all still blue; then on past blue.
+- Open: not seen on screen in a Quick race; not installed.
+- Files: `src/gt4r/race/telemetry.{h,cpp}`, `tests/test_telemetry.cpp`.
+
+## 2026-12-31 — Time speed: real time and slower rates
+
+- What: Time speed offers Off, Real time (x1), x2, x5, x10, x20, x30, x60, x120, x240, x480 wherever it is set: Quick race, Arcade, Options → Race (all GT races, or one event from its pre-race page), the event and campaign creators, online. One table, `race/time_of_day.cpp`; stored by value, so saved settings keep their meaning.
+- Online: the lobby's record sent the choice's number, and an older build drops the whole record on one it does not know. The record keeps the first builds' numbers (0 for a new rate); the speed itself follows in a new field 'V'. A race at a new rate waits for every player's build to know it.
+- Verified: stills of the lists in Quick race, Options → Race and Options → Arcade; a race from 17:54 in real time shows 17:55 after 1:41; tests for every rate through config and lobby record, and an event's own page keeping real time.
+- Open: not installed yet (the game was running); Arcade's own Driving Options window, the creators' and the lobby's rows not looked at with the longer list; two machines online untried.
+- Files: `src/gt4r/race/time_of_day.{h,cpp}`, `src/gt4r/net/lobby.{h,cpp}`, `src/gt4r/app/campaign_creator_events.cpp`, `tests/test_net_lobby.cpp`, `tests/test_consumption_options.cpp`, `docs/PLAYING.md`.
+
 ## 2026-12-31 — Tire and fuel figures moved beside their gauges
 
 - What: the telemetry strip is gone. Each tire's own wear stands beside its box of the diagram; liters/tank, liters a lap and laps left stand by the fuel gauge; in the chase and driver's views, B-spec's display and the Race Monitor's panel. Small text in the display's own outlined font, on the monitor the plain one of its rows.

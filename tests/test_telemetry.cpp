@@ -1,9 +1,18 @@
 // Live race telemetry (race/telemetry.*): the tank, fuel per lap, the laps left on it and each tire's wear.
 #include "test_framework.h"
 
+#include "gt4r/race/start_rule.h"
 #include "gt4r/race/telemetry.h"
+#include "gt4r/sim/ai/run.h"
+#include "gt4r/sim/car_spec.h"
+#include "gt4r/sim/program.h"
+#include "gt4r/sim/rules_wear.h"
+#include "net_machines.h"
 
 #include <cmath>
+#include <cstdio>
+#include <utility>
+#include <vector>
 
 using namespace gt4r;
 
@@ -30,8 +39,8 @@ TEST(telemetry_fuel_rate_and_range) {
 TEST(telemetry_wear_of_each_tire) {
     race::TelemetrySample s;
     CHECK(!race::compute_telemetry(s).tires_known && race::telemetry_tire_text(race::compute_telemetry(s), 0).empty());
-    // Each wheel by itself, from the first step on: a tire not yet run in is 0 % worn, the greatest wear 100 %.
-    s.tread_on = true, s.tread = {-0.2f, 0.07f, 0.5f, 1.2f};
+    // Each wheel by itself, from the first step on: a new tire is 0 % worn, the greatest wear 100 %.
+    s.tread_on = true, s.tread = {0.0f, 0.07f, 0.5f, 1.2f};
     s.second_on = true, s.second = {0.9f, 0.9f, 0.9f, 0.9f}; // (falls again: no part of a tread's wear)
     const race::Telemetry t = race::compute_telemetry(s);
     CHECK(t.tires_known);
@@ -39,4 +48,43 @@ TEST(telemetry_wear_of_each_tire) {
     CHECK(race::telemetry_tire_text(t, 2) == "50%" && race::telemetry_tire_text(t, 3) == "100%");
     s.tread_on = false;
     CHECK(race::telemetry_tire_text(race::compute_telemetry(s), 0) == "90%");
+}
+
+// Over laps of Trial Mountain the figure starts at 0 with new tires, moves while the display's wheels are still blue, and
+// never falls.
+TEST(telemetry_wear_from_new_disc) {
+    Disc* disc = test::net::gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    const sim::Program program = sim::Program::load(*disc);
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    sim::ai::FieldCar car;
+    car.name = "r31_skyline_gtsr_87";
+    CHECK(sim::stock_car(db, program, car.name, car.entry.equipment));
+    u8 block[0x80] = {};
+    std::vector<u8> row(0x92); // (a custom race's own curve, as its event's row takes it)
+    race::put_tire_damage(row, 1);
+    sim::rules::event_wear_bytes(row.data(), block);
+    bool set = false, falls = false;
+    float last = 0, blue = 0;
+    int lap = 0;
+    sim::ai::run_field(
+        *disc, "trialmt", std::vector<sim::ai::FieldCar>{car}, 6, {}, 0,
+        [&](const sim::Session& s, const sim::ai::Field&) {
+            const race::Telemetry t = race::telemetry_from_session(s, 0, 4000.0f, false);
+            falls |= !t.tires_known || t.tire_worn[0] < last;
+            last = t.tire_worn[0];
+            if (s.wear_level(0, 0) < 0) blue = last;
+            if (s.crossings(0) == lap) return;
+            lap = s.crossings(0);
+            std::printf("  line %d: worn %s %s %s %s, levels %d %d %d %d\n", lap, race::telemetry_tire_text(t, 0).c_str(), race::telemetry_tire_text(t, 1).c_str(),
+                        race::telemetry_tire_text(t, 2).c_str(), race::telemetry_tire_text(t, 3).c_str(), s.wear_level(0, 0), s.wear_level(0, 1), s.wear_level(0, 2), s.wear_level(0, 3));
+        },
+        [&](sim::Session& s, sim::ai::Field&) {
+            if (std::exchange(set, true)) return;
+            s.set_wear_rules(block, false, program);
+            CHECK(race::telemetry_from_session(s, 0, 4000.0f, false).tire_worn[0] == 0.0f && s.wear_level(0, 0) < 0);
+        });
+    CHECK(set && !falls);
+    CHECK(blue > 10.0f && blue < 11.2f); // (blue up to 10,000 of the curve's 90,000)
+    CHECK(last > blue);
 }

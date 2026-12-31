@@ -43,12 +43,14 @@ Telemetry telemetry_from_session(const sim::Session& session, size_t car, float 
     s.tank = session.tank(car);
     const sim::rules::WearRules& w = session.wear_rules();
     const bool wears = session.gt4_record(car).wear.category != 4;
-    const float tread_max = w.tread_max.host(), second_max = w.second_max.host();
-    s.tread_on = wears && w.tread_on != 0 && tread_max > 0;
-    s.second_on = wears && w.second_on != 0 && second_max > 0;
+    // (a new tire's wear is the curve's least, under 0: the display's blue is the way from there to 0, 11 % of the usual curve)
+    const float tread_new = w.tread_neg.host(), tread_span = w.tread_max.host() - tread_new;
+    const float second_new = w.second_neg.host(), second_span = w.second_max.host() - second_new;
+    s.tread_on = wears && w.tread_on != 0 && tread_span > 0;
+    s.second_on = wears && w.second_on != 0 && second_span > 0;
     for (int k = 0; k < 4; ++k) {
-        if (s.tread_on) s.tread[size_t(k)] = session.tread(car, k) / tread_max;
-        if (s.second_on) s.second[size_t(k)] = session.second_wear(car, k) / second_max;
+        if (s.tread_on) s.tread[size_t(k)] = (session.tread(car, k) - tread_new) / tread_span;
+        if (s.second_on) s.second[size_t(k)] = (session.second_wear(car, k) - second_new) / second_span;
     }
     return compute_telemetry(s);
 }

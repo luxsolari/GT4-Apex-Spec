@@ -22,14 +22,14 @@ struct TelemetrySample {
     float lap_length = 0;    // metres
     float fuel_left = 0;     // liters
     float tank = 0;          // liters
-    std::array<float, 4> tread{};  // each wheel's tread wear, 1 at its greatest (below 0: not yet run in)
+    std::array<float, 4> tread{};  // each wheel's tread wear, 0 new .. 1 at its greatest
     std::array<float, 4> second{}; // the wear that falls again off load, likewise
 };
 
 struct Telemetry {
     bool tank_known = false, fuel_rate_known = false, range_known = false, tires_known = false;
     float liters = 0, tank = 0, liters_per_lap = 0, laps_left = 0;
-    std::array<float, 4> tire_worn{}; // percent, 0 new .. 100 at the wear's greatest: front left, front right, rear left, rear right
+    std::array<float, 4> tire_worn{}; // percent of the way from new to the wear's greatest: front left, front right, rear left, rear right
 };
 
 // Whether enough of the race has run for a stable average of the fuel burned.
