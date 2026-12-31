@@ -2225,6 +2225,7 @@ public:
             // (A free run's hand-over again at the run's step of it: the replay's START, its sound and the free run's plate.)
             if (hand_over_step_ >= 0 && replay_at_ + 1 == size_t(hand_over_step_)) replay_flow_.signal_start();
             const race::RaceFlow::Events replay_ev = replay_flow_.step(history_[replay_at_]);
+            if (replay_ev.start || (replay_ev.player_finished && !is_license(setup_.sequence))) world_->hold_signal(!replay_ev.start);
             apply_event(replay_flow_, history_[replay_at_], true);
             sample_overlay();
             step_replay_lines(replay_ev);
@@ -2352,6 +2353,7 @@ public:
         // A free run's hand-over, 3 s from the set-up (DynamicsConductorFreeRun::vf14).
         if (!hold && world_->count_rolling(0)) world_->release_start(0), flow_.signal_start(), hand_over_step_ = shown_steps_;
         const race::RaceFlow::Events ev = flow_.step(world_->cars());
+        if (ev.start || (ev.player_finished && !is_license(setup_.sequence))) world_->hold_signal(!ev.start);
         apply_event(flow_, world_->cars(), false);
         sample_overlay();
         // (`pit=1`: the command taken once the race lets the car ask, after its first crossing)

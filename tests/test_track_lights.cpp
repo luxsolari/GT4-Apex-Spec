@@ -185,6 +185,14 @@ TEST(track_lights_in_a_tunnel) {
     const auto painted = race::painted_lamps(roof);
     CHECK(painted.size() == 20);
     for (const Vec3& p : painted) CHECK(std::fabs(p.y - 3.03f) < 0.1f && std::fabs(std::fabs(from_middle(p)) - 8.05f) < 0.15f);
+    // A texture pack's picture of it, 8 times the size: the same lamps.
+    gt3r::scene::Model packed = roof;
+    gt3r::scene::Texture& big = packed.textures[0];
+    big.width = 128, big.height = 512;
+    std::vector<gt3r::u32> texels(size_t(128) * 512);
+    for (size_t i = 0; i < texels.size(); ++i) texels[i] = dark.rgba.vec()[i / 128 / 8 * 16 + i % 128 / 8];
+    big.rgba = gt3r::scene::Texels(std::move(texels));
+    CHECK(race::painted_lamps(packed).size() == 20);
     race::LampRun run;
     run.from = 100, run.to = 400, run.every = 20;
     size_t fixtures = 0, lights = 0, posts = 0;
@@ -232,6 +240,82 @@ TEST(track_lights_nearest_fade_without_steps) {
     CHECK(jump < 0.06f);
     const auto posts = race::lamp_posts(lamps);
     CHECK(!posts.meshes.empty() && posts.bounds_max[1] > 8);
+}
+
+TEST(track_lights_glow_text) {
+    const auto runs = race::parse_glow_runs(gt3r::IniDocument::parse(
+        "[run]\nevery = 40\n\n[glow offices]\ntextures = set7_7 set7_8\narea = 0.1 0.2 0.8 0.9\nwindows = 6 3\nlit = 0.5\ntexels = dark\npower = 0.4\n\n[glow empty]\npower = 1\n"));
+    CHECK(runs.size() == 1); // (one that names no texture is none)
+    CHECK(runs[0].textures.size() == 2 && runs[0].textures[1] == "set7_8");
+    const gt3r::scene::GlowRule& r = runs[0].rule;
+    CHECK(r.area[0] == 0.1f && r.area[3] == 0.9f && r.columns == 6 && r.rows == 3 && r.lit == 0.5f && r.power == 0.4f);
+    CHECK(r.texels == gt3r::scene::GlowRule::Texels::Dark);
+}
+
+// The circle bends all the way round (0.3 rad within 60 m): reflectors on its outer wall, facing the cars that come.
+TEST(track_lights_reflectors) {
+    course::Runway road = circle();
+    // Its tarmac, 5 m to each side.
+    for (int i = 0; i <= 180; ++i)
+        for (const float r : {kRadius - 5, kRadius + 5}) {
+            course::Runway::Vertex v;
+            v.pos = {r * std::cos(kPi * float(i) / 90), 0, r * std::sin(kPi * float(i) / 90)};
+            road.vertices.push_back(v);
+        }
+    for (int i = 0; i < 180; ++i)
+        for (const auto& t : {std::array<int, 3>{0, 1, 2}, std::array<int, 3>{1, 3, 2}}) {
+            course::Runway::Triangle tri;
+            for (size_t k = 0; k < 3; ++k) tri.v[k] = gt3r::u16(2 * i + t[k]);
+            road.triangles.push_back(tri);
+        }
+    road.index_triangles();
+    gt3r::scene::Model rail; // on the outer wall, a metre high
+    gt3r::scene::Mesh mesh;
+    for (int i = 0; i < 180; ++i) {
+        const gt3r::u32 base = gt3r::u32(mesh.vertices.size());
+        for (int k = 0; k < 4; ++k) {
+            const float a = 2 * kPi * float(i + (k & 1)) / 180;
+            gt3r::scene::Vertex v;
+            v.pos[0] = (kRadius + 8) * std::cos(a), v.pos[1] = k & 2 ? 1.0f : 0.0f, v.pos[2] = (kRadius + 8) * std::sin(a);
+            mesh.vertices.push_back(v);
+        }
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
+    }
+    mesh.primitives.push_back({0, gt3r::u32(mesh.indices.size()), -1, 0});
+    rail.meshes.push_back(mesh);
+    gt3r::scene::Model ground;
+    gt3r::scene::Mesh level;
+    for (int k = 0; k < 4; ++k) {
+        gt3r::scene::Vertex v;
+        v.pos[0] = k & 1 ? 400.0f : -400.0f, v.pos[2] = k & 2 ? 400.0f : -400.0f;
+        level.vertices.push_back(v);
+    }
+    level.indices = {0, 1, 2, 1, 3, 2}, level.primitives.push_back({0, 6, -1, 0});
+    ground.meshes.push_back(level);
+    gt3r::race::Occluder with, without, nothing;
+    with.add(rail), with.add(ground), with.build(), without.add(ground), without.build(), nothing.build();
+    CHECK(race::place_reflectors({}, road, with).empty());
+    race::ReflectorRun run;
+    CHECK(race::place_reflectors({run}, road, with).empty()); // (too gentle for the usual bend)
+    run.bend = 0.2f;
+    const auto on_rail = race::place_reflectors({run}, road, with), on_posts = race::place_reflectors({run}, road, without);
+    CHECK(race::place_reflectors({run}, road, nothing).empty()); // (no ground beyond the tarmac: a drop)
+    CHECK(on_rail.size() > 110 && on_rail.size() < 130 && on_posts.size() > 110);
+    for (const race::TrackReflector& r : on_rail) {
+        CHECK(!r.post && std::fabs(from_middle(r.at) - 7.93f) < 0.1f && r.at.y > 0.5f && r.at.y < 0.9f);
+        CHECK(!with.segment_blocked({kRadius * std::cos(r.v / kRadius), 1, kRadius * std::sin(r.v / kRadius)}, r.open));
+    }
+    for (const race::TrackReflector& r : on_posts) CHECK(r.post && from_middle(r.at) > 5.5f && from_middle(r.at) < 7.9f);
+    if (on_rail.size() < 11) return;
+    // Bright from the car whose lamps are on it, dark from the side, for a car that looks or comes the other way, and far off.
+    const race::TrackReflector& r = on_rail[10];
+    const Vec3 back = r.facing, car = r.at + back * 60.0f, ahead = back * -1.0f;
+    CHECK(race::reflector_shine(r, car, ahead, car + back * 5.0f + Vec3{0, 1, 0}) > 0.5f);
+    CHECK(race::reflector_shine(r, car, back, car) == 0);
+    CHECK(race::reflector_shine(r, r.at + ahead * 60.0f, back, r.at + ahead * 60.0f) == 0);
+    CHECK(race::reflector_shine(r, car, ahead, r.at + Vec3{-back.z, 0, back.x} * 40.0f) == 0);
+    CHECK(race::reflector_shine(r, r.at + back * 300.0f, ahead, r.at + back * 300.0f) == 0);
+    CHECK(!race::reflector_posts(on_posts).meshes.empty());
 }
 
 TEST(track_lights_disc_courses) {

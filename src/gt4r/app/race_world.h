@@ -178,6 +178,9 @@ public:
     void set_animations(const Animations& a);
     void animate_on(int steps, std::span<const race::CarState> cars);
     void animate_colors(float seconds);
+    // The start signal's red lamps: lit before the start (begin_animations with a hold) and once the race is over, dark while
+    // it is run; its green ones lit throughout. (Ours: the game's put themselves out one by one before a long hold ends.)
+    void hold_signal(bool stop);
     // A mod course's weather (the shared engine's race/weather.h; [weather] of its INI): its clock in seconds since the run
     // began (Animations::weather_steps: kept by a replay, its keyframes and a photo's moment), the lightning's flash now.
     double weather_seconds() const;
@@ -797,6 +800,7 @@ private:
         gt3r::render::DrawOptions options;
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
+        size_t focus = 0; // the car looked at
         gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;

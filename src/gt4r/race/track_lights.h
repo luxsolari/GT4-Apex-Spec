@@ -10,6 +10,7 @@
 #include "race/occluder.h"
 #include "render/cinema_pass.h"
 #include "scene/model.h"
+#include "scene/surface_maps.h"
 
 #include <array>
 #include <optional>
@@ -49,6 +50,21 @@ std::vector<LampRun> parse_lamp_runs(const gt3r::IniDocument& layout);
 // other way) take their forward course's.
 std::vector<LampRun> lamp_runs(const std::string& course, const std::string& folder, float length);
 
+// What of the course's own textures glows at night: [glow <name>] sections of the same layout. The start
+// signals need none: a lamp the game recolors glows by itself (render/cinema_pass.cpp).
+struct GlowRun {
+    std::vector<std::string> textures; // as the course's set names them, "set6_3" (gt4tool course-glb shows them)
+    gt3r::scene::GlowRule rule;
+};
+std::vector<GlowRun> parse_glow_runs(const gt3r::IniDocument& layout);
+// The course's, from the layout lamp_runs() reads; a reversed course's textures are its forward course's.
+std::vector<GlowRun> glow_runs(const std::string& course, const std::string& folder);
+// The folder of the layouts of the player's own, for a course built before its race is known (set once, as the game starts).
+void set_layout_folder(std::string folder);
+const std::string& layout_folder();
+// The maps full lighting reads (scene/surface_maps.h) for a model of the course: relief and `glow`.
+void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow);
+
 // Where the scenery's textures show lamps: small bright warm spots on a dark picture, each at its place in the world. Rows of
 // them only; place_lamps() keeps those on a tunnel's walls.
 std::vector<gt3r::render::Vec3> painted_lamps(const gt3r::scene::Model& scenery);
@@ -62,6 +78,33 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
 
 // Their posts and heads, a few lamps to a mesh.
 gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps);
+
+// Reflectors along a course's bends: small plates that send a car's headlamps back to it, on the guardrail or the wall beside
+// the road, on short posts where there is none. They give no light: dark but for the player's own lamps.
+struct ReflectorRun { // a [reflectors] or [reflectors <name>] section
+    float from = 0, to = 0;  // metres along the lap, as LampRun's
+    float every = 10;        // metres between them
+    float lead = 60;         // of the way into a bend
+    float bend = 0.4f;       // what counts as one: radians the road turns within 60 m
+    float tight = 1.0f;      // from here on red ones
+};
+std::vector<ReflectorRun> parse_reflector_runs(const gt3r::IniDocument& layout);
+// From the layout lamp_runs() reads. A reversed course's stand by its own way round: only a run with metres is mirrored.
+std::vector<ReflectorRun> reflector_runs(const std::string& course, const std::string& folder, float length);
+struct TrackReflector {
+    gt3r::render::Vec3 at, facing; // facing: unit, toward the cars that come
+    gt3r::render::Vec3 foot;       // on the ground under it
+    gt3r::render::Vec3 open;       // just off it, clear of its rail: what an eye must see to see it
+    std::array<float, 3> color{};  // white on the way in, amber through the bend, red through a tight one
+    float v = 0;
+    bool post = false;
+};
+// On the outside of every bend the runs cover.
+std::vector<TrackReflector> place_reflectors(const std::vector<ReflectorRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery);
+gt3r::scene::Model reflector_posts(const std::vector<TrackReflector>& reflectors);
+// How bright one is (0 .. 1) to an eye at `eye`, by the headlamps of a car at `car` that looks along `forward` (unit): what is
+// in their beam and faces them shines back at the car only, so an eye far from it sees little.
+float reflector_shine(const TrackReflector& r, const gt3r::render::Vec3& car, const gt3r::render::Vec3& forward, const gt3r::render::Vec3& eye);
 
 // The lights of the lamps nearest `point`, at most `count` and at `level` (0 .. 1) of their strength. The farthest fade, so
 // none starts or stops at once as the camera moves.

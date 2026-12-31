@@ -292,6 +292,7 @@ public:
         world_->step(inputs_, hold, false, u32(std::max(0, flow_.hold_left() - 1)));
         ++steps_;
         const race::RaceFlow::Events ev = flow_.step(world_->cars());
+        if (ev.start || ev.player_finished) world_->hold_signal(!ev.start);
         for (size_t i = 0; i < kPlayers; ++i) world_->set_crossings(i, flow_.car(i).counter), world_->set_back_crossings(i, flow_.car(i).back), world_->set_rank(i, flow_.place(i));
         const bool first_finish = !ev.finished.empty() && !flow_.everyone_finished() ? true : ev.finished.size() == kPlayers;
         // The run's start and each player's finish: recent events.

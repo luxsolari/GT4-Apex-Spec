@@ -1,6 +1,7 @@
 #include "gt4r/app/app.h"
 
 #include "app/achievements_ui.h"
+#include "gt4r/race/track_lights.h"
 #include "gt4r/race/gt4_achievements.h"
 #include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/app/app_identity.h"
@@ -270,6 +271,7 @@ bool App::init(int argc, char** argv) {
     else if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
+    race::set_layout_folder(data_dir_ + "lights");
     achievements.start(data_dir_, !scripted_ && !run_.windowless && !device_test && !benchmark_);
     SDL_CreateDirectory(mods_dir().c_str());
     gt3r::delete_removed_mods(mods_dir()); // (what a game closed meanwhile left)

@@ -1,7 +1,9 @@
 # Lights along a course: making a day course ready for the night
 
-Ours; the game's day courses have no lamps but those painted on some tunnels' walls. Code: `src/gt4r/race/track_lights.{h,cpp}`, used by `RaceWorld` in races with a
-time of day. First courses: Trial Mountain (`trialmt`) and Deep Forest (`deepforest`).
+Ours; the game's day courses have no lamps but those painted on some tunnels' walls. The same layout says which windows glow and
+where reflectors stand. Code: `src/gt4r/race/track_lights.{h,cpp}`, used by `RaceWorld` in races with a
+time of day. First courses: Trial Mountain (`trialmt`) and Deep Forest (`deepforest`); the Nürburgring
+(`nurburgring`) has no lamps, only lit windows and reflectors.
 
 ## Recipe for a course
 
@@ -102,7 +104,7 @@ part of the lighting at a time; bloom, bounced light and the brightness ceiling 
 
 - Dry asphalt shines weakly and roughly, paint on it more. Wet roads are as before.
 - Highlights on road and scenery take a normal and a gloss read from the texture's brightness, within 45 m: raised grain shines,
-  dark joints hardly. Steep steps are damped, or painted lines get a dark outline. The game has no normal or specular maps.
+  dark joints hardly. Steep steps are damped, or painted lines get a dark outline. (Now from maps, below, where there are any.)
 - Scenery shines by its color: soot-dark masonry hardly at all.
 - Windows no longer scatter light (without ray tracing they turned grey).
 - The lamps' own strength went from 1100 to 1450, to make up for part of the highlight that is gone.
@@ -112,7 +114,63 @@ lamps read (`cinema_aux.frag`): texture times shade fell under the least value, 
 is now lifted to it for walls and roofs, by adding (scaling brought out red and blue in nearly black colors) and not for foliage,
 whose baked shade is its shape.
 
+## Relief and gloss
+
+Every course gets relief and gloss maps, made from its own textures (or the texture pack's) as it loads: no layout, no files. Only with
+ray tracing on, since full lighting reads them. How they are made: the engine's `docs/dev/RENDERING.md`, "Surface maps".
+The log says how many and how long ("surface maps for N of M textures").
+
+## Windows and lamps that glow
+
+    [glow offices]
+    textures = set7_7
+    area = 0.30 0.51 0.47 1
+    windows = 3 4
+    lit = 0.5
+    texels = dark
+    power = 0.7
+
+| Key | Meaning | Default |
+|---|---|---|
+| `textures` | the course's textures, by the names `gt4tool course-glb` gives them; a section without any is ignored | |
+| `area` | left, top, right, bottom, in shares of the picture | all of it |
+| `windows` | columns and rows of windows in the area | 1 1 |
+| `lit` | the share of them lit, the same ones at every load | 1 |
+| `texels` | `dark` (panes in a bright wall), `bright` (tubes, panes in a dark one), else all | all |
+| `color` | `white`, else warm | warm |
+| `own` | 1: times the texture's own color | 0 |
+| `power` | 0 to 1 | 1 |
+
+A texture glows wherever the course uses it. These glows light nothing around them.
+
+Start signals need no section: a lamp the game recolors glows by itself. In a time of day or not, their red lamps are lit until the start,
+dark during the race and lit again when the player finishes; the green ones stay lit. (The game's own animation lights the red ones one by one and
+puts them out before a long hold ends.) Licence tests end without them.
+
+## Reflectors
+
+    [reflectors]
+    every = 10
+
+| Key | Meaning | Default |
+|---|---|---|
+| `from`, `to` | metres along the lap; neither: the whole lap | whole lap |
+| `every` | metres between them | 10 |
+| `lead` | metres of the way into a bend that has them too | 60 |
+| `bend` | radians the road turns within 60 m to count as a bend | 0.4 |
+| `tight` | from here on they are red | 1.0 |
+
+On the outside of each bend: on the guardrail or wall where the course's wall and its scenery agree within a metre of each other and stand
+within 4.5 m of the tarmac, else on a short post 1.6 m beyond the tarmac. The tarmac's edge comes from the road's own surfaces (material 0). White on the way in, amber through the bend, red through
+a tight one. The Nürburgring has 675, 266 of them on posts.
+
+They give no light and take none of the 64: each is dark but for the headlamps of the car looked at, by its distance (to 260 m), its place in the beam,
+the way it faces and how near the eye is to the car. `GT4R_TRACK_LIGHTS=1` logs each one's place. Raised road studs are for courses on public roads (the
+Sarthe), not done.
+
 ## Limits
+
+- Reflectors do not answer other cars' lamps, and cars pass through their posts.
 
 - Lamps cast no baked shadows; with ray tracing the nearest lights are traced as the cars' are.
 - Without full lighting there are glows and posts, but no light on the road.

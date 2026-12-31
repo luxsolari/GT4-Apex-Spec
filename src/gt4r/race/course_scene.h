@@ -151,6 +151,7 @@ public:
     // run's start, `countdown` the seconds of its start's hold; a step of the race, the hold's too.
     void restart_colors(float countdown);
     void animate_colors(float seconds);
+    void hold_signal(bool stop) { clut_animations_.hold_signal(stop); }
     // Where its animations and colors are, to be put back (ours: the free photo mode).
     struct AnimationState {
         AnimatedModels::Saved scenery, sky;

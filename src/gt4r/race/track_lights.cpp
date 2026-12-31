@@ -5,9 +5,12 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <optional>
+#include <sstream>
 #include <utility>
 
 namespace gt4r::race {
@@ -24,6 +27,40 @@ struct BuiltIn {
 // As a circuit that races at night is lit: the pits and the line bright, the corners that matter in pools, the rest left to the
 // cars' own lamps.
 constexpr BuiltIn kLayouts[] = {
+    // (no lamps along the Nordschleife: the headlamps have it to themselves)
+    {"nurburgring", R"(
+[reflectors]
+every = 10
+
+[glow garage windows]
+textures = set6_3
+area = 0.01 0.02 0.66 0.98
+windows = 4 2
+lit = 0.6
+texels = bright
+power = 0.6
+
+[glow offices]
+textures = set7_7
+area = 0.30 0.51 0.47 1
+windows = 3 4
+lit = 0.5
+texels = dark
+power = 0.7
+
+[glow house]
+textures = set7_5
+area = 0.40 0.15 0.49 0.95
+texels = dark
+power = 0.6
+
+[glow cottage]
+textures = set7_9
+area = 0.04 0.25 0.17 0.75
+windows = 2 1
+texels = dark
+power = 0.6
+)"},
     // (its two tunnels, 770-850 m and 1580-1860 m, have their own lamps; dark: 610-950, 1330-1490, the wood from 1870 to 2310
     // and the straight back to the last corners)
     {"trialmt", R"(
@@ -101,6 +138,15 @@ from = 3580
 to = 3780
 every = 32
 power = 1.1
+
+[glow pit building]
+textures = set3_12
+area = 0 0.09 1 0.52
+texels = dark
+windows = 5 1
+lit = 0.6
+own = 0.7
+power = 0.55
 )"},
     // (its tunnels show no lamps: the two long ones get some under their roofs)
     {"deepforest", R"(
@@ -183,6 +229,24 @@ every = 45
 from = 3080
 to = 3190
 every = 36
+
+[glow strip lights]
+textures = set0_17
+texels = bright
+color = white
+
+[glow shop]
+textures = set0_20
+area = 0.45 0.44 0.70 0.86
+texels = dark
+color = white
+power = 0.5
+
+[glow hut]
+textures = set7_4
+area = 0.06 0.09 0.91 0.91
+texels = bright
+power = 0.5
 )"},
 };
 
@@ -302,13 +366,72 @@ std::vector<LampRun> parse_lamp_runs(const gt3r::IniDocument& layout) {
     return runs;
 }
 
-std::vector<LampRun> lamp_runs(const std::string& course, const std::string& folder, float length) {
-    const auto of = [&](const std::string& name) -> std::optional<gt3r::IniDocument> {
-        if (std::optional<gt3r::IniDocument> own = gt3r::IniDocument::load(folder + "/" + name + ".ini")) return own;
-        for (const BuiltIn& b : kLayouts)
-            if (name == b.course) return gt3r::IniDocument::parse(b.layout);
-        return std::nullopt;
+static std::optional<gt3r::IniDocument> layout_of(const std::string& course, const std::string& folder) {
+    if (std::optional<gt3r::IniDocument> own = gt3r::IniDocument::load(folder + "/" + course + ".ini")) return own;
+    for (const BuiltIn& b : kLayouts)
+        if (course == b.course) return gt3r::IniDocument::parse(b.layout);
+    return std::nullopt;
+}
+
+std::vector<GlowRun> parse_glow_runs(const gt3r::IniDocument& layout) {
+    std::vector<GlowRun> runs;
+    const auto words = [](const std::string& text) {
+        std::vector<std::string> out;
+        std::istringstream in(text);
+        for (std::string w; in >> w;) out.push_back(w);
+        return out;
     };
+    for (const gt3r::IniDocument::Section& s : layout.sections()) {
+        if (s.name.rfind("glow ", 0) != 0) continue;
+        GlowRun g;
+        for (const auto& [key, raw] : s.entries) {
+            const std::string value = gt3r::ini_value(raw);
+            const std::vector<std::string> w = words(value);
+            using Texels = gt3r::scene::GlowRule::Texels;
+            if (key == "textures") g.textures = w;
+            else if (key == "area" && w.size() == 4)
+                for (size_t k = 0; k < 4; ++k) g.rule.area[k] = gt3r::parse_range(w[k], 0, 0, 1);
+            else if (key == "windows" && w.size() == 2)
+                g.rule.columns = int(gt3r::parse_range(w[0], 1, 1, 64)), g.rule.rows = int(gt3r::parse_range(w[1], 1, 1, 64));
+            else if (key == "lit") g.rule.lit = gt3r::parse_range(value, 1, 0, 1);
+            else if (key == "power") g.rule.power = gt3r::parse_range(value, 1, 0, 1);
+            else if (key == "own") g.rule.own = gt3r::parse_range(value, 0, 0, 1);
+            else if (key == "texels") g.rule.texels = value == "dark" ? Texels::Dark : value == "bright" ? Texels::Bright : Texels::All;
+            else if (key == "color" && value == "white") g.rule.color = {0.90f, 0.96f, 1.0f};
+        }
+        if (!g.textures.empty()) runs.push_back(std::move(g));
+    }
+    return runs;
+}
+
+std::vector<GlowRun> glow_runs(const std::string& course, const std::string& folder) {
+    std::optional<gt3r::IniDocument> layout = layout_of(course, folder);
+    if (!layout && course.rfind("r_", 0) == 0) layout = layout_of(course.substr(2), folder);
+    return layout ? parse_glow_runs(*layout) : std::vector<GlowRun>{};
+}
+
+static std::string& own_layouts() {
+    static std::string folder;
+    return folder;
+}
+void set_layout_folder(std::string folder) { own_layouts() = std::move(folder); }
+const std::string& layout_folder() { return own_layouts(); }
+
+void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow) {
+    const auto start = std::chrono::steady_clock::now();
+    gt3r::scene::make_relief_maps(m);
+    size_t relief = 0, lit = 0;
+    for (gt3r::scene::Texture& t : m.textures) {
+        relief += t.relief != nullptr;
+        for (const GlowRun& g : glow)
+            if (std::find(g.textures.begin(), g.textures.end(), t.name) != g.textures.end()) lit += gt3r::scene::add_glow(t, g.rule);
+    }
+    LOG_INFO("%s: surface maps for %zu of %zu textures, %zu glow, in %.0f ms", m.name.c_str(), relief, m.textures.size(), lit,
+             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+}
+
+std::vector<LampRun> lamp_runs(const std::string& course, const std::string& folder, float length) {
+    const auto of = [&](const std::string& name) { return layout_of(name, folder); };
     if (const auto own = of(course)) return parse_lamp_runs(*own);
     if (course.rfind("r_", 0) != 0) return {};
     const auto forward = of(course.substr(2));
@@ -322,6 +445,131 @@ std::vector<LampRun> lamp_runs(const std::string& course, const std::string& fol
     return runs;
 }
 
+std::vector<ReflectorRun> parse_reflector_runs(const gt3r::IniDocument& layout) {
+    std::vector<ReflectorRun> runs;
+    for (const gt3r::IniDocument::Section& s : layout.sections()) {
+        if (s.name != "reflectors" && s.name.rfind("reflectors ", 0) != 0) continue;
+        ReflectorRun r;
+        for (const auto& [key, raw] : s.entries) {
+            const std::string value = gt3r::ini_value(raw);
+            if (key == "from") r.from = gt3r::parse_range(value, 0, 0, 100000);
+            else if (key == "to") r.to = gt3r::parse_range(value, 0, 0, 100000);
+            else if (key == "every") r.every = gt3r::parse_range(value, 10, 4, 200);
+            else if (key == "lead") r.lead = gt3r::parse_range(value, 60, 0, 300);
+            else if (key == "bend") r.bend = gt3r::parse_range(value, 0.4f, 0.05f, 3);
+            else if (key == "tight") r.tight = gt3r::parse_range(value, 1, 0.05f, 10);
+        }
+        runs.push_back(r);
+    }
+    return runs;
+}
+
+std::vector<ReflectorRun> reflector_runs(const std::string& course, const std::string& folder, float length) {
+    if (const auto own = layout_of(course, folder)) return parse_reflector_runs(*own);
+    if (course.rfind("r_", 0) != 0) return {};
+    const auto forward = layout_of(course.substr(2), folder);
+    if (!forward) return {};
+    std::vector<ReflectorRun> runs = parse_reflector_runs(*forward);
+    for (ReflectorRun& r : runs)
+        if (r.from != 0 || r.to != 0) {
+            const float from = std::max(length - r.to, 0.0f);
+            r.to = std::max(length - r.from, 0.0f), r.from = from;
+        }
+    return runs;
+}
+
+std::vector<TrackReflector> place_reflectors(const std::vector<ReflectorRun>& runs, const course::Runway& road, const gt3r::race::Occluder& scenery) {
+    std::vector<TrackReflector> out;
+    if (runs.empty() || road.checkpoints.size() < 3 || !(road.length > 0)) return out;
+    const bool report = SDL_getenv("GT4R_TRACK_LIGHTS") != nullptr; // (developer: where each stands)
+    const Line line(road);
+    const std::vector<std::pair<u32, u32>> walls = road.wall_segments();
+    // How far the tarmac reaches from `from` (kerbs and grass are other materials: docs/formats/course.md "Road").
+    const auto tarmac = [&](const Vec3& from, const Vec3& dir) {
+        float edge = 0;
+        for (float d = 0; d < 16; d += 0.25f) {
+            const Vec3 p = from + dir * d;
+            float y = 0;
+            int t = -1;
+            if (!road.height_at(p.x, p.z, from.y + 3, y, &t) || t < 0) {
+                if (d > edge + 1) break;
+                continue;
+            }
+            if ((road.triangles[size_t(t)].bits & 0x1F) == 0) edge = d;
+            else if (d > edge + 1) break;
+        }
+        return edge;
+    };
+    constexpr float kStep = 5;
+    const size_t n = std::max<size_t>(size_t(road.length / kStep), 1);
+    const float step = road.length / float(n);
+    std::vector<float> bend(n);
+    for (size_t i = 0; i < n; ++i) bend[i] = line.bend(float(i) * step);
+    for (const ReflectorRun& run : runs) {
+        // Each place's bend: its own, else the one within `lead` ahead.
+        const auto at = [&](size_t i) -> std::pair<float, bool> { // the bend, and whether it is reached
+            if (std::fabs(bend[i]) >= run.bend) return {bend[i], true};
+            for (size_t k = 1; float(k) * step <= run.lead; ++k)
+                if (const float b = bend[(i + k) % n]; std::fabs(b) >= run.bend) return {b, false};
+            return {0.0f, false};
+        };
+        float since = run.every;
+        for (size_t i = 0; i < n; ++i, since += step) {
+            const float v = float(i) * step;
+            if ((run.from != 0 || run.to != 0) && !(run.from <= run.to ? v >= run.from && v < run.to : v >= run.from || v < run.to)) continue;
+            const auto [turn, reached] = at(i);
+            if (turn == 0 || since < run.every - 0.5f * step) continue;
+            const bool right = turn < 0; // (the outside)
+            const Across a = between_walls(road, walls, line.at(v));
+            const Vec3 side = right ? a.dir : a.dir * -1.0f;
+            const float edge = tarmac(a.middle, side);
+            if (edge < 1.5f) continue;
+            const float wall = wall_distance(road, walls, a.middle, side, edge + 8.0f);
+            // What stands there at a rail's height; only where the road's own wall runs is it one.
+            const float rail = scenery.nearest(a.middle + Vec3{0, 0.55f, 0}, side, edge + 8.0f);
+            TrackReflector r;
+            r.v = v;
+            const Vec3 way = line.at(v + 4).middle - line.at(v - 4).middle;
+            r.facing = gt3r::render::normalize(Vec3{-way.x, 0, -way.z});
+            const bool on_rail = wall < edge + 4.5f && std::fabs(rail - wall) < 1.0f;
+            const float beside = on_rail ? rail - 0.07f : std::min(edge + 1.6f, wall - 0.25f);
+            if (beside < 1.5f) continue;
+            const Vec3 p = a.middle + side * beside;
+            const float down = scenery.nearest({p.x, a.middle.y + 1.5f, p.z}, {0, -1, 0}, 6.0f);
+            float ground = a.middle.y + 1.5f - down;
+            if (down > 5.9f && !road.height_at(p.x, p.z, a.middle.y + 1.5f, ground)) continue; // (a drop)
+            r.post = !on_rail;
+            r.foot = {p.x, ground, p.z};
+            r.at = {p.x, on_rail ? a.middle.y + 0.68f : ground + 0.82f, p.z};
+            if (!on_rail && (down < 0.6f || scenery.segment_blocked(a.middle + Vec3{0, 1, 0}, r.at - side * 0.15f))) continue; // (inside something)
+            r.open = r.at + r.facing * 0.25f - side * 0.2f;
+            r.color = !reached ? std::array<float, 3>{0.95f, 0.97f, 1.0f} : std::fabs(turn) >= run.tight ? std::array<float, 3>{1.0f, 0.10f, 0.05f} : std::array<float, 3>{1.0f, 0.55f, 0.08f};
+            if (report)
+                LOG_INFO("Reflectors: %5.0f m %s bend %+.2f edge %.1f wall %.1f rail %.1f at %.1f %.1f %.1f road %.1f %s", v, right ? "right" : "left", turn, edge, wall, rail, r.at.x, r.at.y, r.at.z, a.middle.y, r.post ? "post" : "rail");
+            out.push_back(r);
+            since = 0;
+        }
+    }
+    return out;
+}
+
+float reflector_shine(const TrackReflector& r, const Vec3& car, const Vec3& forward, const Vec3& eye) {
+    constexpr float kFar = 260.0f;
+    const auto ramp = [](float a, float b, float v) {
+        const float t = std::clamp((v - a) / (b - a), 0.0f, 1.0f);
+        return t * t * (3 - 2 * t);
+    };
+    const Vec3 to = r.at - car;
+    const float d = std::sqrt(gt3r::render::dot(to, to));
+    if (d < 1 || d > kFar) return 0;
+    const Vec3 dir = to * (1 / d);
+    const float beam = ramp(0.86f, 0.985f, gt3r::render::dot(dir, forward));    // the headlamps' cone, 10 to 30 degrees
+    const float face = ramp(0.15f, 0.6f, -gt3r::render::dot(dir, r.facing));
+    const Vec3 back = gt3r::render::normalize(eye - r.at);
+    const float seen = ramp(0.94f, 0.995f, -gt3r::render::dot(dir, back));       // back where the light came from
+    return beam * face * seen * (1.0f - ramp(0.35f * kFar, kFar, d));
+}
+
 std::vector<Vec3> painted_lamps(const gt3r::scene::Model& scenery) {
     // The textures: mostly dark, with one bright warm spot of a few texels.
     struct Spot {
@@ -330,9 +578,9 @@ std::vector<Vec3> painted_lamps(const gt3r::scene::Model& scenery) {
     std::vector<Spot> spots(scenery.textures.size());
     bool any = false;
     for (size_t t = 0; t < scenery.textures.size(); ++t) {
-        const gt3r::scene::Texture& tex = scenery.textures[t];
+        const gt3r::scene::Texture tex = gt3r::scene::reduced(scenery.textures[t], 256); // (a texture pack's is many times the original)
         const size_t n = size_t(tex.width) * tex.height;
-        if (n < 64 || n > 65536 || tex.rgba.size() < n) continue;
+        if (n < 64) continue;
         const u32* px = std::as_const(tex.rgba).data();
         const auto level = [](u32 c) { return int(std::max({c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF})); };
         int top = 0;
@@ -622,31 +870,32 @@ std::vector<TrackLamp> place_lamps(const std::vector<LampRun>& runs, const cours
     return lamps;
 }
 
+// A box between two points, `half` thick.
+static void box(gt3r::scene::Mesh& mesh, const Vec3& a, const Vec3& b, float half_x, float half_y, u32 color) {
+    const Vec3 along = gt3r::render::normalize(b - a);
+    const Vec3 up = std::fabs(along.y) > 0.9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
+    const Vec3 x = gt3r::render::normalize(gt3r::render::cross(up, along)), y = gt3r::render::cross(along, x);
+    Vec3 c[8];
+    for (int k = 0; k < 8; ++k) c[k] = (k & 4 ? b : a) + x * (k & 1 ? half_x : -half_x) + y * (k & 2 ? half_y : -half_y);
+    constexpr int faces[6][4] = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 4, 5}, {2, 3, 6, 7}, {0, 2, 4, 6}, {1, 3, 5, 7}};
+    const Vec3 normals[6] = {along * -1.0f, along, y * -1.0f, y, x * -1.0f, x};
+    for (int f = 0; f < 6; ++f) {
+        const u32 base = u32(mesh.vertices.size());
+        for (int k = 0; k < 4; ++k) {
+            const Vec3& p = c[faces[f][k]];
+            gt3r::scene::Vertex v;
+            v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z;
+            v.normal[0] = normals[f].x, v.normal[1] = normals[f].y, v.normal[2] = normals[f].z;
+            v.color = color;
+            mesh.vertices.push_back(v);
+        }
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
+    }
+}
+
 gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
     gt3r::scene::Model model;
     model.name = "track_lights";
-    // A box between two points, `half` thick.
-    const auto box = [](gt3r::scene::Mesh& mesh, const Vec3& a, const Vec3& b, float half_x, float half_y, u32 color) {
-        const Vec3 along = gt3r::render::normalize(b - a);
-        const Vec3 up = std::fabs(along.y) > 0.9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
-        const Vec3 x = gt3r::render::normalize(gt3r::render::cross(up, along)), y = gt3r::render::cross(along, x);
-        Vec3 c[8];
-        for (int k = 0; k < 8; ++k) c[k] = (k & 4 ? b : a) + x * (k & 1 ? half_x : -half_x) + y * (k & 2 ? half_y : -half_y);
-        constexpr int faces[6][4] = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 4, 5}, {2, 3, 6, 7}, {0, 2, 4, 6}, {1, 3, 5, 7}};
-        const Vec3 normals[6] = {along * -1.0f, along, y * -1.0f, y, x * -1.0f, x};
-        for (int f = 0; f < 6; ++f) {
-            const u32 base = u32(mesh.vertices.size());
-            for (int k = 0; k < 4; ++k) {
-                const Vec3& p = c[faces[f][k]];
-                gt3r::scene::Vertex v;
-                v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z;
-                v.normal[0] = normals[f].x, v.normal[1] = normals[f].y, v.normal[2] = normals[f].z;
-                v.color = color;
-                mesh.vertices.push_back(v);
-            }
-            mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
-        }
-    };
     constexpr u32 kPost = 0xFF2A2826u, kHead = 0xFF1C1B1Au, kLens = 0xFFB8C4C8u;
     constexpr size_t kPerMesh = 4;
     for (size_t i = 0; i < lamps.size(); i += kPerMesh) {
@@ -668,6 +917,32 @@ gt3r::scene::Model lamp_posts(const std::vector<TrackLamp>& lamps) {
             box(mesh, l.head - inward * 0.3f, l.head + inward * 0.3f, 0.14f, 0.02f, kLens);
         }
         if (mesh.indices.empty()) continue;
+        mesh.primitives.push_back({0, u32(mesh.indices.size()), -1, gt3r::scene::kUnlit | gt3r::scene::kDoubleSided});
+        model.meshes.push_back(std::move(mesh));
+    }
+    model.compute_bounds();
+    return model;
+}
+
+gt3r::scene::Model reflector_posts(const std::vector<TrackReflector>& reflectors) {
+    gt3r::scene::Model model;
+    model.name = "track_reflectors";
+    constexpr u32 kPost = 0xFFB4B8B8u, kBand = 0xFF1E1E1Eu;
+    constexpr size_t kPerMesh = 16;
+    for (size_t i = 0; i < reflectors.size(); i += kPerMesh) {
+        gt3r::scene::Mesh mesh;
+        mesh.name = "reflectors";
+        for (size_t k = i; k < std::min(i + kPerMesh, reflectors.size()); ++k) {
+            const TrackReflector& r = reflectors[k];
+            if (r.post) {
+                box(mesh, r.foot - Vec3{0, 0.3f, 0}, r.foot + Vec3{0, 0.70f, 0}, 0.05f, 0.05f, kPost);
+                box(mesh, r.foot + Vec3{0, 0.70f, 0}, r.foot + Vec3{0, 0.95f, 0}, 0.052f, 0.052f, kBand);
+            }
+            const auto shade = [&](int c) { return u32(std::lround(60 + 120 * r.color[size_t(c)])); };
+            const Vec3 front = r.at + r.facing * (r.post ? 0.062f : 0.02f);
+            box(mesh, front - Vec3{0, r.post ? 0.09f : 0.045f, 0}, front + Vec3{0, r.post ? 0.09f : 0.045f, 0}, r.post ? 0.012f : 0.035f, r.post ? 0.025f : 0.035f,
+                shade(0) | shade(1) << 8 | shade(2) << 16 | 0xFF000000u);
+        }
         mesh.primitives.push_back({0, u32(mesh.indices.size()), -1, gt3r::scene::kUnlit | gt3r::scene::kDoubleSided});
         model.meshes.push_back(std::move(mesh));
     }

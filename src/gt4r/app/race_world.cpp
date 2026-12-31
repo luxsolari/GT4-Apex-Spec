@@ -244,7 +244,8 @@ struct RaceWorld::Impl {
     bool world_lamps_ready = false;
     std::vector<render::CinemaLight> cinema_lights;
     std::vector<race::TrackLamp> track_lamps; // a time of day's lamps along the course (race/track_lights.h)
-    std::unique_ptr<render::GpuModel> track_posts;
+    std::unique_ptr<render::GpuModel> track_posts, track_reflector_posts;
+    std::vector<race::TrackReflector> track_reflectors;
     std::vector<std::pair<float, size_t>> car_order;
     gt3r::race::Billboards billboards;
     gt3r::race::CarLampGlows car_lamps;
@@ -557,6 +558,12 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
                      of(race::TrackLamp::Kind::Post), of(race::TrackLamp::Kind::Roof), of(race::TrackLamp::Kind::Fixture),
                      of(race::TrackLamp::Kind::Front) + of(race::TrackLamp::Kind::Bay));
         }
+        m.track_reflectors = race::place_reflectors(race::reflector_runs(setup.course, app.data_dir() + "lights", course_->road().length), course_->road(), course_->occluder());
+        if (!m.track_reflectors.empty()) {
+            m.track_reflector_posts = std::make_unique<render::GpuModel>(gpu, race::reflector_posts(m.track_reflectors));
+            LOG_INFO("Drive: %zu reflectors along the course's bends, %zu on posts", m.track_reflectors.size(),
+                     size_t(std::count_if(m.track_reflectors.begin(), m.track_reflectors.end(), [](const race::TrackReflector& r) { return r.post; })));
+        }
     }
     // The course's glow filter (Env0 +0x1750); Prologue's program reads none of it.
     if (!(app.db() && app.db()->prologue())) glow_ = race::GlowFilter::from_env(course_->section(course::kSlotEnv));
@@ -778,6 +785,7 @@ constexpr float kNightGlow = 2.0f; // times, in full dark
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
+constexpr float kSceneryGlow = 1.6f; // of the scenery's signals and lit windows, over full white
 constexpr size_t kTrackLights = 28; // of full lighting's 64 (render::kMaxCinemaLights), kept for the lamps along the course
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
 
@@ -788,10 +796,12 @@ float RaceWorld::track_lamp_level() const {
 }
 
 void RaceWorld::add_track_posts(std::vector<render::DrawItem>& items) const {
-    if (!impl_->track_posts) return;
-    render::DrawItem it{impl_->track_posts.get(), {}, 0};
-    it.draw_distance = 500;
-    items.push_back(it);
+    for (const auto& [model, far_] : {std::pair{impl_->track_posts.get(), 500.0f}, std::pair{impl_->track_reflector_posts.get(), 180.0f}}) {
+        if (!model) continue;
+        render::DrawItem it{model, {}, 0};
+        it.draw_distance = far_;
+        items.push_back(it);
+    }
 }
 
 void RaceWorld::apply_time_look(const race::TimeLook& l) {
@@ -1232,11 +1242,17 @@ void RaceWorld::begin_animations(float countdown_seconds) {
     course_->restart_colors(countdown_seconds);
     impl_->weather_steps = 0, impl_->weather_heard = 0;
     impl_->billboards.clut_animations().restart(countdown_seconds), impl_->wet.clut_animations().restart(countdown_seconds);
+    hold_signal(countdown_seconds > 0);
 }
 
 void RaceWorld::animate_colors(float seconds) {
     course_->animate_colors(seconds);
     impl_->billboards.clut_animations().animate(seconds), impl_->wet.clut_animations().animate(seconds);
+}
+
+void RaceWorld::hold_signal(bool stop) {
+    course_->hold_signal(stop);
+    impl_->billboards.clut_animations().hold_signal(stop), impl_->wet.clut_animations().hold_signal(stop);
 }
 
 RaceWorld::Animations RaceWorld::animations() const {
@@ -2725,6 +2741,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // (what both views show steps once a picture; a photo's lens: still wheels, Lens::still_wheels)
     const float dt = first_view && !(lens_ && lens_->still_wheels) ? setup_.rate.length() : 0.0f;
     const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
+    s.focus = focus;
     s.focus_car_pos = RVec{me.position.x, me.position.y + 0.6f, me.position.z};
     s.focus_car_dist = render::length(s.focus_car_pos - pose.eye);
     const gt3r::race::SunParams& env = course_->env();
@@ -3219,6 +3236,28 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             disc(0.45f + 0.004f * away, 0.9f * k), disc(1.6f + 0.012f * away, 0.16f * k);
         }
     }
+    // The reflectors in the car's own beam: as its headlamps, a small bright plate that never falls under a pixel's size.
+    if (const std::optional<race::TimeLook> hour = time_look(); hour && hour->lamps > kLampsOn && !m.track_reflectors.empty() && scene.focus < n && car_visuals_[scene.focus]->lamp_level() > 0) {
+        m.lit.rect = rect;
+        const RVec car{cars[scene.focus].position.x, cars[scene.focus].position.y + 0.6f, cars[scene.focus].position.z};
+        const RVec forward = render::normalize(RVec{cars[scene.focus].forward.x, cars[scene.focus].forward.y, cars[scene.focus].forward.z});
+        for (const race::TrackReflector& r : m.track_reflectors) {
+            const RVec d = r.at - pose.eye;
+            if (render::dot(d, d) > 270.0f * 270.0f) continue;
+            const float k = std::min(hour->lamps, 1.0f) * race::reflector_shine(r, car, forward, pose.eye);
+            if (k < 0.02f) continue;
+            const float away = render::length(d);
+            const float x = pose.view.at(0, 0) * d.x + pose.view.at(0, 1) * d.y + pose.view.at(0, 2) * d.z;
+            const float y = pose.view.at(1, 0) * d.x + pose.view.at(1, 1) * d.y + pose.view.at(1, 2) * d.z;
+            const float z = -(pose.view.at(2, 0) * d.x + pose.view.at(2, 1) * d.y + pose.view.at(2, 2) * d.z);
+            if (z < 1.0f || std::fabs(x) > 2.5f * z || std::fabs(y) > 2.0f * z || hits(pose.eye, r.open)) continue;
+            const auto disc = [&](float size, float gain) {
+                gt3r::race::Flare::add_mesh(gt3r::race::Flare::disc_mesh(), m.lit, frustum, rect, x, y, z, size, size,
+                                            {r.color[0] * gain, r.color[1] * gain, r.color[2] * gain}, 1.0f);
+            };
+            disc(0.09f + 0.0022f * away, 1.0f * k), disc(0.22f + 0.006f * away, 0.18f * k);
+        }
+    }
     // A mod course's darkness and lightning flash (race/weather.h): under the glare and the glows added above (drawn first).
     if (m.weather_on()) {
         gt3r::render::ScreenBatch w;
@@ -3262,6 +3301,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         for (int i = 0; i < 3; ++i) o.cinema.sun_scale[i] = o.cinema.sky_scale[i] = std::pow(float(g.table[128][size_t(i)]) / 128.0f, 2.2f);
         o.cinema.auto_exposure = false;
         o.cinema.night_dim = kNightDim * night_share(*l);
+        o.cinema.scenery_glow = kSceneryGlow * track_lamp_level();
         // The sun by the clock (ours): up from the east at six, highest at half past twelve, down at seven; its bearing turns
         // from the course's own shadows'. Outside those hours a moon stands where the light came from at midday.
         const float hour = std::fmod(clock_hour(), 24.0f);

@@ -1,5 +1,18 @@
 # Journal
 
+## 2026-12-31 — Relief maps for every course, glowing signals and windows, reflectors on the Nürburgring
+
+- Relief and gloss maps: every course's textures (or the texture pack's) get them as it loads, nothing stored and no list per course (engine: `scene/surface_maps.h`). Only with ray tracing on.
+- Glow: `[glow ...]` sections of a layout name the textures and areas that shine (windows on all three tracks, Deep Forest's strip lights). Start signals glow by themselves, in the live colors of the game's palette animation.
+- Start signals, asked for: red lit until the start, dark during the race, lit again when the player finishes; green lit throughout. In every race, not only with a time of day. The game's own animation lights the red ones one by one and puts them out before a long hold ends; that is gone. These are the start gantry's lamps: the tracks' models have none at the pit exit.
+- Reflectors: `[reflectors]` in a layout, on for the Nürburgring: 675 on the outside of its bends, 409 on the guardrail and 266 on short posts; white on the way in, amber through the bend, red in tight ones. They answer the followed car's headlamps only, and take no light of the 64.
+- Fixed: with the HD texture pack on, Trial Mountain's tunnel lamps never lit. The search for them skipped large pictures; it now looks at a reduced copy. Earlier stills had all been taken without the pack.
+- Pitfalls: the pack's solid pictures have alpha 230 to 255, so alpha does not tell a solid texture. A reflector on a rail counts as hidden when the line of sight ends at the rail itself: it ends just off it (`TrackReflector::open`). The road's material 0 is its tarmac, which gives the real edge where the checkpoint lines do not. Positions in `gt4tool course-glb` files are the world's with x and z negated.
+- Ruled out: studs on the Nürburgring (they belong to public roads: a later Sarthe); telling a signal's lit lamps from a still texture (it lit the dark red lenses).
+- Verified: stills at 22:00 of the three tracks with and without the pack, the signals before the start, in the race and after the finish on both short tracks, the Nürburgring at noon, at 19:00 and with ray tracing off, Seoul, wet Tsukuba; frame time with 20 cars, two runs each at four places, alike within the spread between runs (medians before / after: Nürburgring 8.6 / 8.9 and 7.7-8.8 / 7.6-8.6 ms, Trial Mountain's tunnel 6.4-6.9 / 6.4-7.2, Deep Forest's pits 10.0-11.3 / 10.4-11.1). Making the maps takes under 0.1 s a course, 0.2 to 0.6 s with the pack, while it loads. New tests for glow sections, reflectors and a pack's large lamp picture. Both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
+- Open: judged from stills, not driven; video memory with the pack, mirror and split screen not looked at. Reflectors do not answer other cars' lamps. The unlit corners of Trial Mountain and Deep Forest have none yet.
+- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `src/gt4r/app/screen_split.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`.
+
 ## 2026-12-31 — Pit lanes and garages lit; no more grey roads and tunnels under lamps
 
 - Pits: two new mounts for a layout, `garage` (a lamp over each bay's front and one in the bay) and `lane` (posts along the lane elsewhere). They follow the drivers' pit stop line, so a layout still holds no coordinates. Trial Mountain 26 garage lamps and 9 posts, Deep Forest 24 and 10; reversed courses too. 28 of the 64 lights are kept for the course, was 24.
