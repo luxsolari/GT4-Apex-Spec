@@ -12,6 +12,7 @@
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -94,6 +95,58 @@ TEST(sim_pittires_change_on_the_block) {
         ++changed;
     }
     CHECK(changed > 0);
+}
+
+TEST(sim_pittires_event_rules) {
+    for (int kind = 0; kind < 13; ++kind) {
+        const auto lets = [kind](int need) { return (sim::allowed_tires(need) >> kind & 1) != 0; };
+        CHECK(lets(0) && lets(1) == (kind <= 2) && lets(2) == (kind <= 5) && lets(3) == (kind == 11) && lets(4) == (kind == 12) && lets(200));
+    }
+}
+
+// Ours: a stop has the parts of every paved kind. A car on sports tires changed to road ones, to racing ones and back runs on
+// the records of a car built so.
+TEST(sim_pittires_across_classes_and_back) {
+    Disc* disc = nullptr;
+    for (const auto& d : test::discs())
+        if (sim::Program::load(*d).known()) disc = d.get();
+    if (!disc) SKIP("needs a Gran Turismo 4 disc (GT4R_DISC)");
+    db::SpecDb db = open_db(*disc);
+    const sim::Program program = sim::Program::load(*disc);
+    const std::vector<std::string> labels{"nsx_r_02"};
+    auto session = sim::Session::open(*disc, "tsukuba", labels);
+    sim::ai::PitHooks hooks = sim::ai::session_pit_hooks(*session);
+    sim::ai::add_tire_change(hooks, *session, db, program, test::reader(*disc));
+    const std::pair<int, int> stock = hooks.tires(0);
+    // (first onto sports tires: this car may come on road ones)
+    const int own = 5;
+    hooks.change_tires(0, u8(own), u8(own), 3), hooks.retune_tires(0, 3);
+    CHECK(stock.first <= 5 && hooks.tires(0) == (std::pair<int, int>{own, own}));
+    for (int kind = 0; kind <= 10; ++kind) CHECK(hooks.can_fit(0, 0, kind) && hooks.can_fit(0, 1, kind));
+    CHECK(!hooks.can_fit(0, 0, 11) && !hooks.can_fit(0, 0, 12));
+    const sim::ParamBlock before = session->params(0);
+    const std::vector<sim::FittingPart> parts = sim::fitting_parts(test::reader(*disc), db, session->equipment(0).part(sim::Equipment::Car));
+    for (const int kind : {2, 8, own}) {
+        hooks.change_tires(0, u8(kind), u8(kind), 3), hooks.retune_tires(0, 3);
+        CHECK(hooks.tires(0) == (std::pair<int, int>{kind, kind}));
+        sim::Equipment built = session->equipment(0);
+        built.set_part(sim::Equipment::FrontTire, sim::fitting_part(parts, u32(db::PartTable::FrontTire), u8(kind)));
+        built.set_part(sim::Equipment::RearTire, sim::fitting_part(parts, u32(db::PartTable::RearTire), u8(kind)));
+        sim::Spec spec;
+        sim::build_spec(db, program, built, 0, spec);
+        sim::Record fresh;
+        sim::ParamBlock block;
+        sim::build_record(spec, program, sim::rules::tables(program), sim::ConvertIn{}, fresh, &block);
+        // All but each record's base grip, a word: it goes by the tire's width too, which a stop leaves (0x361798).
+        for (u32 r = 0; r < 6; ++r) {
+            const u32 at = 0x410 + r * 0x1EC;
+            const float ours = session->params(0).f(at).host(), so = block.f(at).host();
+            CHECK(std::memcmp(block.bytes.data() + at + 4, session->params(0).bytes.data() + at + 4, 0x1EC - 4) == 0);
+            CHECK(std::fabs(ours - so) <= 0.01f * std::fabs(so));
+            if (r == 0) std::printf("  kind %d: base grip %.4f, a car built so %.4f\n", kind, double(ours), double(so));
+        }
+        CHECK((std::memcmp(before.bytes.data(), session->params(0).bytes.data(), sim::ParamBlock::kSize) == 0) == (kind == own));
+    }
 }
 
 TEST(ai_pits_tire_change_equal_to_the_program) {

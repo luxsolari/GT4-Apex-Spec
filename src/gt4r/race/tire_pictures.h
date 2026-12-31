@@ -33,8 +33,10 @@ std::shared_ptr<const gt3r::scene::Texture> tire_picture(int kind, bool turning 
 int tire_maker(const gt3r::scene::Texture& own);
 const char* tire_maker_name(int maker); // "" for 0
 
-// The compound on the sidewall ("SPORTS SOFT") and the tire's own name ("GT SPT-03"); "" past the last kind.
+// The compound in words ("SPORTS SOFT"), as the sidewall has it ("S S3": its letters and the tune shop's code) and the tire's
+// own name ("GT SPT-03"); "" past the last kind.
 const char* tire_compound(int kind);
+const char* tire_code(int kind);
 const char* tire_model(int kind);
 
 // The same tires drawn for the tune shop, as its line drawings of parts are: the kind's tread, its name and compound on the
@@ -44,5 +46,10 @@ gt3r::Tex1::Image tire_drawing(int kind);
 // The shop's icon of a kind: its tread from the front between two bands of the compound's color, on the tile of one of the
 // disc's tire icons (`tile`).
 gt3r::Tex1::Image tire_icon(int kind, const gt3r::Tex1::Image& tile);
+// The icon of tires among the shop's groups, on the disc's own (`tile`), and GT Auto's pictures of the tires a wheel is for
+// (0 standard and sports, 1 racing, 2 dirt, 3 snow): two of our tires on the ground of the disc's `picture`, in place of its car.
+constexpr int kTireGrounds = 4;
+gt3r::Tex1::Image tires_icon(const gt3r::Tex1::Image& tile);
+gt3r::Tex1::Image tires_on_ground(int ground, const gt3r::Tex1::Image& picture);
 
 } // namespace gt4r::race

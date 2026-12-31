@@ -81,7 +81,8 @@ TEST(tire_pictures_by_compound) {
     CHECK(!(race::tire_picture(2, false, true)->rgba == all[2]->rgba));
     CHECK(race::tire_picture(7, false, true) == all[7]);
     CHECK(race::tire_picture(255) == all[2] && race::tire_picture(-1) == all[2]);
-    CHECK(std::string(race::tire_compound(13)).empty());
+    CHECK(std::string(race::tire_compound(13)).empty() && std::string(race::tire_code(13)).empty());
+    CHECK(std::string(race::tire_code(2)) == "RD N3" && std::string(race::tire_code(5)) == "S S3" && std::string(race::tire_code(10)) == "SS R5");
 }
 
 // Every car's own tires: the makers their pictures name are known. GT4R_TIRE_KEYS=1 prints each picture's key.
@@ -109,6 +110,32 @@ TEST(tire_makers_of_the_cars_disc) {
         }
         for (const auto& [name, n] : models) std::printf("  %-24s %d models\n", name.c_str(), n);
         CHECK(models.size() == 17);
+    }
+}
+
+// The groups' icon of tires and GT Auto's pictures: as large on the page as the disc's, its frame and its alpha kept, the
+// ground left of the car too, and no two alike by the menus' key. GT4R_SHOP_PNG=<folder>: written there.
+TEST(tire_group_icon_and_ground_pictures) {
+    gt3r::Tex1::Image tile, ground;
+    tile.width = tile.height = 61, tile.rgba.assign(61 * 61, 0xCC202020u);
+    ground.width = 264, ground.height = 92, ground.rgba.resize(264 * 92);
+    for (u32 y = 0; y < 92; ++y)
+        for (u32 x = 0; x < 264; ++x) ground.rgba[y * 264 + x] = (x < 6 || y < 5 || y > 85 ? 0x40000000u : 0xFF000000u) | (x > 200 ? 0x0000FFu : 0x707070u);
+    std::set<u64> keys;
+    const gt3r::Tex1::Image icon = race::tires_icon(tile);
+    CHECK(icon.layout_width() == 61 && icon.layout_height() == 61 && icon.rgba.front() == 0xCC202020u);
+    CHECK((icon.rgba[size_t(icon.height / 2) * icon.width + icon.width * 3 / 10] >> 24) == 255);
+    for (int i = 0; i < race::kTireGrounds; ++i) {
+        const gt3r::Tex1::Image p = race::tires_on_ground(i, ground);
+        CHECK(p.layout_width() == 264 && p.layout_height() == 92 && p.rgba.size() == size_t(p.width) * p.height);
+        const auto at = [&](u32 x, u32 y) { return p.rgba[size_t(y * p.height / 92) * p.width + x * p.width / 264]; };
+        CHECK(p.rgba.front() == 0x40707070u && at(40, 40) == 0xFF707070u && (at(172, 45) >> 24) == 255);
+        CHECK(at(253, 80) != 0xFF0000FFu); // (the car painted over)
+        CHECK(keys.insert(image_key(p)).second);
+        if (const char* out = std::getenv("GT4R_SHOP_PNG")) {
+            const auto png = gt3r::encode_png(p.width, p.height, p.rgba);
+            std::ofstream(std::string(out) + "/ground" + std::to_string(i) + ".png", std::ios::binary).write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+        }
     }
 }
 

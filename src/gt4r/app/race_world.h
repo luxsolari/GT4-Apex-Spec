@@ -405,8 +405,9 @@ public:
     bool pit_offer_over(size_t car) const;
     // The player at the menu (0x35BCC8): B-spec's wait stopped.
     void pit_wait(size_t car);
-    // The kinds of tire the pit may fit to an axle (0 front, 1 rear), in order: those of the fitted kind's class
-    // (0x4076E0 by 0x441300), and the kind fitted.
+    // The kinds of tire the pit may fit to an axle (0 front, 1 rear), in order: the kind fitted and, of those for the same
+    // ground, the ones the event's rule lets on and the stop has parts for (ours; the program's, 0x4076E0 by 0x441300: road and
+    // sports, or racing, whatever the rule).
     std::vector<int> pit_tire_kinds(size_t car, int axle) const;
     int fitted_tire(size_t car, int axle) const;
     // The kinds a car is drawn on, front and rear: those its owner's machine fitted (set_owners_tires), else the pits' record,
@@ -855,6 +856,7 @@ private:
     std::vector<u8> pit_asked_;               // each car's choice was already asked at the last look (pit_offer)
     std::vector<std::pair<int, int>> equipped_tires_, owners_tires_; // by entry (drawn_tires); -1: none
     std::function<std::pair<int, int>(size_t)> tires_fitted_; // (their hook: the kinds on the car)
+    std::function<bool(size_t, int, int)> tires_can_fit_; // (theirs: car, axle, kind)
     std::shared_ptr<const sim::Program> program_; // (what their tire change reads)
     bool service_on_ = false;                 // the service of the cars run here noted (note_service)
     bool notes_service(size_t car) const { return service_on_ && car < setup_.entries.size() && !setup_.entries[car].remote; }

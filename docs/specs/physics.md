@@ -653,6 +653,11 @@ call the harness makes (§9).
   and the converter's tire records for the served axles (0x361570); at the 644th their base grips (0x361798) and the
   choices cleared. The converter does not run again and the entry's equipment is not changed: a later stop starts from it
   (❓ read, not run). ✔ 16 calls on 5 cars and 4 courses, the whole block equal (`GT4R_AI_PITTIRES`).
+  **Ours** widens it. The program's menu offers road and sports tires as one class (strobe.md), but the stop has the parts of the
+  fitted half alone: the other half, chosen, left the car on the tires it had. Now a stop has the parts of every paved kind
+  (`join_paved`), and the player's menu offers those the event's rule lets on (its row's +0x4A, `allowed_tires`; online the
+  host's), in Gran Turismo mode among the ones the car owns. Computer cars take their own kind again, as before. The base grip goes by the
+  tire's width, which the stop does not read again: an NSX from sports to racing tires has 9.500 against 9.526 built so.
 
 ## 4. From the database to the spec
 

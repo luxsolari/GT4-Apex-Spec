@@ -81,6 +81,7 @@ private:
     };
     Pack& pack_of(const std::string& page);
     const gt3r::Tex1::Image* shop_tire(const std::string& page, const std::string& path);
+    const gt3r::Tex1::Image* own_image(const std::string& page, const std::string& path, bool plain); // the disc's
 
     bool face_alpha_ = false;
     FileReader read_;
@@ -93,6 +94,7 @@ private:
     static constexpr int kShopWorkers = 4;
     std::vector<std::shared_future<std::vector<gt3r::Tex1::Image>>> shop_tires_;
     std::map<int, std::unique_ptr<gt3r::Tex1::Image>> shop_icons_;
+    std::map<int, std::unique_ptr<gt3r::Tex1::Image>> tire_grounds_; // GT Auto's four, and past them the groups' icon
 };
 
 } // namespace gt4r::menu

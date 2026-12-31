@@ -107,6 +107,18 @@ const gt3r::Tex1::Image* Project::shop_tire(const std::string& page, const std::
         "RACING_SUPER_HARD", "RACING_HARD", "RACING_MEDIUM", "RACING_SOFT", "RACING_QUALIFY", "DIRT", "SNOW"};
     std::string_view name = path;
     while (name.starts_with('/')) name.remove_prefix(1);
+    // The groups' icon of tires and GT Auto's four pictures: ours made from the disc's, once.
+    static constexpr const char* kGrounds[race::kTireGrounds] = {"tire_normal_sports", "tire_racing", "tire_dirt", "tire_snow"};
+    int ground = name == "image/gtmode/tuneshop/tire.png" ? race::kTireGrounds : -1;
+    for (int i = 0; i < race::kTireGrounds; ++i)
+        if (name.starts_with("image/gtmode/gtauto/") && name.substr(20) == std::string(kGrounds[i]) + ".png") ground = i;
+    if (ground >= 0) {
+        std::unique_ptr<gt3r::Tex1::Image>& ours = tire_grounds_[ground];
+        if (!ours)
+            if (const gt3r::Tex1::Image* own = own_image(page, path, false))
+                ours = std::make_unique<gt3r::Tex1::Image>(ground == race::kTireGrounds ? race::tires_icon(*own) : race::tires_on_ground(ground, *own));
+        return ours.get();
+    }
     if (!name.starts_with(kShop) || !name.ends_with(".png")) return nullptr;
     name.remove_prefix(kShop.size()), name.remove_suffix(4);
     if (shop_tires_.empty())
@@ -134,6 +146,10 @@ const gt3r::Tex1::Image* Project::shop_tire(const std::string& page, const std::
 
 const gt3r::Tex1::Image* Project::image(const std::string& page, const std::string& path, bool plain) {
     if (const gt3r::Tex1::Image* tire = shop_tire(page, path)) return tire;
+    return own_image(page, path, plain);
+}
+
+const gt3r::Tex1::Image* Project::own_image(const std::string& page, const std::string& path, bool plain) {
     Pack& p = pack_of(page);
     const bool face = face_alpha_ && !plain;
     if (const gt3r::Tex1::Image* image = decode(p.pack, p.images, p.places, path, face)) return image;

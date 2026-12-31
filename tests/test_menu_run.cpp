@@ -1446,6 +1446,9 @@ TEST(disc_menu_tune_shop_tires_by_compound) {
     CHECK(t.page() == "DealerRoot" && t.focus_on("Tuner"));
     t.press({menu::Key::Accept});
     CHECK(t.page() == "TuningRoot" && t.focus_on("Tire"));
+    // The groups' icon, ours in place of the disc's: as large on the page, in more dots.
+    const gt3r::Tex1::Image* const group = t.rt->project()->image("TuningRoot", "image/gtmode/tuneshop/tire.png");
+    CHECK(group && group->layout_width() == 61 && group->layout_height() == 61 && group->width > 61);
     t.press({menu::Key::Accept});
     CHECK(t.page() == "TuningApplyRoot" && t.clean());
     std::set<std::string> icons, drawings;
@@ -1463,6 +1466,11 @@ TEST(disc_menu_tune_shop_tires_by_compound) {
     };
     for (const auto& page : t.rt->open_pages()) each(*page);
     CHECK(icons.size() == 13 && drawings.size() == 13 && pictures.size() == 26);
+    // GT Auto's pictures of the tires a wheel is for.
+    for (const char* name : {"normal_sports", "racing", "dirt", "snow"}) {
+        const gt3r::Tex1::Image* i = t.rt->project()->image("WheelPopup", std::string("image/gtmode/gtauto/tire_") + name + ".png");
+        CHECK(i && i->layout_width() == 264 && i->layout_height() == 92 && i->width > 264);
+    }
 }
 
 // A car of a dealer's sub-tuner (NISMO's at Nissan, TRD's at Toyota): the dealer's tune shop sells it parts. The shop asks

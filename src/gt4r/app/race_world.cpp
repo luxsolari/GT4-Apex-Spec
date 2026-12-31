@@ -923,6 +923,14 @@ void RaceWorld::build_simulation() {
                 const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
                 if (we.equipment) entries[i].equipment = *we.equipment; // a garage car's own
                 else if (!sim::stock_car(*app_.db(), program, we.label, entries[i].equipment)) throw std::runtime_error("no parts for " + we.label);
+                // The tires this run starts on, for their pictures: the car may have been changed since the last one.
+                if (i < equipped_tires_.size() && equipped_tires_[i].first >= 0) {
+                    const auto known = [&](int axle) {
+                        const u8 kind = sim::tire_kind(*app_.db(), entries[i].equipment, axle);
+                        return kind < race::kTirePictures ? int(kind) : 2;
+                    };
+                    equipped_tires_[i] = {known(0), known(1)};
+                }
                 entries[i].condition = we.condition;
                 entries[i].tank_litres = we.tank_litres, entries[i].start_litres = we.start_litres;
                 entries[i].grid_place = we.grid_place;
@@ -1040,6 +1048,7 @@ void RaceWorld::build_simulation() {
             std::vector<size_t> computer;
             for (size_t i = 0; i < setup_.entries.size(); ++i) computer.push_back(i);
             field_.reset(), pits_.reset(), bspec_driven_ = false;
+            tires_fitted_ = nullptr, tires_can_fit_ = nullptr; // (the last run's cars)
             if (!computer.empty()) {
                 try {
                     sim::ai::Pace pace = setup_.pace;
@@ -1108,7 +1117,7 @@ void RaceWorld::build_simulation() {
                     pit_asked_.assign(setup_.entries.size(), 0);
                     left_pits_.assign(setup_.entries.size(), 0);
                     pitted_.assign(setup_.entries.size(), 0);
-                    tires_fitted_ = pit_hooks.tires;
+                    tires_fitted_ = pit_hooks.tires, tires_can_fit_ = pit_hooks.can_fit;
                     if (!impl_->tire_stock) hold_tires();
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
                     if (setup_.behavior) pits_->set_refuel_rate(u8(setup_.behavior->refuel_dl_s));
@@ -2010,7 +2019,7 @@ void RaceWorld::hold_tires() {
     if (std::none_of(car_visuals_.begin(), car_visuals_.end(), [](const race::CarVisual* v) { return v->compound_tires(); })) return;
     const auto from = std::chrono::steady_clock::now();
     // The game's own tires in every kind of the paved courses (the others are never changed); a maker's in the kinds of the
-    // class its cars start on: a stop chooses within that class (sim::PitTires).
+    // class its cars start on, in every one on a player's: he may choose any at a stop (pit_tire_kinds).
     constexpr int kPaved = 11;
     std::set<std::pair<int, int>> wanted; // maker, kind
     for (size_t car = 0; car < car_visuals_.size(); ++car) {
@@ -2020,7 +2029,8 @@ void RaceWorld::hold_tires() {
             for (int kind = 0; kind < kPaved; ++kind) wanted.insert({0, kind});
         else if (car < equipped_tires_.size())
             for (const int on : {equipped_tires_[car].first, equipped_tires_[car].second})
-                for (int kind = on > 5 ? 6 : on > 2 ? 3 : 0; on >= 0 && on < kPaved && kind <= (on > 5 ? 10 : on > 2 ? 5 : 2); ++kind) wanted.insert({maker, kind});
+                for (int kind = 0; on >= 0 && on < kPaved && kind < kPaved; ++kind)
+                    if (int(car) < setup_.players || (kind > 5) - (kind < 3) == (on > 5) - (on < 3)) wanted.insert({maker, kind});
     }
     std::vector<std::future<std::shared_ptr<const gt3r::scene::Texture>>> made;
     for (const auto& [maker, kind] : wanted) made.push_back(std::async(std::launch::async, [maker, kind] { return race::tire_picture(kind, false, false, maker); }));
@@ -2058,15 +2068,15 @@ int RaceWorld::fitted_tire(size_t car, int axle) const {
 }
 
 std::vector<int> RaceWorld::pit_tire_kinds(size_t car, int axle) const {
-    // 0x441300 (Japan's 0x439B88, the same): a kind's class, 0 for kinds 0 .. 5, 1 for 6 .. 10, 2 for 11, 3 for 12 (its
-    // switch's branches; the table of them, 0x6A69E0, is the code's, not a value served by sim::Program).
+    // (0x441300, Japan's 0x439B88, has the classes 0 .. 5, 6 .. 10, 11, 12.)
     constexpr int kKinds = 13;
-    auto class_of = [](int k) { return k <= 5 ? 0 : k <= 10 ? 1 : k == 11 ? 2 : 3; };
+    auto ground = [](int k) { return std::max(k, 10); }; // paved, dirt, snow
+    const u16 allowed = sim::allowed_tires(setup_.event_row.size() > 0x4A ? setup_.event_row[0x4A] : 0);
     const int own = fitted_tire(car, axle);
     if (own < 0 || own >= kKinds || !program_) return {};
     std::vector<int> out;
     for (int k = 0; k < kKinds; ++k)
-        if (class_of(k) == class_of(own)) out.push_back(k);
+        if (k == own || (ground(k) == ground(own) && (allowed >> k & 1) && (!tires_can_fit_ || tires_can_fit_(car, axle, k)))) out.push_back(k);
     return out;
 }
 

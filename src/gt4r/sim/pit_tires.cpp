@@ -55,7 +55,7 @@ db::PartId PitTires::part(int axle, int kind) const {
     if (axle < 0 || axle > 1) return db::kNoPart;
     if (kind < int(least[size_t(axle)]) || int(most[size_t(axle)]) < kind) return db::kNoPart;
     const size_t k = size_t(kind - int(least[size_t(axle)]));
-    return k < 5 ? parts[size_t(axle)][k] : db::kNoPart;
+    return k < parts[size_t(axle)].size() ? parts[size_t(axle)][k] : db::kNoPart;
 }
 
 PitTires pit_tires(db::SpecDb& db, const Program& program, const Equipment& eq, const std::vector<FittingPart>& parts) {
@@ -78,6 +78,23 @@ PitTires pit_tires(db::SpecDb& db, const Program& program, const Equipment& eq, 
         }
     }
     return t;
+}
+
+u16 allowed_tires(int need_tire) {
+    constexpr u16 kRules[] = {0x1FFF, 0x0007, 0x003F, 0x0800, 0x1000};
+    return need_tire > 0 && need_tire < 5 ? kRules[need_tire] : kRules[0];
+}
+
+void join_paved(PitTires& t, const std::vector<FittingPart>& parts) {
+    constexpr int kLast = int(PitTires::kKinds) - 1;
+    for (int a = 0; a < 2; ++a) {
+        const int fitted = t.fitted[size_t(a)];
+        if (fitted > kLast) continue;
+        const db::PartId own = t.part(a, fitted);
+        t.least[size_t(a)] = 0, t.most[size_t(a)] = kLast;
+        for (int k = 0; k <= kLast; ++k)
+            t.parts[size_t(a)][size_t(k)] = k == fitted ? own : fitting_part(parts, u32(a == 0 ? db::PartTable::FrontTire : db::PartTable::RearTire), u8(k));
+    }
 }
 
 u8 fit_chosen_tires(Equipment& eq, PitTires& t, u8 front, u8 rear) {

@@ -1287,5 +1287,6 @@ s64 car_face_part(const LiveWidget& face, u32 at) {
 
 s64 car_face_wing(const LiveWidget& face) { return car_face_part(face, 0x100); }
 s64 car_face_wheel(const LiveWidget& face) { return car_face_part(face, 0xF0); }
+std::array<s64, 2> car_face_tires(const LiveWidget& face) { return {car_face_part(face, 0x60), car_face_part(face, 0x68)}; }
 
 } // namespace gt4r::menu

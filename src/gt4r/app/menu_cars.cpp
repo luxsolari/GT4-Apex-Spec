@@ -11,11 +11,15 @@
 #include "gt4r/menu/stage_env.h"
 #include "gt4r/menu/stage_motion.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/race_events.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/light_model.h"
+#include "gt4r/race/tire_pictures.h"
+#include "gt4r/sim/ai/entrant.h"
 #include "gt4r/sim/equipment.h"
+#include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/showroom.h"
 #include "platform/render_scale.h"
@@ -24,6 +28,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <future>
 
@@ -187,12 +192,76 @@ void MenuCars::end_frame() {
     keep_cars();
 }
 
-MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::string& wing, const std::string& fitted_wheel) {
+std::string MenuCars::tires_key(std::array<int, 2> tires) {
+    return tires[0] < 0 || tires[1] < 0 ? std::string() : "#t" + std::to_string(tires[0]) + "/" + std::to_string(tires[1]);
+}
+
+std::array<int, 2> MenuCars::stock_tires(const std::string& code) {
+    const auto [it, fresh] = stock_tires_.try_emplace(code, std::array<int, 2>{-1, -1});
+    db::SpecDb* db = app_.db();
+    if (!fresh || !db) return it->second;
+    try {
+        sim::Equipment eq;
+        if (sim::stock_equipment(*db, code, eq))
+            for (int axle = 0; axle < 2; ++axle)
+                if (const u8 kind = sim::tire_kind(*db, eq, axle); kind < race::kTirePictures) it->second[size_t(axle)] = kind;
+    } catch (const std::exception& e) {
+        LOG_WARN("Menu car %s: the tires it comes on: %s", code.c_str(), e.what());
+    }
+    return it->second;
+}
+
+std::array<int, 2> MenuCars::face_tires(const menu::LiveWidget& face, const std::string& code) {
+    std::array<int, 2> kinds = stock_tires(code);
+    const std::array<s64, 2> parts = menu::car_face_tires(face);
+    sim::Equipment eq;
+    for (int axle = 0; axle < 2; ++axle) {
+        const s64 part = parts[size_t(axle)];
+        if (part == db::kNoPart || !app_.db() || db::part_table(part) != u32(axle == 0 ? db::PartTable::FrontTire : db::PartTable::RearTire)) continue;
+        eq.set_part(axle == 0 ? sim::Equipment::FrontTire : sim::Equipment::RearTire, part);
+        if (const u8 kind = sim::tire_kind(*app_.db(), eq, axle); kind < race::kTirePictures) kinds[size_t(axle)] = kind;
+    }
+    return kinds;
+}
+
+std::array<int, 2> MenuCars::license_tires(const std::string& code) {
+    if (!license_read_ && app_.db() && app_.disc()) {
+        license_read_ = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        try {
+            db::SpecDb& sdb = *app_.db();
+            gt3r::Vfs* vfs = app_.vfs();
+            const db::RaceEvents events(sdb, [vfs](const std::string& path) { return vfs->read(path); });
+            const sim::Program program = sim::Program::load(*app_.disc());
+            for (const char* license : {"l0c", "l0b", "l0a", "l0s"})
+                for (int test = 1; test <= 16; ++test) {
+                    char label[16];
+                    std::snprintf(label, sizeof(label), "%s%04d", license, test);
+                    const std::optional<db::RaceEvent> e = db::find_event(events, label, app_.disc()->info().region);
+                    const std::vector<db::Opponent> pool = e ? events.pool(*e) : std::vector<db::Opponent>{};
+                    sim::Equipment eq;
+                    if (pool.empty() || !sim::ai::opponent_equipment(sdb, program, pool[0], eq)) continue;
+                    std::array<int, 2> kinds{-1, -1};
+                    for (int axle = 0; axle < 2; ++axle)
+                        if (const u8 kind = sim::tire_kind(sdb, eq, axle); kind < race::kTirePictures) kinds[size_t(axle)] = kind;
+                    license_tires_.try_emplace(pool[0].car, kinds);
+                }
+        } catch (const std::exception& e) {
+            LOG_WARN("Menu cars: the license tests' tires: %s", e.what());
+        }
+        LOG_INFO("Menu cars: the tires of %zu license tests' cars read in %.1f ms", license_tires_.size(),
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    const auto it = license_tires_.find(code);
+    return it != license_tires_.end() ? it->second : stock_tires(code);
+}
+
+MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::string& wing, const std::string& fitted_wheel, std::array<int, 2> tires) {
     const race::AxleWheels wheels = app_.db() ? race::mod_car_wheels(*app_.db(), code, fitted_wheel) : race::AxleWheels{fitted_wheel, fitted_wheel};
     const std::string& wheel = wheels.front;
     const bool per_pixel = app_.per_pixel_reflections(); // (a changed setting builds the car again)
     const std::string key = code + "#" + std::to_string(color) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) +
-                            (per_pixel ? "#p" : "");
+                            tires_key(tires) + (per_pixel ? "#p" : "");
     std::unique_ptr<Car>& c = cars_[key];
     if (c) {
         c->used = shown_;
@@ -225,7 +294,7 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
     }
     c = std::make_unique<Car>();
     c->asked = SDL_GetTicksNS(), c->used = shown_;
-    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel, c->wheels = wheels, c->per_pixel = per_pixel;
+    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel, c->wheels = wheels, c->tires = tires, c->per_pixel = per_pixel;
     return nullptr;
 }
 
@@ -253,6 +322,7 @@ void MenuCars::start(Car& c) {
         race::CarVisual::Options o;
         o.reflection_by_draw = true;
         o.frame_alpha = c.per_pixel;
+        o.tires = c.tires, o.showroom_file = true;
         const race::CarPaint cp = race::car_paint(*db, code, u32(std::max(c.color, 0)));
         o.paint = cp.paint, o.livery = cp.livery, o.computed = cp.computed;
         // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
@@ -810,7 +880,7 @@ void MenuCars::draw_roulette(menu::PrizeRoulette& roulette, const menu::Rect& at
     bool all = true;
     for (size_t i = 0; i < built.size(); ++i) {
         const menu::PrizeRoulette::Car& c = roulette.cars[i];
-        built[i] = car(c.car, c.paint, {}, {});
+        built[i] = car(c.car, c.paint, {}, {}, stock_tires(c.car));
         if (built[i]) continue;
         // (A car that can't be shown leaves its place empty.)
         const auto held = std::find_if(cars_.begin(), cars_.end(), [&](const auto& k) { return k.first.rfind(c.car + "#" + std::to_string(c.paint) + "#", 0) == 0; });
@@ -903,10 +973,13 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         if (const s64 part = menu::car_face_wheel(face); part != db::kNoPart && db::part_table(part) == u32(db::PartTable::Wheel) && app_.db())
             if (const db::Labels* l = app_.db()->labels("WHEEL"))
                 if (const std::string* name = l->label(db::part_row_id(part))) wheel = *name;
-    std::string key = s.car_code + "#" + std::to_string(s.car_color) + "#" + wing + "#" + wheel + (app_.per_pixel_reflections() ? "#p" : "");
-    Car* c = car(s.car_code, s.car_color, wing, wheel);
+    // The tires, in Gran Turismo mode: the kinds on the face's garage car, else those the car comes on (a dealer's); a license
+    // test's on its page.
+    const std::array<int, 2> tires = !project || project->name() != "gtmode" ? std::array<int, 2>{-1, -1} : page == "LicenseDetailRoot" ? license_tires(s.car_code) : face_tires(face, s.car_code);
+    std::string key = s.car_code + "#" + std::to_string(s.car_color) + "#" + wing + "#" + wheel + tires_key(tires) + (app_.per_pixel_reflections() ? "#p" : "");
+    Car* c = car(s.car_code, s.car_color, wing, wheel, tires);
     if (!c)
-        // Another paint, wing or wheel of the car the face shows: the face keeps showing the one it has until this one is ready.
+        // Another paint, wing, wheel or tires of the car the face shows: the face keeps showing the one it has until this one is ready.
         if (const auto it = faces_.find(&face); it != faces_.end() && it->second.car.compare(0, s.car_code.size() + 1, s.car_code + "#") == 0)
             if (const auto held = cars_.find(it->second.car); held != cars_.end() && held->second && held->second->visual)
                 c = held->second.get(), key = it->second.car;

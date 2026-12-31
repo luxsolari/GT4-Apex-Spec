@@ -195,6 +195,7 @@ public:
         // The tire kinds fitted front and rear (sim::tire_kind), with `showroom_car`: the tires wear their compound's picture
         // (race/tire_pictures.h) in place of the car's own. -1: the car's own.
         std::array<int, 2> tires{-1, -1};
+        bool showroom_file = false; // `car_file` is the showroom model itself (the menus'): `tires` goes by its own
     };
     // `car_file`: car/lod/<model>; `pat`: the paint file next to it when the car file has none
     // inside. Throws FormatError.

@@ -459,7 +459,8 @@ road's reflection too).
 **Tires by compound** (ours). The disc has one tire picture a car (256x128, 55 of them, most
 of a family "GRAN TURISMO DEF-01" to "RSD-01"), whatever is fitted. `race/tire_pictures.h` draws thirteen after that family,
 one for each tire kind (`sim::tire_kind`), 2048x512, laid out like a mod car's tire picture and once round the tire: a tread
-of its own and on the sidewall the tire's name ("GT RSD-03") and, on the opposite side of the wheel, its compound. Between
+of its own and on the sidewall the tire's name ("GT RSD-03") and, on the opposite side of the wheel, its compound with the
+tune shop's code ("M R3", "SS R5", "S S3", "RD N3"). Between
 the two runs a stripe: wide on slicks, with the letters in its color (orange, white, yellow, red, purple from super hard to
 super soft), narrow on sports tires (white, yellow, red), dirt and snow tires, none on road tires. A second picture, smeared
 round, is for a wheel turning fast. The material returns `kTirePaintLift` more light than a tire's own and the drawn rubber
@@ -467,9 +468,12 @@ is as much darker, so that only the paint is brighter.
 Where the disc's picture names a maker (17 names in 34 of the 55 pictures, known by the picture's texture key: `tire_maker`),
 that name stands in place of the tire's own, on road tires in white. These are laid out so whatever their shape. The race
 loads the game's own tires in every paved kind, a maker's in the kinds of the class its cars start on (racing, sports or
-road): a stop chooses within the class fitted (`sim::PitTires`).
+road) and in all of them for a player's car, which may be given any at a stop (docs/specs/physics.md, the pit stop's change).
 A car keeps its own picture where a mod gives it one, where its tire set is neither the common shape of 432
-vertices nor a maker's (the first cars, the Tank Car), on the menus' cars and in Prologue. The tune shop draws the
+vertices nor a maker's (the first cars, the Tank Car), on the cars of Arcade's menus and in Prologue. Gran Turismo mode's
+menus show the tires fitted to the face's garage car, else those the car comes on, so a dealer's car stands on the tires it
+is sold with (`MenuCars::face_tires`; `CarVisual::Options::showroom_file`). A license test's car shows the tires of the test's
+event, unlike the car's own in 48 of 53 (`license_tires`: LicenseDetailRoot names the car alone, and no two tests share one). The tune shop draws the
 same tires (below, and docs/formats/menu.md). A car sold on white-wall
 tires (sidewall rows brighter than 62 in at least a tenth of the picture) has the white band on road compounds.
 The kinds are the equipment's, then the pits' (`RaceWorld::drawn_tires`; online, those the car's owner fitted). One visual

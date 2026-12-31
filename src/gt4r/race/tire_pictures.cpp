@@ -47,7 +47,7 @@ struct Ring {
     float s, width;
 };
 struct Look {
-    const char *model, *compound;
+    const char *model, *compound; // (the compound as the tune shop's code has it, its letter or two before it)
     std::vector<Ring> rings;
     std::vector<Cut> cuts;
     Color letters;
@@ -62,29 +62,29 @@ const Look& look(int kind) {
     constexpr Color kSuperHard{232, 118, 30}, kHard{225, 225, 225}, kMedium{236, 200, 28}, kSoft{228, 44, 40}, kSuperSoft{196, 104, 240};
     static const std::array<Look, kTirePictures> looks{{
         // Road tires: many narrow grooves and sipes.
-        {"GT DEF-01", "ECONOMY", {{0.22f, 9}, {0.62f, 9}},
+        {"GT DEF-01", "EC N1", {{0.22f, 9}, {0.62f, 9}},
          {{32, 0, 4, 0.66f, 1.22f, 10, 0}, {16, 4, 2.5f, 0, 0.17f, 6, 0}, {16, 8, 2.5f, 0.28f, 0.57f, -6, 0}}, kGrey},
-        {"GT DEF-02", "COMFORT", {{0, 10}, {0.5f, 10}},
+        {"GT DEF-02", "CF N2", {{0, 10}, {0.5f, 10}},
          {{32, 0, 5, 0.56f, 1.22f, 30, 0}, {32, 16, 4, 0.08f, 0.44f, 26, 0}, {32, 0, 2.5f, 0.12f, 0.36f, 26, 0}}, kGrey},
-        {"GT DEF-03", "ROAD", {{0.2f, 12}, {0.6f, 12}},
+        {"GT DEF-03", "RD N3", {{0.2f, 12}, {0.6f, 12}},
          {{32, 0, 5, 0.65f, 1.22f, 14, 20}, {32, 10, 4, 0.25f, 0.5f, 22, 0}, {32, 0, 3, 0, 0.15f, 14, 0}}, kGrey},
         // Sports tires: arrows, larger blocks the softer they are.
-        {"GT SPT-01", "SPORTS HARD", {{0.3f, 12}},
+        {"GT SPT-01", "H S1", {{0.3f, 12}},
          {{64, 0, 8, 0.35f, 1.2f, 70, 0}, {64, 32, 4, 0.6f, 1.15f, 40, 0}, {64, 20, 6, 0, 0.25f, 50, 0}}, kWhite, 12, kHard},
-        {"GT SPT-02", "SPORTS MEDIUM", {{0.14f, 11}},
+        {"GT SPT-02", "M S2", {{0.14f, 11}},
          {{64, 0, 9, 0.2f, 1.22f, 10, 90}, {64, 32, 5, 0.5f, 1.18f, 20, 60}}, kWhite, 12, kMedium},
-        {"GT SPT-03", "SPORTS SOFT", {{0.25f, 9}},
+        {"GT SPT-03", "S S3", {{0.25f, 9}},
          {{128, 0, 9, 0.3f, 0.95f, 110, 0}, {128, 64, 6, 0.5f, 0.8f, 50, 0}}, kWhite, 12, kSoft},
         // Slicks, told apart by the color of their letters and stripe.
-        {"GT RSD-01", "RACING SUPER HARD", {}, {}, kSuperHard, 36, kSuperHard, true},
-        {"GT RSD-02", "RACING HARD", {}, {}, kHard, 36, kHard, true},
-        {"GT RSD-03", "RACING MEDIUM", {}, {}, kMedium, 36, kMedium, true},
-        {"GT RSD-04", "RACING SOFT", {}, {}, kSoft, 36, kSoft, true},
-        {"GT RSD-05", "RACING SUPER SOFT", {}, {}, kSuperSoft, 36, kSuperSoft, true},
+        {"GT RSD-01", "SH R1", {}, {}, kSuperHard, 36, kSuperHard, true},
+        {"GT RSD-02", "H R2", {}, {}, kHard, 36, kHard, true},
+        {"GT RSD-03", "M R3", {}, {}, kMedium, 36, kMedium, true},
+        {"GT RSD-04", "S R4", {}, {}, kSoft, 36, kSoft, true},
+        {"GT RSD-05", "SS R5", {}, {}, kSuperSoft, 36, kSuperSoft, true},
         // Loose ground: knobs; snow: blocks full of sipes, with studs.
-        {"GT DRT-01", "DIRT", {{0, 22}, {0.55f, 22}},
+        {"GT DRT-01", "DIRT DT", {{0, 22}, {0.55f, 22}},
          {{64, 0, 20, 0.05f, 0.5f, 12, 0}, {64, 32, 22, 0.6f, 1.25f, 8, 0}}, {190, 160, 110}, 12, {190, 160, 110}},
-        {"GT SNW-01", "SNOW", {{0.2f, 14}, {0.6f, 14}},
+        {"GT SNW-01", "SNOW SN", {{0.2f, 14}, {0.6f, 14}},
          {{32, 0, 9, 0.24f, 0.56f, 8, 0}, {32, 16, 9, 0.64f, 1.24f, 8, 0}, {32, 8, 7, 0, 0.16f, 6, 0}, {8, 3, 1.6f, 0, 0.98f, 14, 0}},
          {150, 190, 220}, 12, {150, 190, 220}, false, true},
     }};
@@ -289,11 +289,11 @@ constexpr Color kInk{26, 26, 28}, kGrooveInk{74, 74, 78};
 constexpr float kCoarse = 0.5f;
 
 // The tread and shoulder of a drawing: `x` round the tire in texels of the picture, `s` as in groove().
-Color drawn_tread(const Look& l, float x, float s, float across, Color rubber) {
+Color drawn_tread(const Look& l, float x, float s, float across, Color rubber, const Color& cuts = kGrooveInk) {
     const auto blend = [&](const Color& to, float a) {
         for (size_t k = 0; k < 3; ++k) rubber[k] += (to[k] - rubber[k]) * a;
     };
-    blend(kGrooveInk, groove(l, x * kCoarse, s));
+    blend(cuts, groove(l, x * kCoarse, s));
     const float row = 0.5f * float(kTread);
     if (l.wear_holes && s <= 1) {
         const float d = std::hypot(wrapped(x, 256) * 0.6f, (s - 0.62f) * row);
@@ -303,15 +303,49 @@ Color drawn_tread(const Look& l, float x, float s, float across, Color rubber) {
     return rubber;
 }
 
-Drawing draw_tire(int kind) {
-    const Look& l = look(kind);
-    // The sidewall's letters, laid out as the picture's, larger.
-    constexpr int kTop = 346, kBottom = 424;
-    std::vector<float> marks(size_t(W) * H), measure(size_t(W) * H);
-    const int compound = letters(measure, l.compound, 0, kTop, kBottom), name = letters(measure, l.model, 0, kTop, kBottom);
-    const int compound_at = W / 4 - compound / 2, name_at = W * 3 / 4 - name / 2;
-    letters(marks, l.compound, compound_at, kTop, kBottom), letters(marks, l.model, name_at, kTop, kBottom);
+// A drawing's sidewall: its letters, laid out as the picture's, larger, and how wide each text is.
+constexpr int kWallTop = 346, kWallBottom = 424;
+constexpr float kTexels = float(W) / (2 * 3.14159265f); // of the picture round a radian
+struct Wall {
+    std::vector<float> marks;
+    int compound = 0, name = 0;
+};
+Wall drawn_wall(const Look& l) {
+    Wall w;
+    w.marks.resize(size_t(W) * H);
+    std::vector<float> measure(size_t(W) * H);
+    w.compound = letters(measure, l.compound, 0, kWallTop, kWallBottom), w.name = letters(measure, l.model, 0, kWallTop, kWallBottom);
+    letters(w.marks, l.compound, W / 4 - w.compound / 2, kWallTop, kWallBottom), letters(w.marks, l.model, W * 3 / 4 - w.name / 2, kWallTop, kWallBottom);
+    return w;
+}
+float wall_row(float q) { return 320 + (q - 1.25f) * 160; } // the picture's sidewall
+float wall_mark(const Wall& w, float turn, float q) {
+    return w.marks[size_t(std::clamp(int(wall_row(q)), 0, H - 1)) * W + size_t(int(turn * kTexels) % W)];
+}
 
+// A dot of a tire seen at an angle: how near, where round the wheel, where on its outline (`q`), how much light falls on it.
+struct Sample {
+    float depth = -9, turn = 0, q = 0, light = 0;
+    Part part = kNone;
+};
+
+// The parts of a tire's dots. `widen`: the stripe wider than on the tire where the drawing is small.
+void part_tire(std::vector<Sample>& px, const Look& l, const Wall& wall, float widen) {
+    constexpr float kMiddle = 0.5f * float(kWallTop + kWallBottom);
+    const float stripe = l.stripe > 0 ? 18 * widen + 1.1f * l.stripe : 0;
+    for (Sample& p : px) {
+        if (p.depth < -8) continue;
+        p.part = p.q <= 1 ? kTreadPart : p.q <= 1.25f ? kShoulderPart : p.q <= 2.25f ? kSidePart : p.q <= 2.4f ? kLipPart : kDishPart;
+        if (p.part != kSidePart || stripe <= 0) continue;
+        const float y = wall_row(p.q), at = p.turn * kTexels - 0.14f * (float(kWallBottom) - y);
+        const float in = std::max(0.5f * float(wall.compound) - std::fabs(at - float(W) / 4), 0.5f * float(wall.name) - std::fabs(at - float(W) * 3 / 4));
+        if (std::fabs(y - kMiddle) < 0.5f * stripe && in < -30) p.part = kStripePart;
+    }
+}
+
+// The dots of a tire of this radius with its middle at (at_x, at_y), seen from the front and a little above, the outer
+// sidewall to the right.
+std::vector<Sample> see_tire(int kW, int kH, float kRadius, float at_x, float at_y, float yaw = 0.92f, float pitch = 0.2f) {
     // The tire's outline from its inner edge over the tread and down the outer sidewall into the wheel's hole, in tire radii:
     // where along the axle, how far from it, and `q` for the parts (-1 .. 1 tread, .. 1.25 shoulder, .. 2.25 sidewall, .. 2.4 lip, dish).
     struct Point {
@@ -335,14 +369,11 @@ Drawing draw_tire(int kind) {
     line.push_back({line.back().z - 0.03f, kRim - 0.035f, 2.4f});
     line.push_back({line.back().z - 0.05f, 0, 3.0f});
 
-    constexpr int kSuper = 2, kUnit = int(kTireDrawingScale) * kSuper; // samples to one of the page's units
-    constexpr int kWide = 140, kLeft = (int(kTireDrawingWidth) - kWide) / 2 * int(kTireDrawingScale); // (units the tire is drawn in, and the dots left of them)
-    constexpr int kW = kWide * kUnit, kH = int(kTireDrawingHeight) * kUnit, kAround = 256;
-    constexpr float kRadius = 71.0f * float(kUnit), kPi = 3.14159265f;
-    // Seen from the front and a little above, the outer sidewall to the right.
-    const float yaw = 0.92f, pitch = 0.2f, cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+    constexpr int kAround = 256;
+    constexpr float kPi = 3.14159265f;
+    const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
     struct Seen {
-        float x, y, depth, turn, q;
+        float x, y, depth, turn, q, light = 0;
     };
     const auto see = [&](const Point& p, float turn) {
         const float x = -p.r * std::cos(turn), y = p.r * std::sin(turn); // (clockwise from the left, as the letters read from outside)
@@ -356,12 +387,8 @@ Drawing draw_tire(int kind) {
             const Seen v = see(p, 2 * kPi * float(i) / kAround);
             x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
         }
-    const float mx = 0.5f * float(kW) - 0.5f * (x0 + x1) * kRadius, my = 0.5f * float(kH) + 0.5f * (y0 + y1) * kRadius;
+    const float mx = at_x - 0.5f * (x0 + x1) * kRadius, my = at_y + 0.5f * (y0 + y1) * kRadius;
 
-    struct Sample {
-        float depth = -9, turn = 0, q = 0;
-        Part part = kNone;
-    };
     std::vector<Sample> px(size_t(kW) * kH);
     const auto triangle = [&](const Seen& a, const Seen& b, const Seen& c) {
         const float ax = mx + a.x * kRadius, ay = my - a.y * kRadius, bx = mx + b.x * kRadius, by = my - b.y * kRadius, cx = mx + c.x * kRadius, c_y = my - c.y * kRadius;
@@ -377,28 +404,33 @@ Drawing draw_tire(int kind) {
                 const float depth = a.depth + u * (b.depth - a.depth) + v * (c.depth - a.depth);
                 Sample& to = px[size_t(y) * kW + size_t(x)];
                 if (depth <= to.depth) continue;
-                to = {depth, a.turn + u * (b.turn - a.turn) + v * (c.turn - a.turn), a.q + u * (b.q - a.q) + v * (c.q - a.q), kNone};
+                to = {depth, a.turn + u * (b.turn - a.turn) + v * (c.turn - a.turn), a.q + u * (b.q - a.q) + v * (c.q - a.q), a.light + u * (b.light - a.light) + v * (c.light - a.light), kNone};
             }
+    };
+    // The light on a stretch of the outline, from the upper left, a third of it from all around.
+    const auto lit = [&](size_t k, float turn) {
+        const float dz = line[k + 1].z - line[k].z, dr = line[k + 1].r - line[k].r, len = std::max(std::hypot(dz, dr), 1e-6f), nz = -dr / len, nr = dz / len;
+        const float x = -nr * std::cos(turn), y = nr * std::sin(turn), x1 = x * cy + nz * sy, z1 = -x * sy + nz * cy;
+        return 0.34f + 0.66f * std::max(0.0f, x1 * -0.15f + (y * cp - z1 * sp) * 0.72f + (y * sp + z1 * cp) * 0.68f);
     };
     for (size_t k = 0; k + 1 < line.size(); ++k)
         for (int i = 0; i < kAround; ++i) {
             const float t0 = 2 * kPi * float(i) / kAround, t1 = 2 * kPi * float(i + 1) / kAround;
-            const Seen a = see(line[k], t0), b = see(line[k], t1), c = see(line[k + 1], t0), d = see(line[k + 1], t1);
+            Seen a = see(line[k], t0), b = see(line[k], t1), c = see(line[k + 1], t0), d = see(line[k + 1], t1);
+            a.light = c.light = lit(k, t0), b.light = d.light = lit(k, t1);
             triangle(a, b, c), triangle(b, d, c);
         }
+    return px;
+}
 
-    constexpr float kTexels = float(W) / (2 * kPi); // of the picture round a radian
-    constexpr float kMiddle = 0.5f * float(kTop + kBottom);
-    const auto row_of = [](float q) { return 320 + (q - 1.25f) * 160; }; // the picture's sidewall
-    const float stripe = l.stripe > 0 ? 18 + 1.1f * l.stripe : 0; // (wider than on the tire: the drawing is small)
-    for (Sample& p : px) {
-        if (p.depth < -8) continue;
-        p.part = p.q <= 1 ? kTreadPart : p.q <= 1.25f ? kShoulderPart : p.q <= 2.25f ? kSidePart : p.q <= 2.4f ? kLipPart : kDishPart;
-        if (p.part != kSidePart || stripe <= 0) continue;
-        const float x = p.turn * kTexels, y = row_of(p.q), at = x - 0.14f * (float(kBottom) - y);
-        const float in = std::max(0.5f * float(compound) - std::fabs(at - float(W) / 4), 0.5f * float(name) - std::fabs(at - float(W) * 3 / 4));
-        if (std::fabs(y - kMiddle) < 0.5f * stripe && in < -30) p.part = kStripePart;
-    }
+Drawing draw_tire(int kind) {
+    const Look& l = look(kind);
+    const Wall wall = drawn_wall(l);
+    constexpr int kSuper = 2, kUnit = int(kTireDrawingScale) * kSuper; // samples to one of the page's units
+    constexpr int kWide = 140, kLeft = (int(kTireDrawingWidth) - kWide) / 2 * int(kTireDrawingScale); // (units the tire is drawn in, and the dots left of them)
+    constexpr int kW = kWide * kUnit, kH = int(kTireDrawingHeight) * kUnit;
+    std::vector<Sample> px = see_tire(kW, kH, 71.0f * float(kUnit), 0.5f * float(kW), 0.5f * float(kH));
+    part_tire(px, l, wall, 1);
     const auto color = [&](const Sample& p) -> Color {
         const float x = p.turn * kTexels;
         switch (p.part) {
@@ -410,8 +442,7 @@ Drawing draw_tire(int kind) {
         default: break;
         }
         Color c{218, 218, 219};
-        const int tx = int(x) % W, ty = std::clamp(int(row_of(p.q)), 0, H - 1);
-        const float a = marks[size_t(ty) * W + size_t(tx)];
+        const float a = wall_mark(wall, p.turn, p.q);
         for (size_t k = 0; k < 3; ++k) c[k] += (kInk[k] - c[k]) * a;
         return c;
     };
@@ -424,7 +455,7 @@ Drawing draw_tire(int kind) {
     const auto part = [&](int x, int y) { return x < 0 || y < 0 || x >= kW || y >= kH ? kNone : px[size_t(y) * kW + size_t(x)].part; };
     static const std::vector<std::pair<int, int>> ring = [] {
         std::vector<std::pair<int, int>> r;
-        for (int i = 0; i < 16; ++i) r.emplace_back(int(std::lround(0.45f * float(kUnit) * std::cos(kPi * float(i) / 8))), int(std::lround(0.45f * float(kUnit) * std::sin(kPi * float(i) / 8))));
+        for (int i = 0; i < 16; ++i) r.emplace_back(int(std::lround(0.45f * float(kUnit) * std::cos(3.14159265f * float(i) / 8))), int(std::lround(0.45f * float(kUnit) * std::sin(3.14159265f * float(i) / 8))));
         return r;
     }();
     for (u32 y = 0; y < out.height; ++y)
@@ -451,6 +482,167 @@ Drawing draw_tire(int kind) {
             if (alpha <= 0) continue;
             for (float& c : sum) c /= alpha;
             out.rgba[size_t(y) * out.width + size_t(kLeft) + x] = packed(sum, 255 * alpha / float(kSuper * kSuper));
+        }
+    return out;
+}
+
+// A picture of the disc's at (x, y) of its own dots.
+std::array<float, 4> dot_of(const Drawing& from, float x, float y) {
+    std::array<float, 4> c{};
+    const float fx = std::clamp(x / float(from.layout_width()) * float(from.width) - 0.5f, 0.0f, float(from.width - 1));
+    const float fy = std::clamp(y / float(from.layout_height()) * float(from.height) - 0.5f, 0.0f, float(from.height - 1));
+    const u32 ix = u32(fx), iy = u32(fy), jx = std::min(ix + 1, from.width - 1), jy = std::min(iy + 1, from.height - 1);
+    const float ax = fx - float(ix), ay = fy - float(iy);
+    for (size_t k = 0; k < 4; ++k) {
+        const auto at = [&](u32 px, u32 py) { return float((from.rgba[size_t(py) * from.width + px] >> (8 * k)) & 255); };
+        c[k] = (at(ix, iy) * (1 - ax) + at(jx, iy) * ax) * (1 - ay) + (at(ix, jy) * (1 - ax) + at(jx, jy) * ax) * ay;
+    }
+    return c;
+}
+
+// The groups' icon: a tire in the one red of the disc's, with the shadow its other icons have, on the disc's tile.
+Drawing draw_group_icon(const Drawing& tile) {
+    const Look& l = look(4);
+    constexpr int kSuper = 4;
+    const u32 w = tile.layout_width(), h = tile.layout_height();
+    const float unit = float(w) / 61.0f, dots = float(kTireDrawingScale * kSuper);
+    Drawing out;
+    out.width = w * kTireDrawingScale, out.height = h * kTireDrawingScale, out.original_width = w, out.original_height = h;
+    out.rgba.resize(size_t(out.width) * out.height);
+    const int big_w = int(out.width) * kSuper, big_h = int(out.height) * kSuper;
+    std::vector<Sample> px = see_tire(big_w, big_h, 20.5f * unit * dots, 30.0f * unit * dots, 30.0f * unit * dots);
+    for (Sample& p : px)
+        if (p.depth > -8) p.part = p.q <= 1 ? kTreadPart : p.q <= 1.25f ? kShoulderPart : p.q <= 2.25f ? kSidePart : kNone; // (through the wheel's hole: the tile)
+    const auto solid = [&](int x, int y) { return x >= 0 && y >= 0 && x < big_w && y < big_h && px[size_t(y) * size_t(big_w) + size_t(x)].part != kNone; };
+    const int drop = int(1.4f * unit * dots);
+    for (u32 y = 0; y < out.height; ++y)
+        for (u32 x = 0; x < out.width; ++x) {
+            const float tx = (float(x) + 0.5f) / float(kTireDrawingScale), ty = (float(y) + 0.5f) / float(kTireDrawingScale);
+            std::array<float, 4> under = dot_of(tile, tx, ty);
+            const float left = 7 * unit, right = 54 * unit; // the disc's drawing painted over from beside it
+            if (tx > left && tx < right && ty > 6 * unit && ty < 55 * unit) {
+                const std::array<float, 4> a = dot_of(tile, left, ty), b = dot_of(tile, right, ty);
+                for (size_t k = 0; k < 4; ++k) under[k] = a[k] + (b[k] - a[k]) * (tx - left) / (right - left);
+            }
+            Color sum{};
+            float covered = 0, shade = 0;
+            for (int k = 0; k < kSuper * kSuper; ++k) {
+                const int sx = int(x) * kSuper + k % kSuper, sy = int(y) * kSuper + k / kSuper;
+                if (!solid(sx, sy)) {
+                    shade += solid(sx - drop, sy - drop) ? 1.0f : 0.0f;
+                    continue;
+                }
+                const Sample& p = px[size_t(sy) * size_t(big_w) + size_t(sx)];
+                Color c{196, 74, 80};
+                const float light = 0.55f + 0.6f * p.light;
+                if (p.part != kSidePart) c = drawn_tread(l, p.turn * kTexels, std::fabs(p.q), p.q, {172, 62, 68}, {58, 20, 24});
+                else if (p.q < 1.36f || p.q > 2.16f) c = {118, 40, 45}; // (its two edges)
+                for (size_t n = 0; n < 3; ++n) sum[n] += c[n] * light;
+                covered += 1;
+            }
+            constexpr float kAll = float(kSuper * kSuper);
+            const float a = covered / kAll, s = 0.6f * shade / kAll;
+            const float alpha = under[3] + (255 - under[3]) * std::min(1.0f, a + s);
+            Color c{};
+            for (size_t n = 0; n < 3; ++n) c[n] = under[n] * (1 - a) * (1 - s) + sum[n] / kAll;
+            out.rgba[size_t(y) * out.width + x] = packed(c, alpha);
+        }
+    return out;
+}
+
+// GT Auto's pictures of the tires a wheel is for: the disc's own ground and frame, the car on it painted over with that
+// ground, and our tires standing there.
+Drawing draw_on_ground(int ground, const Drawing& from) {
+    // Its ground in the disc's 264 x 92 dots: from past the line on it to short of the car's shadow, at the frame's top edge
+    // (row 5) and each row down.
+    struct Ground {
+        float from, from_row, to = 100, to_row = 1.2f;
+        std::array<int, 2> kinds; // the tire in front to the left, then the one behind it
+        float shadow = 0.75f;
+    };
+    static constexpr std::array<Ground, kTireGrounds> kAll{{{45, 0.6f, 100, 1.2f, {5, 2}}, {65, 0.68f, 104, 1.25f, {9, 7}}, {16, 0, 100, 1.2f, {11, 11}}, {16, 0, 104, 1.2f, {12, 12}, 0.5f}}};
+    const Ground& g = kAll[size_t(std::clamp(ground, 0, kTireGrounds - 1))];
+    constexpr float kLeft = 13, kRight = 255, kTop = 5.5f, kBottom = 84.5f; // the frame's inside
+    constexpr int kSuper = 2;
+    const u32 w = from.layout_width(), h = from.layout_height();
+    const float ux = float(w) / 264, uy = float(h) / 92, dots = float(kTireDrawingScale * kSuper);
+    Drawing out;
+    out.width = w * kTireDrawingScale, out.height = h * kTireDrawingScale, out.original_width = w, out.original_height = h;
+    out.rgba.resize(size_t(out.width) * out.height);
+    const int big_w = int(out.width) * kSuper, big_h = int(out.height) * kSuper;
+    struct Tire {
+        const Look* look;
+        Wall wall;
+        std::vector<Sample> px;
+        float x, y, radius;
+    };
+    std::vector<Tire> tires;
+    for (int i = 0; i < 2; ++i) {
+        Tire t{&look(g.kinds[size_t(i)]), {}, {}, i ? 222.0f : 172.0f, i ? 41.0f : 45.0f, i ? 32.0f : 35.0f};
+        t.wall = drawn_wall(*t.look);
+        t.px = see_tire(big_w, big_h, t.radius * uy * dots, t.x * ux * dots, t.y * uy * dots);
+        part_tire(t.px, *t.look, t.wall, 0.8f);
+        tires.push_back(std::move(t));
+    }
+    const auto color = [](const Tire& t, const Sample& p) -> Color {
+        const auto times = [](Color c, float a) {
+            for (float& n : c) n *= a;
+            return c;
+        };
+        const float light = 0.35f + 1.05f * p.light;
+        switch (p.part) {
+        case kTreadPart:
+        case kShoulderPart: return times(drawn_tread(*t.look, p.turn * kTexels, std::fabs(p.q), p.q, {66, 66, 68}, {13, 13, 14}), light);
+        case kStripePart: return times(t.look->stripe_color, 0.35f + 0.65f * light);
+        case kLipPart: return times({176, 179, 184}, light);
+        case kDishPart: { // a plain wheel of five pairs of spokes
+            const float r = (3 - p.q) / 0.6f * 0.575f, way = std::fabs(wrapped(p.turn, 2 * 3.14159265f / 5)) * r;
+            const bool metal = r > 0.52f || r < 0.12f || std::fabs(way - 0.055f - 0.09f * r) < 0.03f;
+            return metal ? times(r < 0.05f ? Color{70, 72, 75} : Color{168, 171, 176}, light) : Color{15, 15, 17};
+        }
+        default: break;
+        }
+        const float a = wall_mark(t.wall, p.turn, p.q);
+        const float edge = std::max(cover(std::fabs(p.q - 1.33f), 0.03f) > 0 ? 0.4f : 0.0f, 0.0f);
+        Color c{58 - 20 * edge, 58 - 20 * edge, 60 - 20 * edge};
+        for (size_t k = 0; k < 3; ++k) c[k] += (t.look->letters[k] - c[k]) * a;
+        return times(c, a > 0.5f ? 0.35f + 0.65f * light : light);
+    };
+    for (u32 y = 0; y < out.height; ++y)
+        for (u32 x = 0; x < out.width; ++x) {
+            const float tx = (float(x) + 0.5f) / float(kTireDrawingScale) / ux, ty = (float(y) + 0.5f) / float(kTireDrawingScale) / uy;
+            std::array<float, 4> under = dot_of(from, tx * ux, ty * uy);
+            if (tx < kLeft || tx > kRight || ty < kTop || ty > kBottom) {
+                out.rgba[size_t(y) * out.width + x] = packed({under[0], under[1], under[2]}, under[3]);
+                continue;
+            }
+            const float a = g.from + g.from_row * (ty - 5), b = g.to + g.to_row * (ty - 5);
+            if (tx > b) { // folded back and forth between the two, so that no edge shows
+                const float wide = b - a, way = std::fmod(tx - b, 2 * wide);
+                const std::array<float, 4> c = dot_of(from, (way < wide ? b - way : a + way - wide) * ux, ty * uy);
+                for (size_t k = 0; k < 3; ++k) under[k] = c[k];
+            }
+            float dark = 1;
+            for (const Tire& t : tires) { // where a tire stands, away from the light
+                const float dx = (tx - t.x - 5) / (t.radius * 1.05f), dy = (ty - t.y - t.radius * 0.93f) / (t.radius * 0.26f);
+                dark *= 1 - g.shadow * std::clamp(1.25f - std::hypot(dx, dy), 0.0f, 1.0f);
+            }
+            Color sum{};
+            float covered = 0;
+            for (int k = 0; k < kSuper * kSuper; ++k) {
+                const size_t at = size_t(int(y) * kSuper + k / kSuper) * size_t(big_w) + size_t(int(x) * kSuper + k % kSuper);
+                for (const Tire& t : tires) {
+                    if (t.px[at].part == kNone) continue;
+                    const Color c = color(t, t.px[at]);
+                    for (size_t n = 0; n < 3; ++n) sum[n] += c[n];
+                    covered += 1;
+                    break;
+                }
+            }
+            constexpr float kDots = float(kSuper * kSuper);
+            Color c{};
+            for (size_t n = 0; n < 3; ++n) c[n] = under[n] * dark * (1 - covered / kDots) + sum[n] / kDots;
+            out.rgba[size_t(y) * out.width + x] = packed(c, under[3]);
         }
     return out;
 }
@@ -518,7 +710,12 @@ Drawing draw_icon(int kind, const Drawing& tile) {
 
 } // namespace
 
-const char* tire_compound(int kind) { return kind >= 0 && kind < kTirePictures ? look(kind).compound : ""; }
+const char* tire_compound(int kind) {
+    static constexpr const char* kNames[kTirePictures] = {"ECONOMY", "COMFORT", "ROAD", "SPORTS HARD", "SPORTS MEDIUM", "SPORTS SOFT",
+                                                          "RACING SUPER HARD", "RACING HARD", "RACING MEDIUM", "RACING SOFT", "RACING SUPER SOFT", "DIRT", "SNOW"};
+    return kind >= 0 && kind < kTirePictures ? kNames[kind] : "";
+}
+const char* tire_code(int kind) { return kind >= 0 && kind < kTirePictures ? look(kind).compound : ""; }
 const char* tire_model(int kind) { return kind >= 0 && kind < kTirePictures ? look(kind).model : ""; }
 
 const char* tire_maker_name(int maker) { return maker > 0 && size_t(maker) < makers().size() ? makers()[size_t(maker)].name : ""; }
@@ -567,6 +764,8 @@ std::shared_ptr<const Texture> tire_picture(int kind, bool turning, bool white_w
 }
 
 gt3r::Tex1::Image tire_drawing(int kind) { return draw_tire(kind); }
+gt3r::Tex1::Image tires_icon(const gt3r::Tex1::Image& tile) { return draw_group_icon(tile); }
+gt3r::Tex1::Image tires_on_ground(int ground, const gt3r::Tex1::Image& picture) { return draw_on_ground(ground, picture); }
 gt3r::Tex1::Image tire_icon(int kind, const gt3r::Tex1::Image& tile) { return draw_icon(kind, tile); }
 
 } // namespace gt4r::race

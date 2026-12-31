@@ -1,5 +1,17 @@
 # Journal
 
+## 2026-12-31 — Fitted tires on Gran Turismo mode's cars, stops across tire classes, shop codes on sidewalls
+
+- Asked for: the shop's front Tires icon and GT Auto's four tire pictures in the new style; the fitted compound on the car everywhere in Gran Turismo mode, and at dealers the tires the car comes on; the shop's codes on sidewalls; the fault where a stop from sports to road tires left the sports ones; stops across classes where the event's rules allow it.
+- The fault was the simulation's, not the picture's. The menu offers road and sports tires as one class, as the original's does, but the stop held the parts of the fitted half only, so the other half chosen left the car on its old tires. A stop now holds the parts of all paved kinds.
+- The menu offers what the event's row allows (its tire limit, +0x4A), online the host's limit, and in Gran Turismo mode only kinds the car owns. Computer cars take their own kind again, as before.
+- The base grip goes by the tire's width, which a stop does not read again (the original's rule): an NSX changed from sports to racing tires has 9.500 against 9.526 built that way. Left so.
+- Codes: EC N1, CF N2, RD N3, H S1, M S2, S S3, SH R1, H R2, M R3, S R4, SS R5, DIRT DT, SNOW SN. The request's example had super soft as R4; in the shop it is R5.
+- License tests put their car on tires of the test's own (48 of 53 unlike the car's, dirt and snow among them), so that page shows the test's. The missions' page has no car.
+- Not changed: the cars of Arcade's menus, the red tire icons of the Settings page, cars whose tires have a shape of their own.
+- Verified: tests `sim_pittires_event_rules`, `sim_pittires_across_classes_and_back`, `tire_group_icon_and_ground_pictures`, `disc_menu_tune_shop_tires_by_compound`. Seen at 1920x1080 with a test save, Spec II disc: both shops' pages, dealers (a road car, a used car, a race car), the garage, GT Auto after buying Sports Soft, a dirt license test. A stop at Tsukuba from road to sports tires and back, the band seen to come and go. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it). Not driven; not seen on screen: a menu narrowed by an event's limit, online.
+- Files: `src/gt4r/race/{tire_pictures,car_visual}.*`, `src/gt4r/app/{menu_cars,race_world,screen_race}.*`, `src/gt4r/menu/{project,game_car}.*`, `src/gt4r/sim/pit_tires.*`, `src/gt4r/sim/ai/pit_*`, `tests/test_{sim_pittires,tire_pictures,menu_run}.cpp`, `docs/`.
+
 ## 2026-12-31 — The tune shop's tires drawn by tread and compound
 
 - Asked for: the shop's illustrations of tires to show the tread and the compound, the icons as well as the large pictures.

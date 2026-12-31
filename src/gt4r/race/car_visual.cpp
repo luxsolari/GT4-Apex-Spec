@@ -1433,14 +1433,15 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     std::array<std::array<std::shared_ptr<const scene::Texture>, 2>, 2> mod_tire{};
     if (mod) mod_tire = {mod->tire_pictures(0), mod->tire_pictures(1)};
     // Tires by compound: decided on the showroom tires, for every level.
-    if (opt.tires[0] >= 0 && opt.tires[1] >= 0 && car::CarFile::is_car(opt.showroom_car)) try {
-            const car::CarFile mc = car::CarFile::parse(opt.showroom_car);
+    const ByteSpan showroom = opt.showroom_file ? file : opt.showroom_car;
+    if (opt.tires[0] >= 0 && opt.tires[1] >= 0 && car::CarFile::is_car(showroom)) try {
+            const car::CarFile mc = car::CarFile::parse(showroom);
             bool common = mc.tire[0] || mc.tire[1], white = false;
             for (const u32 at : {mc.tire[0], mc.tire[1]})
                 if (common && at) {
                     mdls::Options o;
                     o.scene.resolve_callbacks = true;
-                    common = common_tire(mdls::build_model(opt.showroom_car.subspan(at), o), white, tire_maker_);
+                    common = common_tire(mdls::build_model(showroom.subspan(at), o), white, tire_maker_);
                 }
             compound_tires_ = common && !mod_tire[0][0] && !mod_tire[1][0], white_walls_ = white;
             if (compound_tires_) tire_made_ = tires_ = opt.tires;

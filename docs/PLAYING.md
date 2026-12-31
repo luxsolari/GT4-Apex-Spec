@@ -313,6 +313,9 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
 Opponents weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
 fuel stop, and may ease off to save a stop. B-spec's own car keeps to your orders.
 
+A pit stop can put you on any road, sports or racing tires the event's rules allow, whatever class you are on; in Gran
+Turismo mode, those you own. Opponents stay with their own.
+
 With more than six cars the pit lane has a box for every second car, as far as it has room. Yours is kept for you; opponents take a
 free one, queue before the first when there is none, or stay out a lap longer if they can.
 
@@ -469,7 +472,9 @@ shows which renderer the app chose.
   Cars up close in races always have the detailed rims and tires of the car menus, the tires with the tread, the name and
   the colored stripe of the compound fitted (slicks: super hard orange, hard white, medium yellow, soft red, super soft
   purple). Cars sold or raced on a maker's tires (Michelin, Bridgestone and others) have its name on them.
-  Gran Turismo mode's tune shop shows each compound with the same tread and color, in its icon and its drawing.
+  The sidewall also has the tune shop's code: N1 to N3, S1 to S3, R1 (super hard) to R5 (super soft), DT, SN.
+  Gran Turismo mode's tune shop shows each compound with the same tread and color, in its icon and its drawing, and its
+  menus show your car on the tires fitted and a dealer's car on the tires it is sold with.
 
   The 90 and 120 fps targets appear when the display offers the corresponding refresh rate at its current
   resolution. A target saved on another display stays visible until you change it. On Android, choosing

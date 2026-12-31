@@ -1834,7 +1834,9 @@ menus' natives on a new game (the save editor's `SaveEditor`, no page shown, not
   a class only. The menus name an icon a kind (`shop_tire_icons` changes `pict_name`), and `Project::image` gives these and the
   drawings `FRONTTIRE_<...>` from race/tire_pictures.h, three times as fine and as large on the page, before any the disc or a
   texture pack has. An icon stands on the tile of the disc's `tire_r`. The drawings are begun on four threads with the shop's
-  first picture. The groups' page keeps the disc's icon of tires, GT Auto its four of wheels by tire.
+  first picture. The groups' page has a tire of ours in the red of the disc's icon,
+  on its tile (`race::tires_icon`). GT Auto's four pictures of the tires a wheel is for (WheelPopup, `gtauto/tire_<normal_sports|racing|dirt|snow>.png`,
+  264x92) keep the disc's ground and frame; in place of the car stand two of our tires (`race::tires_on_ground`).
 - **The events**: `EventData::AllEvents` (the halls' lists, as the save editor reads them) and, for each, the scripts'
   `getViolatedRegulatoin(car, race)` (`share/regulation.ad`) on the event's first race, as the event's page asks it of the
   car driven: a `Regulation` whose `violated` is set, and each of `drivetrain`, `aspiration`, `cartype`, `tiretype`,

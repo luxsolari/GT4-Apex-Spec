@@ -72,6 +72,9 @@ CarFaceSettings car_face_settings(const Widget& face);
 // The wing fitted to the face's car: its garage car's (`car_data`, an MCarGarage) record's active sheet +0x100, a WING
 // part (db::PartId); -1: none, or no garage car given.
 s64 car_face_wing(const LiveWidget& face);
+// The tires fitted to the face's car, front and rear: its garage car's record's active sheet +0x60 and +0x68, a FRONTTIRE and
+// a REARTIRE part (db::PartId); -1: no garage car on the face.
+std::array<s64, 2> car_face_tires(const LiveWidget& face);
 // The wheel fitted to the face's car: its garage car's record's active sheet +0xF0, a WHEEL part (db::PartId); -1: a mod
 // car's `[model] wheel`, else the car's own, or no garage car given.
 s64 car_face_wheel(const LiveWidget& face);

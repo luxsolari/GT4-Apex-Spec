@@ -46,12 +46,23 @@ u8 tire_kind(db::SpecDb& db, const Equipment& eq, int axle);
 struct PitTires {
     std::array<u8, 2> fitted{0xFF, 0xFF};
     std::array<u8, 2> least{}, most{};
-    std::array<std::array<db::PartId, 5>, 2> parts{{{db::kNoPart, db::kNoPart, db::kNoPart, db::kNoPart, db::kNoPart},
-                                                    {db::kNoPart, db::kNoPart, db::kNoPart, db::kNoPart, db::kNoPart}}};
+    static constexpr size_t kKinds = 11; // (the program's 5; 11 for join_paved)
+    std::array<std::array<db::PartId, kKinds>, 2> parts = [] {
+        std::array<std::array<db::PartId, kKinds>, 2> none;
+        for (auto& axle : none) axle.fill(db::kNoPart);
+        return none;
+    }();
     // 0x35C6D8: the part of `kind` on `axle` (0 front, 1 rear); kNoPart for a kind outside the least .. most.
     db::PartId part(int axle, int kind) const;
 };
 PitTires pit_tires(db::SpecDb& db, const Program& program, const Equipment& eq, const std::vector<FittingPart>& parts);
+// Ours: a car on tires for paved courses (0 .. 10) may be fitted with any of them. The program's pit menu offers road and
+// sports tires as one class (0x441300) but its stop has the parts of the fitted one alone: the other, chosen, left the car
+// on the tires it had. What the race lets a car choose is allowed_tires'.
+void join_paved(PitTires& t, const std::vector<FittingPart>& parts);
+// The kinds (a bit each) an event's tire rule lets on (its RACE row's +0x4A: 0 any, 1 standard, 2 standard or sports, 3 dirt,
+// 4 snow).
+u16 allowed_tires(int need_tire);
 
 // 0x35C0B8 at 645 with a choice: each axle's chosen kind (F +0x64E front, +0x64F rear; 0xFF none, 0xFE the kind fitted)
 // whose part the pit has (0x35C6D8) put on the equipment (0x4468F8: +0x60 / +0x68) and made the kind fitted (the stops'

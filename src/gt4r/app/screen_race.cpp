@@ -7597,6 +7597,8 @@ private:
             std::vector<int>& kinds = pit_choice_.kinds[size_t(a)];
             kinds = world.pit_tire_kinds(0, a);
             const int own = world.fitted_tire(0, a);
+            if (setup_.online && net::lobby().active()) // (the host's rule)
+                std::erase_if(kinds, [own, allowed = net::lobby().limits().tires](int k) { return k != own && !(allowed >> k & 1); });
             // A Gran Turismo mode race offers the kinds the garage's car has (0x4078D0), and the fitted one.
             if (menus_ && sequence_ != "single_race" && !sequence_.empty())
                 if (const int at = menus_->game().race.garage_slot; at >= 0 && size_t(at) < menus_->game().garage.size() && menus_->game().garage[size_t(at)].record) {
