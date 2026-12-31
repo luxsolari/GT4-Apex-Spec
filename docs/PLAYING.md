@@ -325,7 +325,7 @@ value is migrated to `tire_wear_rate` when the rate key is absent.
 Online overrides require support from every connected build before the host can start.
 
 During a race the telemetry strip at the right shows the car's live fuel per lap, the estimated laps left on
-the tank and the tire wear per lap (also in B-spec's Race Monitor). A row shows `--` while its system is off
+the tank and the tire wear per lap (also in B-spec's Race Monitor, over the car's picture; the tire and fuel panel there works for every car followed). A row shows `--` while its system is off
 or before enough of the race has run for an average.
 
 In the menus a pad works as the console's (the Gran Turismo layout of a DualShock 2: Cross and

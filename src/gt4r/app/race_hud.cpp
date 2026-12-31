@@ -1108,7 +1108,9 @@ void RaceHud::draw_telemetry(const HudState& s, float right, float top, float op
 
 void RaceHud::draw_monitor_telemetry(const HudState& s, float opacity) {
     if (!ready()) return;
-    impl_->draw_telemetry_strip(s, {0, 624, 56, 0, 0, 13, 0}, opacity);
+    // Over the followed car's picture, between its grid letter (fields of six) and the pace keys: the movie leaves that place
+    // empty at every shape of the screen. (At the right it covered the tire and fuel panel: the margin beside the movie is narrower than the strip.)
+    impl_->draw_telemetry_strip(s, {0, 40, 2, 156, 48, 0, 0}, opacity);
 }
 
 void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const Letter> cars, size_t lit, float opacity) {
@@ -1121,19 +1123,26 @@ void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const
     SDL_SetTextureAlphaMod(m.map_texture, u8(255 * std::clamp(opacity, 0.0f, 1.0f)));
     const SDL_FRect dst = to_ui(at);
     SDL_RenderTexture(m.r, m.map_texture, nullptr, &dst); // (at its place: the cars are placed on it)
-    // The letters' pictures, as the network races' map; the one followed last. Cars past the six lettered
-    // places are the target/rival dots.
-    auto letter = [&](const Letter& c, bool lit_car, u32 tint) {
+    // The letters' pictures, as the network races' map; the one followed last.
+    auto letter = [&](const Letter& c, u32 tint) {
         float mx, my;
         m.map.map(c.x, c.z, mx, my);
-        const bool dot = c.grid > 5;
-        const Impl::Picture& pic = dot ? m.picture(lit_car ? "point_target" : "point_rival")
-                                       : m.picture("carptr_" + std::to_string(std::clamp(c.grid, 0, 5)));
-        m.draw_picture(pic, {at.x + (mx - pic.w / 2) * k, at.y + (my - pic.h / 2) * k, pic.w * k, pic.h * k}, dot ? kNeutral : tint, opacity, 1, true);
+        // Ours, a field past six: no letters. Every car is a dot and only the followed one carries its number, the "#n" of
+        // the monitor's rows (thirty-two labels pile up at the start).
+        if (cars.size() > 6) {
+            const Impl::Picture& dot = m.picture("point_rival");
+            m.draw_picture(dot, {at.x + mx * k - 2, at.y + my * k - 2, 4, 4}, tint, opacity, 1, true);
+            if (lit < cars.size() && &c == &cars[lit])
+                m.draw_text(m.font("FC_26", 40), at.x + mx * k, at.y + my * k - 8, kCentered | kMiddleOfLine,
+                            tint, opacity, std::to_string(c.grid + 1));
+            return;
+        }
+        const Impl::Picture& pic = m.picture("carptr_" + std::to_string(std::clamp(c.grid, 0, 5)));
+        m.draw_picture(pic, {at.x + (mx - pic.w / 2) * k, at.y + (my - pic.h / 2) * k, pic.w * k, pic.h * k}, tint, opacity, 1, true);
     };
     for (size_t i = 0; i < cars.size(); ++i)
-        if (i != lit) letter(cars[i], false, 0x80FFFFFFu);
-    if (lit < cars.size()) letter(cars[lit], true, 0x805EA8F2u);
+        if (i != lit) letter(cars[i], 0x80FFFFFFu);
+    if (lit < cars.size()) letter(cars[lit], 0x805EA8F2u);
 }
 
 void RaceHud::draw_monitor_places(std::span<const int> places, int selected) {

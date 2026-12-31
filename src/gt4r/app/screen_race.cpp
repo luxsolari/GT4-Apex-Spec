@@ -3922,6 +3922,17 @@ public:
     // read back x 0.1 (vf3 0x3A3778), then written by 0x3B0230: three digits, a point and the tenth ("085.3"; at or under 0
     // "\x7F\x7F\x7F.\x7F"), the unit's name joined with no space (0x472680: "km/h", "mph"). No word of the display's.
     std::string machine_speed_text(const RaceHud& hud) const { return race::machine_speed_line(machine_speed_, hud.mph()); }
+    // Ours: the Race Monitor's tire and fuel panel for the car followed, whoever drives it. (The program shows a player's car
+    // alone, fill()'s `own`: a rival's wheels stayed black there and its gauge empty.)
+    void fill_monitor_panel(HudState& h) const {
+        const std::span<const race::CarState> cars = shown();
+        if (cars.empty()) return;
+        const size_t car = std::min(focus(), cars.size() - 1);
+        h.fuel_on = world_->counts_fuel() && !world_->course().road().gtrw;
+        h.fuel = world_->fuel_share(car);
+        h.tires_on = world_->wears_tires();
+        for (int w = 0; w < 4; ++w) h.tire_rgb[w] = h.tires_on ? race::tire_color(world_->tire_level(car, w)) : 0;
+    }
     void fill(HudState& h, const RaceHud& hud) const {
         const std::span<const race::CarState> cars = shown();
         const bool demo = demonstrating();
@@ -7320,6 +7331,7 @@ private:
                 for (const race::StrobeMovie::External& x : monitor_movie_->externals)
                     if (x.name == "tire") {
                         race_->fill(hud_state_, *hud_);
+                        race_->fill_monitor_panel(hud_state_);
                         hud_->draw_monitor_tires(e.x + x.x0 * e.scale, e.y + x.y0 * e.scale, e.opacity, hud_state_);
                         break;
                     }

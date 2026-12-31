@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-30 — Race Monitor: map numbers back, tire and fuel panel for every car, strip moved
+
+- Map: fields over six again show dots, with the followed car's `#n` number. The first upstream merge that day (74a85181) had taken upstream's letters A-F plus dots; the loss was not recorded then. Six cars or fewer keep the letters.
+- Panel: a rival's wheels were black and its gauge empty because `RaceScreen::fill` shows wear and fuel for car 0 only (the original's rule, kept on the live view; not caused by the merge). `fill_monitor_panel` now fills it for the followed car. Black wheels / a dim gauge still mean wear or fuel is off.
+- Strip (fuel, range, tyre): moved from the right edge, where it covered that panel, to over the car's picture. Ruled out: the side margin (narrower than the strip, none at 4:3, used by the touch buttons); flush with the rows' left edge (covers the grid letter in six-car fields).
+- Verified: Release build; headless B-spec stills at 16:9 with 6 and 12 cars, wear and fuel at 10x (AI tires green to red, gauge falling). Tests: no disc 11 failed checks, Spec II disc 22, the same six tests as before.
+- Open: 4:3, a tall car under the strip and a real race not looked at. No test covers the monitor's drawing.
+- Files: `src/gt4r/app/race_hud.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `docs/PLAYING.md`.
+
 ## 2026-12-30 — Synced with upstream again; playable copy placed on E:
 
 - Merged `upstream/master` (618cd1ac, 7 commits) and the engine's (8ccf6dec, 7 commits). Brings stock figures and Filter / Sort to the Event and Campaign creators' car picker, and online course pictures that hash the same on every zlib.
