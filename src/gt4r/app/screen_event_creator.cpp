@@ -713,6 +713,7 @@ private:
             r.action("Add opponent", "", "Choose a car and livery", [this, race] {
                 go_ = [this, race] {
                     CarPickerOptions o;
+                    o.filter = &car_filter_;
                     o.title = "Opponent";
                     app_.push(make_car_picker(app_, cars_, o, [this, race](const PickedCar& c) {
                         std::vector<ModEventCar>& q = pool(race);
@@ -740,6 +741,7 @@ private:
         r.action("Car", cars_->name(car), "choose another (as sold)", [this, race, i, car, color = c.color] {
             go_ = [this, race, i, car, color] {
                 CarPickerOptions o;
+                o.filter = &car_filter_;
                 o.title = "Opponent";
                 o.now = {car, ed_.pick(color)};
                 app_.push(make_car_picker(app_, cars_, o, [this, race, i](const PickedCar& pc) {
@@ -848,6 +850,7 @@ private:
         auto choose = [this](size_t at) {
             go_ = [this, at] {
                 CarPickerOptions o;
+                o.filter = &car_filter_;
                 o.title = "Prize car", o.factory_only = campaign_.has_value();
                 if (at < ed_.prize_cars.size()) o.now = {ed_.prize_cars[at].car, ed_.prize_cars[at].paint};
                 app_.push(make_car_picker(app_, cars_, o, [this, at](const PickedCar& c) {
@@ -987,6 +990,7 @@ private:
             r.action("Add a car", "", "choose a car", [this] {
                 go_ = [this] {
                     CarPickerOptions o;
+                    o.filter = &car_filter_;
                     o.title = "Allowed car";
                     o.colors = false;
                     app_.push(make_car_picker(app_, cars_, o, [this](const PickedCar& c) {
@@ -1369,6 +1373,7 @@ private:
     u32 mods_seen_;
     std::string language_;
     std::shared_ptr<CarCatalog> cars_;
+    gt3r::PickerFilter car_filter_;
     std::unique_ptr<TurningCar> car_preview_;
     std::unique_ptr<CoursePicker> course_preview_;
     std::unique_ptr<DiscPicture> disc_picture_;

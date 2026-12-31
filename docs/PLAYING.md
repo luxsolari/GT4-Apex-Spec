@@ -840,8 +840,11 @@ prevent installation.
 
 ### Local installation
 
-Mods live in `mods/` in the data folder. Choose *Install mod* and select a ZIP file, or drop the ZIP
-on an app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
+Mods live in `mods/` in the data folder. You can extract a ZIP there yourself. Keep each mod in
+its own folder, with `mod.ini` directly inside it. Two courses may use the same filenames for
+different scenery or roads. Merging their folders can overwrite those files. Reopen Mods after
+changing files. You can also choose *Install mod* and select a ZIP file, or drop the ZIP on an
+app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
 the one higher in the list wins. *Move up* and *Move down* change its `priority`.
 
 Each mod has a `mods/<name>/mod.ini` file with a `[mod]` section for `name`, `version`, `author`,
@@ -1027,6 +1030,13 @@ the start, the grid and your place on it. Every change is saved as it is
 made; **Put back** on a page undoes what was changed there. Tire wear and fuel consumption use the
 consumption rates in Options → Race. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
+In the Event and Campaign creators, highlight a car to see its stock figures.
+For a Japanese 4WD grid, open **Filter / Sort** (Square), choose **Country → Japan**
+and **Drive → 4WD**, then **Show results**. You can also filter by engine layout
+and aspiration or sort by power, weight or year. The picker remembers your
+choices as you add opponents. These filters only affect browsing. Set entry
+restrictions separately under **Car rules**.
 
 For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
 **Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
@@ -1515,7 +1525,10 @@ put in, and the road's conditions; the game makes the course's files (`crs/<labe
 `crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
 Single Race. Online battle lists them too. For a shareable course, keep its files in one mod and use labels for
 parts on the disc. The host converts `.glb` sources to course files for the download. Keep the finished package
-within 128 MiB for a direct download or 32 MiB for guests using the relay.
+within 128 MiB for a direct download or 32 MiB for guests using the relay. The host measures
+the course inputs and re-encoded pictures it packages, regardless of the original ZIP size or
+how you installed the mod. A guest with the same course already installed can join over the
+relay without downloading it. The host still has to build a package within 128 MiB.
 
 ```ini
 [course]
