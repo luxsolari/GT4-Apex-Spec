@@ -307,6 +307,9 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
 - **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. A percentage applies to
   every car, computer drivers included. On Car setting, computer drivers plan their own loads.
 
+Opponents weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
+fuel stop, and may ease off to save a stop. B-spec's own car keeps to your orders.
+
 Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`); an
 event left the same as the mode's settings follows them. The event creator can set all five per race (*Player's* leaves
 the player's choice). Order of precedence: your choice for the event, the event author's, the mode's.

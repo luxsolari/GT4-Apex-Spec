@@ -1035,6 +1035,7 @@ void RaceWorld::build_simulation() {
                     sim::ai::PitRace pr;
                     pr.laps = setup_.laps;
                     pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
+                    pr.strategy = pr.saving = setup_.fuel_rules >= sim::kFuelRulesStrategy;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
                     pr.limit_minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000); // (the conductor's +0xF850)
                     pr.pit_menu = setup_.players < 2; // (a two-player battle has no pit menu: 0x32F028 makes none)

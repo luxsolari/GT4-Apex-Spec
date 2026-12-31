@@ -140,13 +140,15 @@ Bytes encode_member(const Member& m, bool host) {
         w.u8_(u8(host ? m.rules.consumption.tires + 1 : 0));
         w.u8_(u8(host ? m.rules.consumption.fuel + 1 : 0));
     }
-    // And the fuel rules its game runs: u8 'U', u8 the revision, u8 the start fuel.
-    if (m.consumption_rates && m.fuel_rules) w.u8_('U'), w.u8_(m.fuel_rules), w.u8_(m.start_litres);
+    // And the fuel rules its game runs: u8 'U', u8 the revision, u8 the start fuel. (a game that knows only the first
+    // revision takes no other here: a later one is told behind, with 'S', and this says the first)
+    if (m.consumption_rates && m.fuel_rules) w.u8_('U'), w.u8_(std::min(m.fuel_rules, sim::kFuelRulesTanks)), w.u8_(m.start_litres);
     // Then the race's conditions: u8 'D', u8 the time of day, u8 the clock's speed, u8 the start fuel (the host's).
     if (m.consumption_rates && m.fuel_rules && m.conditions) {
         const race::Conditions c = host ? m.rules.conditions : race::Conditions{};
         w.u8_('D'), w.u8_(u8(c.time)), w.u8_(u8(c.speed)), w.u8_(u8(c.fuel_load));
     }
+    if (m.consumption_rates && m.fuel_rules > sim::kFuelRulesTanks) w.u8_('S'), w.u8_(m.fuel_rules);
     return w.data;
 }
 
@@ -237,6 +239,11 @@ std::optional<Member> decode_member(ByteSpan data) {
         if (c.time >= race::kTimeCount || c.speed >= race::kSpeedCount || race::Conditions::loads[race::Conditions::load_index(c.fuel_load)] != c.fuel_load)
             return std::nullopt;
         if (flags & 1) m.rules.conditions = c;
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
+    }
+    if (next == 'S') {
+        const u8 later = r.u8_();
+        if (m.fuel_rules == sim::kFuelRulesTanks && later > m.fuel_rules) m.fuel_rules = later;
     }
     if (!r.ok()) return std::nullopt;
     return m;
@@ -559,10 +566,10 @@ void Lobby::on_event(const gt3r::net::Event& e) {
         OnlineRace race;
         race.course = e.course;
         race.rules = host_member().rules;
-        // (every machine builds every car, so our fuel rules hold only where each member's game has the same revision)
+        // (every machine builds every car, so our fuel rules are the latest each member's game knows)
         race.rules.fuel_rules = sim::kFuelRulesCurrent;
         for (int i = 0; i < count(); ++i)
-            if (!heard(i) || member(i).fuel_rules != sim::kFuelRulesCurrent) race.rules.fuel_rules = sim::kFuelRulesOriginal;
+            race.rules.fuel_rules = std::min(race.rules.fuel_rules, heard(i) ? member(i).fuel_rules : sim::kFuelRulesOriginal);
         race.round = round();
         race.host = session_.is_host();
         read_cpu();

@@ -11,6 +11,9 @@ namespace gt4r::sim {
 // PS-hour) over petrol's 740 g/L and the seconds in an hour, times the full-power seconds a metre takes.
 float fuel_per_metre_estimate(float ps, u8 rate_byte, float multiplier);
 
+// The same from kFuelRulesStrategy on, by the car's weight too: a strong car is at full power for less of the way.
+float fuel_per_metre_measured(float ps, float kg, u8 rate_byte, float multiplier);
+
 // The metres of race left: `crossings` of the line so far (0 on the grid), `d` along the lap. A race of a time limit
 // (`minutes`): what `speed` (m/s) covers in the time left, and the lap running then. Negative: unknown (no end).
 float fuel_distance_left(int laps, u32 minutes, int crossings, float d, float lap, float seconds, float speed);

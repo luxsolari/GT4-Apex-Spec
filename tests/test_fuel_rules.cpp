@@ -182,6 +182,8 @@ TEST(fuel_estimate_disc) {
             entries[0].plan_fuel = true;
             auto session = std::make_unique<sim::Session>(w.db, w.program, w.road, entries, w.row, &o);
             CHECK(session->fuel(0) < full.fuel(0) && session->fuel(0) >= 1.0f);
+            o.fuel_rules = sim::kFuelRulesStrategy;
+            const float measured = sim::Session(w.db, w.program, w.road, entries, w.row, &o).fuel(0);
             std::vector<size_t> computer{0};
             auto field = sim::ai::Field::open(*disc, course, *session, computer);
             std::vector<race::CarInput> in(1);
@@ -195,6 +197,7 @@ TEST(fuel_estimate_disc) {
                         course, car, lap, load, burnt, driven, estimate * driven / burnt, session->crossings(0));
             CHECK(burnt > 0 && load >= burnt); // (the load errs on the generous side) // (the estimate errs on the generous side)
             CHECK(session->fuel(0) > 0 && estimate > 0);
+            CHECK(measured >= burnt && measured <= load); // (the strategy's closer estimate covers it too)
         }
     }
 }

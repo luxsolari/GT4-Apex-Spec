@@ -34,7 +34,9 @@ struct PitCar {
     u8 status = 0;     // F +0x5FA: the pit message (0x35ACD8)
     u8 status_time = 0; // F +0x5FB: its time left (steps), the message held while it runs
     u8 pad_state = 0;  // F +0x62E: a pad car's own pit visit: 1 asked, 2 on the pit lane
-    s16 x64C = 0;      // F +0x64C: a B-spec car's wait in the box (300 steps) ❓
+    s16 x64C = 0;      // F +0x64C: a B-spec car's wait in the box (300 steps) ❓. Ours, a computer driver's under its strategy
+                       // (pit_strategy.h), where the program leaves it 0: what its stop fills up to, in centilitres,
+                       // or PitStops::kStrayed, kSaving
     u8 tire_front = 0xFF, tire_rear = 0xFF; // F +0x64E / +0x64F: the tires chosen (0xFF none)
 };
 

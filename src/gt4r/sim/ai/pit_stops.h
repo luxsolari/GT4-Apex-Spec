@@ -13,6 +13,7 @@
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_flow.h"
+#include "gt4r/sim/ai/pit_strategy.h"
 #include "gt4r/sim/step_rate.h"
 
 #include <array>
@@ -66,6 +67,7 @@ struct PitHooks {
     // rear, 3 both), at the 644th their base grips (sim/ai/pit_tire_change.h fills them from a session).
     std::function<void(size_t car, u8 front, u8 rear, u8 axles)> change_tires;
     std::function<void(size_t car, u8 axles)> retune_tires;
+    std::function<WearCurve()> wear_curve; // ours, for the computer drivers' strategy: the race's tread wear curve
 };
 
 // The hooks filled from a session (its fuel, tank, the economy readings, the wear rules and each wheel's wear, new tires):
@@ -87,6 +89,9 @@ struct PitRace {
     std::vector<int> box_places;
     // Ours (our fuel rules): a computer driver takes on the fuel the race still needs, not a full tank.
     bool plan_fuel = false;
+    // Ours (from kFuelRulesStrategy on): the computer drivers weigh their stops by the race left (pit_strategy.h). Off: the
+    // program's own rule. `saving`: one may lift off to save fuel and tires where that spares it a stop.
+    bool strategy = false, saving = false;
 };
 
 class PitStops {
@@ -130,6 +135,9 @@ public:
     void before(const Field& field, std::span<race::CarInput> inputs);
     // After the session's step.
     void after(const Session& session, Field& field);
+    static constexpr s16 kSaving = -2; // PitCar::x64C of a computer driver that saves
+    // The drivers that save told so (after() does each step; a restored race before its first).
+    void tell_drivers(Field& field) const;
 
     const PitCar& car(size_t i) const { return cars_[i]; }
     PitCar& car(size_t i) { return cars_[i]; }
@@ -149,6 +157,14 @@ public:
     bool in_stretch(size_t car, float lap) const;
 
 private:
+    // A computer driver's race as pit_strategy.h takes it, at the pit entry or in the lane (`lane_seconds` 0). None before a
+    // stretch of it is measured, or without an end.
+    static constexpr int kSaveSpeed = 95, kSaveThrottle = 85; // a saving driver's corner speeds and throttle, in percent
+    static constexpr s16 kStrayed = -1; // x64C of a computer driver in the lane without having asked for it
+    std::optional<PitPlanInput> outlook(size_t car, const Session& session, const Field& field, const PitNeed& need, bool in_lane) const;
+    // A stop's service by the strategy; what it fills up to goes into the car's x64C.
+    // 0 for a car that strayed onto the lane and gains nothing by one.
+    u16 planned_service(PitCar& c, const PitPlanInput& in) const;
     PitFlow flow_;
     PitLine line_;
     PitHooks hooks_;

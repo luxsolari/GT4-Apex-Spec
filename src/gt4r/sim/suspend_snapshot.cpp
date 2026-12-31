@@ -1335,6 +1335,7 @@ void install_snapshot(sim::Session& session, sim::ai::Field* field, sim::ai::Pit
     if (state.pits) {
         need(pits != nullptr, "snapshot has pit stops the rebuilt race does not");
         PitsAccess::install(*pits, *state.pits);
+        if (field) pits->tell_drivers(*field);
     }
     FlowAccess::install(flow, state.flow);
 }

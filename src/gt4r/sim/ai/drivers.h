@@ -265,6 +265,9 @@ public:
     // kind is 0. Call before the first step for a car in `computer`. (Field::finish(car, mode, true) hands it to the driver.)
     void set_shadow(size_t car);
     void set_event_profile(size_t car, const gt3r::rules::Driving& profile, const std::array<u32, 32>& soft);
+    // Ours: the shares of its corner speeds and of full throttle a car's driver uses, in percent (100, 100: all; PitStops has
+    // one save fuel and tires).
+    void set_saving(size_t car, int speed, int throttle);
     // The suggested gear's speed (0x469E58, each step after the decision, for every driven car): the driver's target speed
     // (D +0x28; mode 4 the lesser of it and D +0x24) when the car is at or above it, else none (D +0x40 = -1). The gear is
     // the gearbox's lowest whose up-shift rpm less 500 (2,000 in first) reaches that speed (0x36BF68, the session's).

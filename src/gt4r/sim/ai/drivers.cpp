@@ -37,6 +37,8 @@ enum Zone { kFront, kFrontLeft, kFrontRight, kLeft, kRight, kRearLeft, kRearRigh
 struct Field::Driver {
     gt3r::rules::Driving profile;
     u32 soft_materials = 0;
+    int save_speed = 100, save_throttle = 100; // Field::set_saving
+    int pace_percent() const { return save_speed == 100 ? profile.speed : profile.speed * save_speed / 100; }
 
     size_t car = 0;
     int control = 2;        // F+0x466: 2 a computer car, 1 the player's car with a computer driver (B-spec)
@@ -791,8 +793,8 @@ F Field::braking(Driver& d) {
     // The braking point (in the program's arithmetic).
     const F v = c.speed, zero;
     F mult = kOne;
-    const bool tune = d.line != CourseLines::kPitLane && d.profile.speed != 100;
-    const F corner = tune ? d.v_next * F(float(d.profile.speed) / 100.f) : d.v_next;
+    const bool tune = d.line != CourseLines::kPitLane && d.pace_percent() != 100;
+    const F corner = tune ? d.v_next * F(float(d.pace_percent()) / 100.f) : d.v_next;
     if (d.mode == 3 || d.mode == 4) d.status = 2;
     else if (d.next_kind != 0 && corner < v) {
         F kb = d.p.brake;
@@ -859,9 +861,10 @@ F Field::braking(Driver& d) {
         }
     }
     // The event's throttle share as a share of the full-throttle torque.
-    if (d.line != CourseLines::kPitLane && d.p.throttle < kOne) {
+    const F power = d.save_throttle == 100 ? d.p.throttle : d.p.throttle * (int_f(d.save_throttle) * kHundredth);
+    if (d.line != CourseLines::kPitLane && power < kOne) {
         const F wot = c.torque_wot, fr = c.torque_friction, sum = wot + fr;
-        if (sum != F()) mult = mult * ((d.p.throttle * wot + fr) / sum);
+        if (sum != F()) mult = mult * ((power * wot + fr) / sum);
     }
     return mult;
 }
@@ -1241,6 +1244,11 @@ void Field::set_event_profile(size_t car, const gt3r::rules::Driving& profile, c
     if ((profile.edge || profile.kerbs != 100) && !d.soft_materials)
         for (size_t m = 0; m < soft.size(); ++m)
             if (soft[m]) d.soft_materials |= u32(1) << m;
+}
+
+void Field::set_saving(size_t car, int speed, int throttle) {
+    if (car >= drivers_.size() || !drivers_[car]) return;
+    drivers_[car]->save_speed = std::clamp(speed, 50, 100), drivers_[car]->save_throttle = std::clamp(throttle, 50, 100);
 }
 
 void Field::set_shadow(size_t car) {
@@ -1824,8 +1832,8 @@ void Field::decide(Driver& d) {
         if (brakeflag) d.brake = F::raw(0x3DB851EB);
         d.pit = 0;
         F aim = d.v_cur, next = d.v_next;
-        if (d.profile.speed != 100 && d.line != CourseLines::kPitLane && d.line != CourseLines::kPitStop) {
-            const F factor(float(d.profile.speed) / 100.f);
+        if (d.pace_percent() != 100 && d.line != CourseLines::kPitLane && d.line != CourseLines::kPitStop) {
+            const F factor(float(d.pace_percent()) / 100.f);
             if (!(aim == c.p.top_speed)) aim = aim * factor;
             if (d.next_kind) next = next * factor;
         }

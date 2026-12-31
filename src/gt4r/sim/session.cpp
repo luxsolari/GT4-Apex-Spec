@@ -263,9 +263,12 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
                 // (one lap over the race's own: the pit need reckons a lap ahead of the car)
                 const float metres = fuel_distance_left(options->plan_laps, options->plan_minutes, 0, road_->length, road_->length, 0, 70.0f);
                 if (metres >= 0) {
-                    const float per_metre = fuel_per_metre_estimate(spec_figures(specs_[i]).ps, specs_[i].b(0x112),
-                                                                 options->plan_consumption * options->fuel_scale);
-                    const float litres = std::ceil(fuel_for(metres + road_->length, per_metre, 1.1f));
+                    const float ps = spec_figures(specs_[i]).ps, scale = options->plan_consumption * options->fuel_scale;
+                    const u8 rate = specs_[i].b(0x112);
+                    // (the measured estimate: half a lap over, and a third for the courses and traffic that take more)
+                    const float litres = options->fuel_rules >= kFuelRulesStrategy
+                                             ? std::ceil(fuel_for(metres + road_->length * 0.5f, fuel_per_metre_measured(ps, float(specs_[i].weight_kg()), rate, scale), 1.33f))
+                                             : std::ceil(fuel_for(metres + road_->length, fuel_per_metre_estimate(ps, rate, scale), 1.1f));
                     if (litres < float(specs_[i].b(0x11C))) r.x.drive.fuel.start = u8(litres);
                 }
             }

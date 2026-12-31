@@ -1,5 +1,31 @@
 # Journal
 
+## 2026-12-31 — AI pit strategy: plans by the race left
+
+- What: fuel rules revision 2 (`kFuelRulesStrategy`), opponents only. Stops weighed once a lap against the laps left; fuel and tire stops combined; good tires kept at a fuel-only stop; start load from a new estimate; saving (95 % corner speed, 85 % throttle) where it spares a stop; a car stuck on the pit lane takes a stop if it gains by one; tires recorded at AI stops, so the monitor's F and R columns fill.
+- Rule agreed beforehand for the extras: kept only if they lower race time by more than twice the error.
+  - Saving: kept, about -1.1 s a car's race (error 0.4). On fuel-only races alone the two sets disagree (-3.7 and +1.3 s).
+  - Compound choice: built, measured, removed. -0.35 s (0.4); it did cut stops by about a fifth.
+  - Undercut: built, measured, removed. 0.2 to 0.5 s slower.
+- Measured with the new `gt4tool strategy` against revision 1: -6.2 s (error 2.2) over 50 races on ten courses and 120 cars not used for tuning, better in 36, worse in 13; -15.1 s (3.9) over 24 races on four other courses, better in 23. Cars run dry: 5 against 6 of some 440.
+- Old behaviour: 36 car results under revision 1 the same as those recorded before the change.
+- Suspend: a race put back at 18 points ran on bit for bit (`pit_strategy_resumed_disc`).
+- Tests: no disc 681 run / 11 failed checks, Spec II disc 1136 / 22, the same six failing tests as before. New: `tests/test_pit_strategy.cpp`.
+- Found: a rear axle much more worn than the front makes the AI spin and can cost half a lap's time or more; the AI also laps no slower with corner speeds cut 3-7 % (fewer spins). Not used beyond saving.
+- Pitfall: margins stacked into the plan made it commit to an extra stop early; they now apply only to the next entry and to the fill.
+- Open: not raced by hand; online with an older build covered by the record's test only, not two machines; no replay file from before the change was played.
+- Files: `src/gt4r/sim/ai/pit_strategy.{h,cpp}`, `pit_stops.{h,cpp}`, `drivers.{h,cpp}`, `sim/fuel_plan.*`, `sim/session.*`, `sim/suspend_snapshot.cpp`, `net/lobby.cpp`, `app/race_world.cpp`, `tools/gt4tool/cmd_strategy.cpp`, `docs/specs/fuel.md`.
+
+## 2026-12-30 — AI tyre and fuel strategy reviewed (no code changes)
+
+- Rules in code (`pit_flow.cpp` `pit_need`, `pit_stops.cpp`, `fuel_plan.cpp`): a stop is asked for when the fuel left will not cover the way to the next pit entry plus a lap (or the race's end), or when a wheel's wear grip is under the limit. Every AI stop changes all four tyres on the same compound; fuel is topped up to what the race needs + 10 %.
+- Observed, headless Tsukuba, 8 cars, 15 laps. Fuel 5x: only the two cars whose tank could not last stopped (laps 13, 14). Tyres 3x: stops every 4-6 laps. All at 1x: tyre stops on laps 11 and 13. All at 10x: one car stopped on lap 14.
+- Weak points: the wear request ignores the laps left; a fuel-only stop changes tyres even with wear off; no pace saving, compound choice or undercut.
+- Measured with temporary logging (removed): 8 cars, Tsukuba at 1x, 3x and fuel 5x, High Speed Ring at 3x. A stop costs about 20-30 s at Tsukuba, 30-40 s at High Speed Ring. The AI asks to stop when a wheel's grip is under 0.88; laps get clearly slower (about 10 % and up) only near 0.8 and below. Noisy: traffic is in the lap times.
+- The starting-fuel estimate is 0.78 to 3.1 times the real use: too low for the weakest car (55 PS), about 2.4 times for the strongest (928 PS). Our fixed 0.025 full-power seconds a metre is the cause.
+- The pit-lane drive-through is not strategy: the Caterham runs onto Tsukuba's pit lane past the entry, touches the wall, and the original's recovery rule (`PitFlow::pass`, contact on the lane) sends it out through the lane. It is past the point that counts a stop, so no service is given.
+- Open: the monitor's F and R tyre columns stay "-" for AI stops (`PitStops::before` records a kind only when one is chosen).
+
 ## 2026-12-30 — Race Monitor: map numbers back, tire and fuel panel for every car, strip moved
 
 - Map: fields over six again show dots, with the followed car's `#n` number. The first upstream merge that day (74a85181) had taken upstream's letters A-F plus dots; the loss was not recorded then. Six cars or fewer keep the letters.

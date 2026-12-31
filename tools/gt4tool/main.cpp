@@ -57,6 +57,7 @@ int cmd_sound(Disc& disc, const std::vector<std::string>& args); // cmd_sound.cp
 int cmd_prologue(Disc& disc, const std::vector<std::string>& args); // cmd_prologue.cpp
 namespace tool { int cmd_ai(Disc& disc, const std::vector<std::string>& args); } // cmd_ai.cpp
 namespace tool { int cmd_sweep(Disc& disc, const std::vector<std::string>& args); } // cmd_sweep.cpp
+namespace tool { int cmd_strategy(Disc& disc, const std::vector<std::string>& args); } // cmd_strategy.cpp
 namespace tool { int cmd_textures(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_pcsx2_pack(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_course_glb(Disc& disc, const std::vector<std::string>& args); } // cmd_course.cpp
@@ -635,6 +636,7 @@ const Command kCommands[] = {
     {"race", "<disc> rail <course> [seconds] | sections <course>", 2, cmd_race},
     {"prologue", "<disc> program | survey | drivers | hud (cmd_prologue.cpp)", 1, cmd_prologue},
     {"ai", "<disc> <course> [cars] [laps] | lines <course> [line] | survey (cmd_ai.cpp)", 1, gt4r::tool::cmd_ai},
+    {"strategy", "<disc> <course> <car,car,...> <laps> [tires=2] [fuel=2] [rules=<n>] [start=<L>] [solo] [hard] [detail] (cmd_strategy.cpp)", 3, gt4r::tool::cmd_strategy},
     {"sweep", "<disc> courses [filter] [cars=4] [laps=1] | cars [filter] [course=tsukuba] [seconds=40] (cmd_sweep.cpp)", 1, gt4r::tool::cmd_sweep},
     {"textures", "<disc> <outdir | -> [prefix] (cmd_textures.cpp)", 1, gt4r::tool::cmd_textures},
     {"pcsx2-pack", "<disc> <PCSX2 textures/<serial> folder> <mod dir> (cmd_textures.cpp)", 2, gt4r::tool::cmd_pcsx2_pack},

@@ -3,6 +3,9 @@
 
 #include "gt4r/sim/session.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace gt4r::sim::ai {
 
 namespace {
@@ -42,6 +45,11 @@ PitHooks session_pit_hooks(Session& session) {
         for (int w = 0; w < 4; ++w) v.push_back(F(s->tread(i, w)));
         return v;
     };
+    h.wear_curve = [s] {
+        const auto& r = s->wear_rules();
+        return WearCurve{r.tread_neg.host(), r.tread_neg_loss.host(), r.tread_knee1.host(), r.tread_loss1.host(),
+                         r.tread_knee2.host(), r.tread_loss2.host(), r.tread_max.host(), r.tread_max_loss.host()};
+    };
     h.new_tire = [s](size_t i, int w) { s->new_tire(i, w); };
     // 0x35B060 → 0x363560: the car's standing state where it is; at the next step its box's heading.
     h.place_in_box = [s](size_t i, F heading) { s->stop_in_box(i, heading); };
@@ -68,7 +76,6 @@ PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitH
 }
 
 void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
-    (void)field;
     const StepRate::Scope at_rate(rate_);
     for (size_t i = 0; i < cars_.size() && i < inputs.size(); ++i) {
         PitCar& c = cars_[i];
@@ -96,8 +103,10 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         if (c.hold == rate_.steps(0x285, 0x21A) && (svc & 0xC0)) {
             const std::pair<int, int> own = hooks_.tires ? hooks_.tires(i) : std::pair<int, int>{-1, -1};
             StopRecord& r = records_[i][0];
-            if (chose_f == 0xFE) r.front = own.first;
-            if (chose_r == 0xFE) r.rear = own.second;
+            // (ours: a computer driver's too, which chooses none, 0xFF; its strategy reads there when it last had new tires)
+            const bool own_again = race_.strategy && field.control(i) == 2;
+            if (chose_f == 0xFE || (own_again && chose_f == 0xFF && (svc & 0x40))) r.front = own.first;
+            if (chose_r == 0xFE || (own_again && chose_r == 0xFF && (svc & 0x80))) r.rear = own.second;
             if (e.chosen_tires && hooks_.change_tires) { // (the chosen kinds the pit has a part for: fitted and recorded)
                 hooks_.change_tires(i, chose_f, chose_r, u8((svc & 0x40 ? 1 : 0) | (svc & 0x80 ? 2 : 0)));
                 const std::pair<int, int> now = hooks_.tires ? hooks_.tires(i) : std::pair<int, int>{chose_f, chose_r};
@@ -118,12 +127,73 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
     }
 }
 
+std::optional<PitPlanInput> PitStops::outlook(size_t i, const Session& session, const Field& field, const PitNeed& need, bool in_lane) const {
+    const float L = field.lines().lap(), d = need.d.host(), driven = session.distance_total(i), seconds = float(session.time());
+    const int crossings = session.crossings(i);
+    if (line_.dist.size() < 4 || !(L > 0) || driven < 500.0f || seconds <= 0) return std::nullopt;
+    const float speed = driven / seconds;
+    const float left = fuel_distance_left(race_.laps, race_.limit_minutes, crossings, d, L, seconds, speed);
+    if (left < 0) return std::nullopt;
+    PitPlanInput in;
+    in.tail = 1.0f - std::fmod(line_.marker(0).host(), L) / L;
+    // (from the lane too, up to its boxes: over half a lap past the entry it would be the next pass's)
+    // An endurance race is planned some way ahead only: the work grows with the square of it.
+    in.passes = std::clamp(int(std::floor(left / L - in.tail + 0.6f)), 0, 120);
+    in.lap_seconds = L / speed;
+    // The lane: slowing, turning in and out, and its stretch at the pit speed over the same at the race's.
+    const float slow = std::max(line_.marker(-3).host() - line_.marker(1).host(), 0.0f), limit = std::max(field.params(i).pit_speed.host(), 5.0f);
+    in.lane_seconds = in_lane ? 0.0f : 11.0f + 0.8f * std::max(slow / limit - slow / speed, 0.0f);
+    in.fill_rate = float(race_.refuel_rate) * 0.1f;
+    if (need.fuel_on && hooks_.tank && need.fuel_distance.host() > 500.0f && need.fuel_used.host() > 0) {
+        in.fuel = true, in.litres = need.fuel.host(), in.tank = hooks_.tank(i).host();
+        in.lap_litres = need.fuel_used.host() / need.fuel_distance.host() * L;
+    }
+    // The tires: each axle's worst wheel, and its wear a lap since they were fitted.
+    if (need.wear_on && hooks_.wear_curve && need.burst.size() >= axle_.size()) {
+        in.curve = hooks_.wear_curve();
+        in.tread = {in.curve.least, in.curve.least};
+        for (size_t w = 0; w < axle_.size(); ++w) {
+            float& t = in.tread[axle_[w] < 0 ? 1 : 0];
+            t = std::max(t, need.burst[w].host());
+        }
+        float since = driven;
+        for (int k = 0; k < std::min(stops_[i], int(records_[i].size())); ++k) {
+            const StopRecord& r = records_[i][size_t(k)];
+            if (r.front < 0 && r.rear < 0) continue;
+            since = float(crossings - r.lap) * L + d - std::fmod(line_.marker(1).host(), L);
+            break;
+        }
+        if (since > 0.4f * L) {
+            in.tires = true;
+            for (size_t a = 0; a < 2; ++a) in.lap_wear[a] = std::max(in.tread[a] - in.curve.least, 0.0f) / since * L;
+        }
+    }
+    return in;
+}
+
+u16 PitStops::planned_service(PitCar& c, const PitPlanInput& in) const {
+    const PitPlan p = plan_pit_stop(in);
+    u16 service = u16((p.tires ? 0xC0 : 0) | (p.fuel ? 0x100 : 0));
+    if (c.x64C == kStrayed && !p.stop) return 0;
+    if (!service) service = 0xC0; // (asked in with nothing to gain, by an event's own plan: the program's tires)
+    c.x64C = p.fuel ? s16(std::clamp(pit_fill_litres(in, p) * 100.0f, 0.0f, 32000.0f)) : s16(0);
+    return service;
+}
+
 bool PitStops::in_stretch(size_t car, float lap) const {
     if (car >= last_d_.size() || line_.dist.empty()) return false;
     const F L(lap);
     F d = last_d_[car];
     if (d < L * F(0.5f)) d = d + L;
     return !(d < line_.marker(1)) && !(line_.marker(-1) < d);
+}
+
+void PitStops::tell_drivers(Field& field) const {
+    if (!race_.strategy) return;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        const bool save = cars_[i].x64C == kSaving && field.control(i) == 2;
+        field.set_saving(i, save ? kSaveSpeed : 100, save ? kSaveThrottle : 100);
+    }
 }
 
 void PitStops::after(const Session& session, Field& field) {
@@ -172,7 +242,28 @@ void PitStops::after(const Session& session, Field& field) {
         // (SCPS-17001 v1.05's request 0x34D930: none once the race's time limit has passed, or with the race's laps crossed
         // (its crossings less its backward ones, which ours does not keep here: 0); a B-spec car's request takes the stop too)
         if (japan_) need.lap_state = (ls.limit_minutes != 0 && ls.clock_ms >= ls.limit_minutes * 60000u) || (ls.laps != 0 && crossings >= ls.laps) ? 1 : 0;
-        pit_need(c, need);
+        const bool strategy = race_.strategy && control == 2 && line_.dist.size() >= 4;
+        const auto over = [&](F at, F from) { // (as the pass takes the lane's places: past the half lap on, over the line)
+            const F half = L * F(0.5f);
+            const F to = d < half ? d + L : d, was = from < half ? from + L : from;
+            return was < at && at <= to;
+        };
+        if (strategy) {
+            PitCar worn = c; // (the program's mark for the driver, a tire past the limit; not its request)
+            pit_need(worn, need);
+            c.tire_out = worn.tire_out;
+            // Ours: weighed once a lap, just ahead of the entry.
+            if (race_.pits && !(c.flags & 8) && c.x4B2 == 0 && need.lap_state == 0 && crossings > 0 && over(line_.marker(0) - F(40.0f), last_d_[i]))
+                if (std::optional<PitPlanInput> o = outlook(i, session, field, need, false)) {
+                    c.x64C = 0;
+                    o->saving = race_.saving;
+                    const PitPlan plan = plan_pit_stop(*o);
+                    if (plan.stop) c.flags |= 0xC;
+                    else if (plan.save) c.x64C = kSaving;
+                }
+        } else {
+            pit_need(c, need);
+        }
         // The pass (0x359008 → 0x35B060).
         PitInputs in;
         in.d = d, in.d_prev = last_d_[i], in.lap = L;
@@ -201,12 +292,39 @@ void PitStops::after(const Session& session, Field& field) {
         sv.pits_on = race_.pits, sv.lap_state = lap_state, sv.fuel_on = need.fuel_on, sv.control = gt3r::s8(control);
         sv.player_choice = race_.pit_menu;
         if (hooks_.mark) c.pad_state = hooks_.mark(i); // (F +0x62E: a "Passing pit lane" penalty given this step asks the visit)
-        flow_.step(c, in, line_, acts, [&] { return service_of(c, sv); });
+        const s16 fill = c.x64C;
+        flow_.step(c, in, line_, acts, [&] {
+            const u16 program = service_of(c, sv);
+            if (!strategy || !program) return program;
+            const std::optional<PitPlanInput> o = outlook(i, session, field, need, true);
+            return o ? planned_service(c, *o) : program;
+        });
+        if (strategy && c.hold != 0) c.x64C = fill; // (the pass clears a car's wait as it stands)
         if (hooks_.set_mark) hooks_.set_mark(i, c.pad_state);
+        const auto count_stop = [&] { // 0x35AD10
+            if (hooks_.display_event) hooks_.display_event(i, 1);
+            ++stops_[i];
+            auto& rec = records_[i];
+            for (size_t k = 3; k > 0; --k) rec[k] = rec[k - 1];
+            // 0x343B50: the car's lap (less one when F +0x4B2), at least 1
+            const int lap = crossings > 0 ? (c.x4B2 ? crossings - 1 : crossings) : 1;
+            rec[0] = {lap, -1, -1};
+        };
         for (const PitAction& a : acts) {
             switch (a.kind) {
             case PitAction::Enter: // (0x3453A0 also marks the car as asked for the pits)
                 if (field.pit_enter(i)) c.flags |= 8;
+                // Ours: a car that ran onto the lane past where stops are counted (the pass's way out for one against its wall)
+                // still takes the one it needs, its box ahead.
+                if (strategy && !over(line_.marker(0), last_d_[i])) c.x64C = kStrayed;
+                if (strategy && !c.service && lap_state == 0 && c.x64C == kStrayed) {
+                    const F at = d < L * F(0.5f) ? d + L : d;
+                    if (line_.marker(1) < at && at < line_.box_dist(c.box) - F(60.0f))
+                        if (const std::optional<PitPlanInput> o = outlook(i, session, field, need, true)) {
+                            c.service = planned_service(c, *o);
+                            if (c.service) count_stop();
+                        }
+                }
                 break;
             case PitAction::Stop: field.pit_stop(i); break;
             case PitAction::Leave: field.pit_leave(i); break;
@@ -218,16 +336,7 @@ void PitStops::after(const Session& session, Field& field) {
             case PitAction::Heading:
                 if (hooks_.face_box) hooks_.face_box(i, a.value);
                 break;
-            case PitAction::CountStop: { // 0x35AD10
-                if (hooks_.display_event) hooks_.display_event(i, 1);
-                ++stops_[i];
-                auto& rec = records_[i];
-                for (size_t k = 3; k > 0; --k) rec[k] = rec[k - 1];
-                // 0x343B50: the car's lap (less one when F +0x4B2), at least 1
-                const int lap = crossings > 0 ? (c.x4B2 ? crossings - 1 : crossings) : 1;
-                rec[0] = {lap, -1, -1};
-                break;
-            }
+            case PitAction::CountStop: count_stop(); break;
             case PitAction::Recount: // 0x35ADF0 checks the control source at the exit, after any driver change in the pits.
                 if (control != 1 && control != 2 && hooks_.display_event) hooks_.display_event(i, 6);
                 break;
@@ -235,7 +344,10 @@ void PitStops::after(const Session& session, Field& field) {
                 if (hooks_.fuel && hooks_.set_fuel && hooks_.tank) {
                     F fuel = hooks_.fuel(i);
                     F target = hooks_.tank(i);
-                    if (left >= 0) { // (never drawing out what is in it)
+                    if (strategy && c.x64C > 0) {
+                        const F plan(float(c.x64C) * 0.01f);
+                        if (plan < target) target = fuel < plan ? plan : fuel;
+                    } else if (left >= 0) { // (never drawing out what is in it)
                         const F plan(fuel_for(left, per_metre, 1.1f));
                         if (plan < target) target = fuel < plan ? plan : fuel;
                     }
@@ -251,6 +363,7 @@ void PitStops::after(const Session& session, Field& field) {
         if (hooks_.flags) hooks_.flags(i, c.flags);
         last_d_[i] = d, last_lap_[i] = crossings;
     }
+    tell_drivers(field);
 }
 
 } // namespace gt4r::sim::ai

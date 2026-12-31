@@ -43,11 +43,27 @@ Full tank, front share dry to full: S2000 50.0 to 49.2 %, Civic 60.0 to 58.8 %, 
 - Before a lap is driven, litres a metre come from peak power and the spec's fuel rate, times 0.025 full-power seconds a metre. Over six cars on four paved courses the load always covered what was burnt; the estimate ran from 0.86 to 2.2 times the real use, so some cars start heavier than they need.
 - A time limit assumes 70 m/s at the start, then the car's own average.
 - At a stop: what the rest of the race takes at the car's measured rate, a tenth over, never draining what is in it. The pit need no longer asks for fuel the race will not use.
-- Rules revision 1 only; nothing of it is kept in the suspend data, being derived from the session's own state.
+- The above is rules revision 1; nothing of it is kept in the suspend data, being derived from the session's own state.
+
+### The strategy (revision 2)
+
+A deliberate departure from the original, for opponents only (`sim/ai/pit_strategy.*`, `PitStops::outlook`). The program's rule asks for a stop when a tire is past the wear limit or the fuel is short of the next entry, whatever is left of the race, and changes all four tires each time.
+
+- **When:** once a lap, 40 m before the pit entry, the race's rest is compared with a stop here, with one at each later pass, and with none (time lost to worn tires, the way through the lane, the standing). A stop has to gain 1.5 s, or the fuel not reach the next entry with a margin. Fuel and tire stops combine by the same sum. The plan looks at most 120 laps ahead.
+- **What:** tires are kept where fuel alone is sooner done and they last; without wear they are never changed. Fuel is filled for the next stint and a lap, or the race's end; a stop for tires takes on what its 12 s leave time for.
+- **Start load:** full-power seconds a metre are `0.018 (PS / 300)^-0.33 (kg / 1200)^0.21`, half a lap and a third over.
+- **Saving:** a driver takes corners at 95 % and the throttle at 85 % where that spares it a stop to the end.
+- **Strays:** a car that hits the pit lane's wall past the entry still leaves by the lane (the program's way out), but takes the stop there if it gains by one.
+- `PitCar::x64C`, unused for a computer driver, holds the fill, or that it saves or strayed. It was in the suspend data already, so the format is the same.
+- The stop record gets the tires fitted (the Race Monitor's F and R).
+
+Measured with `gt4tool strategy` (headless races of computer drivers). Worn tires cost a lap's share of about `f² + 0.6 r² + 3 max(0, r - f - 0.1)` for the grip `f` and `r` the axles are short of: worn rear tires behind fresher front ones make the drivers spin. The lane costs some 11 s and the slow stretch, before the standing. Against revision 1, a car's race was 6.2 s shorter (standard error 2.2; 50 races on ten courses, 120 cars, none used to tune it) and 15.1 s shorter (3.9; 24 races on four more). Single races vary widely and some are slower.
+
+Tried and left out, gaining nothing beyond the noise: other tire kinds at a stop (-0.35 s, error 0.4) and stopping early behind a slower car (0.2 to 0.5 s slower).
 
 ## 5. Old recordings and the original-program checks
 
-New tank sizes and balance change the simulation, and replays re-run it. The race record keeps a fuel-rules revision and each entry's tank (tag 3): older replays, the disc's demonstrations and `gt4r_diff` use the original rules. Online, the rules apply only when every member's game has the same revision, so a change to the table takes a new one. This is internal, not a player option.
+New tank sizes and balance change the simulation, and replays re-run it. The race record keeps a fuel-rules revision and each entry's tank (tag 3): older replays, the disc's demonstrations and `gt4r_diff` use the original rules. Online, the race runs by the latest revision every member's game knows (a later one than 1 is told behind the rest of the member's record, where an older game stops reading), and by the original rules when any has none; so a change to the table takes a new one. This is internal, not a player option.
 
 Known limit: a replay saved only in the card format (`RPLD`) replays by the original rules, and older builds reading a new record ignore the tag and diverge.
 

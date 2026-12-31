@@ -45,10 +45,11 @@ class KeptStartGrid; // (sim/start_grid.h)
 
 // A car of the session.
 // Ours: the fuel rules a race runs by. A race keeps the revision it was built with (its record, app/world_record.h), so a
-// replay or a suspended race runs as it did. 0 the game's own; 1 each entry's own tank size (Entry::tank_litres).
+// replay or a suspended race runs as it did. 0 the game's own; 1 each entry's own tank size (Entry::tank_litres); 2 the
+// computer drivers' pit strategy as well (sim/ai/pit_strategy.h) and their start load from the measured fuel use.
 // A change to the tank table takes a new revision: online machines each read their own.
-inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1;
-inline constexpr u8 kFuelRulesCurrent = kFuelRulesTanks;
+inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1, kFuelRulesStrategy = 2;
+inline constexpr u8 kFuelRulesCurrent = kFuelRulesStrategy;
 
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)
