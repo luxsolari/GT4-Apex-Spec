@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-31 — The ghost car see-through at night
+
+- Reported: in a practice run at night the ghost does not look like one (Deep Forest, 21:42).
+- By day it is drawn into half of each pixel's samples. At night nearly all light comes from the lamps' pass, which took the ghost for solid scenery: trim, lamps and plate came out solid, painted panels were missing. Same with ray tracing on or off, MSAA or none.
+- Now the pass lights the ghost as a car, by half, and what is behind it by the other half (engine journal). The race hands over the ghost's items marked as a car's, with their last place for motion blur.
+- Its own lamps do not glow. Away from any headlamp or track lamp it is dark, as every car is.
+- `GT4R_RACE` has `ghost=<metres>`: a ghost that far ahead of the player, for pictures; a real one needs a finished lap.
+- Verified: test `ghost_see_through_under_the_lamps` (needs `GT3R_TEST_GPU=1`; it found dots without MSAA that the stills had hidden). Stills: Deep Forest at 13:00, 19:00 and 22:00, ray tracing standard and off, MSAA 2 and 1, two cars, 5 and 22 m ahead; Trial Mountain at 22:00. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it). Not driven; not seen: a real lap's ghost at night, split screen, wet courses. The mirror does not use the lamps' pass and was not looked at.
+- Files: `src/gt4r/app/{race_world,screen_race}.cpp`, `tests/test_ghost_light.cpp`, `engine/gt3r`.
+
 ## 2026-12-31 — No fuel, no fuel settings; the Fuel row in the page's own style
 
 - Asked for: with fuel consumption off, every car at the least fuel and the fuel setting out of use, the same in every mode; the Fuel row on Parts Change/Settings to look like its neighbours.

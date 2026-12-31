@@ -10,7 +10,7 @@
 // first picture (the start's hold is left out then), `paint` the first car's paint, `laps` the
 // race's length, `skill=<arcs>:<braking>:<throttle>` every opponent's skill percents, `limit` a time limit in seconds (no laps then), `penalty` an arcade race's penalty option (0 none, 1 the speed limit, 2 the pit lane) over its row, `auto_after` the step from which the computer drives the player's car, `qualify=1` a Free Qualify's practice of the field, `start` the start: 10 or 8 (a hold of so many seconds with the opening shots),
 // <seconds> (a plain hold), none, rolling, course (the course's own: race/start_rule.h); `view=tv` the course's replay cameras;
-// `eye=x:y:z:tx:ty:tz[:ux:uy:uz]` the view from that eye toward that point (with that up) through the view's own lens; `picture=b:c:s:w` the screen settings (a new game's 3:0:0:0); `driver=0` no drivers in the cars; (GT4R_DEMO_LOG=<n> logs a demonstration's car every n steps); `replay=N` drives
+// `eye=x:y:z:tx:ty:tz[:ux:uy:uz]` the view from that eye toward that point (with that up) through the view's own lens; `picture=b:c:s:w` the screen settings (a new game's 3:0:0:0); `driver=0` no drivers in the cars; `ghost=<metres>` a ghost of the player's car that far ahead of it; (GT4R_DEMO_LOG=<n> logs a demonstration's car every n steps); `replay=N` drives
 // N steps unseen and plays them back through the replay cameras (`photo=1`: Select there opens the photo pause; `check=1` first
 // runs the replay unseen and checks every step's cars' places against the run's, with a log line); `bspec=1` a B-spec run, `pit=1` its car asked into the pits from the start (GT4R_HITCH=<ms>
 // logs every frame longer than that, with the race's work and the present before it); `menus=single_race` the race
@@ -200,6 +200,7 @@ struct Setup {
     RaceWorld::PlayerChoice player; // the gearbox, the aids, the wheel's (`mt=1`, `asm=0`, `tcs=0`; a race of the menus: its choices)
     bool bspec = false;   // `bspec=1`: a B-spec run (the computer drives the player's car; its display and commands)
     int skip = 0;
+    float ghost_ahead = 0; // (GT4R_RACE's `ghost`: a ghost of the player's car that many metres ahead of it; 0 none)
     // `section=1`: the device test's scene (render/device_test.h): after the skipped steps the race runs on, its section
     // measured and played again and again (Race::note_section_step).
     bool section = false;
@@ -361,6 +362,7 @@ Setup setup_from_env() {
         else if (k == "asm") s.player.asm_on = v != "0";
         else if (k == "tcs") s.player.tcs_on = v != "0";
         else if (k == "skip") s.skip = std::max(0, std::atoi(v.c_str()));
+        else if (k == "ghost") s.ghost_ahead = float(std::atof(v.c_str()));
         else if (k == "section") s.section = v != "0";
         else if (k == "paint") s.paint = u32(std::max(0, std::atoi(v.c_str())));
         else if (k == "wing") s.wing = v;
@@ -4351,6 +4353,14 @@ public:
         }
         world_->set_effects_blend(blend ? blend_ : 1.0f);
         if (ghost_now_) world_->set_ghost(blend && ghost_prev_ ? race::blend_states(*ghost_prev_, *ghost_now_, blend_, step_length()) : *ghost_now_, kGhostAlpha);
+        if (setup_.ghost_ahead != 0 && !cars.empty()) {
+            race::CarState g = cars[0];
+            const auto forward = g.forward;
+            const auto move = [&](auto& at) { at.x += forward.x * setup_.ghost_ahead, at.y += forward.y * setup_.ghost_ahead, at.z += forward.z * setup_.ghost_ahead; };
+            move(g.position);
+            for (race::WheelState& w : g.wheels) move(w.center);
+            world_->set_ghost(g, kGhostAlpha);
+        }
         // The racing views' screen settings; the replays' and the B-spec race's their own.
         const bool dive = diving() && (tv_valid_ || pit_shows_ != PitView::None);
         // (0x33F680: the camera manager's own colors, else the course's (Env0 bit 7, at most 235), else the screen settings.

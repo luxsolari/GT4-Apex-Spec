@@ -340,6 +340,7 @@ struct RaceWorld::Impl {
     gt3r::render::ScreenBatch lit; // a time of day's lamp glows (DrawOptions::lights)
     // Each car's body transform the frame before (and whether there is one): the optional passes' motion blur.
     std::vector<render::Mat4> prev_car_body;
+    std::optional<render::Mat4> prev_ghost_body; // the ghost's
     std::vector<u8> prev_car_valid;
     std::vector<std::pair<float, size_t>> near_lamps;
     bool vol_spray_active = false;
@@ -3008,15 +3009,21 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // The ghost (the player's car's model again) among the cars by the same rule, before the cars nearer than it: their glass
     // leaves its depth, and would hide it drawn after them.
     bool ghost_due = ghost_state_ && !cars_hidden_ && !car_visuals_.empty();
+    if (!ghost_due) m.prev_ghost_body.reset();
     const float ghost_at = ghost_due ? render::dot(RVec{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z}, ahead) : 0.0f;
     const auto add_ghost = [&] {
         ghost_due = false;
         const size_t first = m.items.size();
         wear_tires(0);
-        car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &ghost_view);
+        const auto body_items = car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &ghost_view);
         set_lamp(m.items, first, m.ghost_ramp);
         set_ghost_share(m.items, first, ghost_share_, v.frame);
         light_items(m.items, first, m.ghost_light);
+        // A car's to the optional passes too, not scenery (as which the lamps lit its trim and lost its paint). It casts nothing there.
+        if (!cinema_aux_active) return;
+        const render::Mat4 body = car_visuals_[0]->body_matrix(*ghost_state_);
+        body_items.mark_for_lighting(m.items, first, body, m.prev_ghost_body ? &*m.prev_ghost_body : nullptr, false);
+        m.prev_ghost_body = body;
     };
     for (const size_t i : far_to_near(cars, n, ahead)) {
         if (ghost_due && render::dot(RVec{cars[i].position.x, cars[i].position.y, cars[i].position.z}, ahead) < ghost_at) add_ghost();
