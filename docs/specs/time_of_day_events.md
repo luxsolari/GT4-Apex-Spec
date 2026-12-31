@@ -193,7 +193,7 @@ time_speed = 1          ; in-game seconds per race second, 0 to 480
 3. Blend them on the clock, with mirror and reflections.
 4. Event keys, launch and resume, Event creator, `PLAYING.md`.
 5. The disc endurance setting.
-6. Later, separately designed: track light sources.
+6. Track light sources: `track_lights.md`, begun with Trial Mountain and Deep Forest.
 
 ## Headlights and benchmark
 

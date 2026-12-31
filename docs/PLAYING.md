@@ -189,7 +189,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    course looks: the picture darker and tinted by the hour, the cars' lamps lit as on the game's night courses (their headlamps'
    light on the road at the bumper too), the shadows fainter, and no sun after dusk. *Time speed* (Off, Real time, x2, x5, x10, x20,
    x30, x60, x120, x240, x480) moves the clock through the race (Real time: an hour an hour; x60: an hour a minute); a moving clock from the course's own starts at midday. The courses the game
-   draws at night keep their own look. Nothing else changes (no street lights are added; at night the scenery is dark).
+   draws at night keep their own look. Trial Mountain and Deep Forest have lamps
+   along the road after dark (`lights/<course>.ini` in the data folder replaces a course's layout: `docs/specs/track_lights.md`); elsewhere no
+   street lights are added and the scenery is dark at night.
    A replay keeps the time (`time_of_day` track, dawn, ..., night, `time_speed` 0, 1, 2, 5, 10, 20, 30, ..., 480).
    *Fill the grid like Arcade* draws the
    opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them. The race is Arcade's

@@ -1087,9 +1087,33 @@ void keep_blended(scene::Model& m, bool blended) {
         std::erase_if(mesh.primitives, [&](const scene::Primitive& p) { return ((p.flags & scene::kAlphaBlend) != 0) != blended; });
     std::erase_if(m.meshes, [](const scene::Mesh& mesh) { return mesh.primitives.empty(); });
 }
+// GT4R_SKY_PARTS=1 (developer): each part of a sky set, by how it is drawn, where it stands and how much its picture covers.
+void log_sky_parts(scene::Model& m, const std::string& label) {
+    for (const scene::Mesh& mesh : m.meshes)
+        for (const scene::Primitive& p : mesh.primitives) {
+            float lo = 90, hi = -90, near_ = 1e9f, far_ = 0;
+            for (u32 i = p.first_index; i < p.first_index + p.index_count; ++i) {
+                const scene::Vertex& v = mesh.vertices[mesh.indices[i]];
+                const float flat = std::hypot(v.pos[0], v.pos[2]), el = std::atan2(v.pos[1], flat) * 57.2958f, r = std::hypot(flat, v.pos[1]);
+                lo = std::min(lo, el), hi = std::max(hi, el), near_ = std::min(near_, r), far_ = std::max(far_, r);
+            }
+            size_t clear = 0, part = 0, texels = 0;
+            int w = 0, h = 0;
+            if (p.texture >= 0) {
+                const scene::Texture& t = m.textures[size_t(p.texture)];
+                w = t.width, h = t.height, texels = t.rgba.size();
+                for (u32 c : t.rgba) clear += (c >> 24) < 8, part += (c >> 24) >= 8 && (c >> 24) < 120;
+            }
+            LOG_INFO("Sky part %s node %d: flags %08X, %u triangles, %.0f .. %.0f degrees up, %.0f .. %.0f away, texture %d %dx%d, %.0f %% clear, %.0f %% part clear", label.c_str(),
+                     mesh.node, unsigned(p.flags), p.index_count / 3, lo, hi, near_, far_, p.texture, w, h, texels ? 100.0 * double(clear) / double(texels) : 0.0,
+                     texels ? 100.0 * double(part) / double(texels) : 0.0);
+        }
+}
 } // namespace
 
 bool CourseScene::load_time_skies(render::GpuContext& ctx, const std::string& folder, float hour, bool moving) {
+    if (const char* e = SDL_getenv("GT4R_SKY_PARTS"); e && *e == '1')
+        build(ctx, course::kSlotSky, "all", false, false, nullptr, nullptr, false, log_sky_parts);
     scene::Model dome;
     build(ctx, course::kSlotSky, "time_dome", false, false, &dome, nullptr, false, +[](scene::Model& m, const std::string&) { keep_blended(m, false); });
     if (dome.meshes.empty()) return false;
@@ -1103,9 +1127,11 @@ bool CourseScene::load_time_skies(render::GpuContext& ctx, const std::string& fo
         }
         time_skies_[size_t(i)] = std::make_unique<render::GpuModel>(ctx, painted);
     }
+    // (some courses' skies are domes alone, their land all scenery: Trial Mountain, Deep Forest)
     own_skyline_ = build(ctx, course::kSlotSky, "time_skyline", false, false, nullptr, nullptr, false, +[](scene::Model& m, const std::string&) { keep_blended(m, true); });
     sky_hour_ = hour;
-    return own_skyline_ != nullptr;
+    time_skies_on_ = true;
+    return true;
 }
 
 void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, View view,
@@ -1144,6 +1170,7 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
                     items.push_back(it);
                     it.alpha = 1;
                 }
+                if (!own_skyline_) continue;
                 it.model = own_skyline_.get();
                 std::fill_n(it.color_tint, 3, 1.0f);
             }

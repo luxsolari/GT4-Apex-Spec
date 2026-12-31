@@ -3,6 +3,7 @@
 #include <SDL3/SDL_surface.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -44,7 +45,8 @@ SkyBlend sky_blend(float hour) {
 }
 
 namespace {
-constexpr int kWidth = 2048, kHeight = 1024;
+// A texture over half the horizon and up to the zenith gets this size; one over less of the sky, less (size_for).
+constexpr int kFullWidth = 2048, kFullHeight = 1024;
 constexpr float kPi = 3.14159265f;
 
 struct Panorama {
@@ -90,8 +92,8 @@ u32 sample(const Panorama& p, const float d[3], const TimeSky& sky) {
 }
 
 // The primitives that draw texture `index`, rasterised over it: each texel takes the sky in its point's direction.
-void paint(const gt3r::scene::Model& m, int index, const Panorama& p, const TimeSky& sky, std::vector<u32>& out) {
-    std::vector<u8> done(size_t(kWidth) * kHeight, 0);
+void paint(const gt3r::scene::Model& m, int index, const Panorama& p, const TimeSky& sky, int width, int height, std::vector<u32>& out) {
+    std::vector<u8> done(size_t(width) * height, 0);
     for (const gt3r::scene::Mesh& mesh : m.meshes)
         for (const gt3r::scene::Primitive& prim : mesh.primitives) {
             if (prim.texture != index) continue;
@@ -99,12 +101,12 @@ void paint(const gt3r::scene::Model& m, int index, const Panorama& p, const Time
                 const gt3r::scene::Vertex* v[3];
                 for (int k = 0; k < 3; ++k) v[k] = &mesh.vertices[mesh.indices[i + u32(k)]];
                 float tx[3], ty[3];
-                for (int k = 0; k < 3; ++k) tx[k] = v[k]->uv[0] * kWidth, ty[k] = v[k]->uv[1] * kHeight;
+                for (int k = 0; k < 3; ++k) tx[k] = v[k]->uv[0] * width, ty[k] = v[k]->uv[1] * height;
                 const float ax = tx[1] - tx[0], ay = ty[1] - ty[0], bx = tx[2] - tx[0], by = ty[2] - ty[0];
                 const float det = ax * by - bx * ay;
                 if (std::fabs(det) < 1e-6f) continue;
-                const int x0 = std::max(int(std::floor(std::min({tx[0], tx[1], tx[2]}) - 1)), 0), x1 = std::min(int(std::ceil(std::max({tx[0], tx[1], tx[2]}) + 1)), kWidth);
-                const int y0 = std::max(int(std::floor(std::min({ty[0], ty[1], ty[2]}) - 1)), 0), y1 = std::min(int(std::ceil(std::max({ty[0], ty[1], ty[2]}) + 1)), kHeight);
+                const int x0 = std::max(int(std::floor(std::min({tx[0], tx[1], tx[2]}) - 1)), 0), x1 = std::min(int(std::ceil(std::max({tx[0], tx[1], tx[2]}) + 1)), width);
+                const int y0 = std::max(int(std::floor(std::min({ty[0], ty[1], ty[2]}) - 1)), 0), y1 = std::min(int(std::ceil(std::max({ty[0], ty[1], ty[2]}) + 1)), height);
                 for (int y = y0; y < y1; ++y)
                     for (int x = x0; x < x1; ++x) {
                         const float dx = float(x) + 0.5f - tx[0], dy = float(y) + 0.5f - ty[0];
@@ -112,20 +114,60 @@ void paint(const gt3r::scene::Model& m, int index, const Panorama& p, const Time
                         if (l0 < -0.02f || l1 < -0.02f || l2 < -0.02f) continue;
                         float d[3];
                         for (int k = 0; k < 3; ++k) d[k] = l0 * v[0]->pos[k] + l1 * v[1]->pos[k] + l2 * v[2]->pos[k];
-                        const size_t at = size_t(y) * kWidth + size_t(x);
+                        const size_t at = size_t(y) * width + size_t(x);
                         out[at] = sample(p, d, sky), done[at] = 1;
                     }
             }
         }
     // Texels no triangle covers take the nearest covered one above or below.
     for (const int step : {1, -1})
-        for (int n = 1; n < kHeight; ++n) {
-            const int y = step > 0 ? n : kHeight - 1 - n;
-            for (int x = 0; x < kWidth; ++x) {
-                const size_t at = size_t(y) * kWidth + size_t(x), from = size_t(y - step) * kWidth + size_t(x);
+        for (int n = 1; n < height; ++n) {
+            const int y = step > 0 ? n : height - 1 - n;
+            for (int x = 0; x < width; ++x) {
+                const size_t at = size_t(y) * width + size_t(x), from = size_t(y - step) * width + size_t(x);
                 if (!done[at] && done[from]) out[at] = out[from], done[at] = 1;
             }
         }
+}
+
+// The part of the sky the primitives of texture `index` show: how far round and how far up, and its highest point (radians).
+struct Extent {
+    float round = 0, up = 0, top = -kPi / 2;
+};
+Extent extent_of(const gt3r::scene::Model& m, int index) {
+    constexpr int kSteps = 32;
+    std::array<bool, kSteps> seen{};
+    float lo = kPi / 2, hi = -kPi / 2;
+    for (const gt3r::scene::Mesh& mesh : m.meshes)
+        for (const gt3r::scene::Primitive& prim : mesh.primitives) {
+            if (prim.texture != index) continue;
+            for (u32 i = prim.first_index; i + 2 < prim.first_index + prim.index_count; i += 3) {
+                float mid[2] = {0, 0}, from = 0, to = 0;
+                for (u32 k = 0; k < 3; ++k) {
+                    const auto& v = mesh.vertices[mesh.indices[i + k]].pos;
+                    mid[0] += v[0], mid[1] += v[2];
+                    const float el = std::atan2(v[1], std::hypot(v[0], v[2]));
+                    lo = std::min(lo, el), hi = std::max(hi, el);
+                }
+                const float az = std::atan2(mid[1], mid[0]);
+                for (u32 k = 0; k < 3; ++k) {
+                    const auto& v = mesh.vertices[mesh.indices[i + k]].pos;
+                    if (std::hypot(v[0], v[2]) < 1e-3f * std::fabs(v[1])) continue; // (the zenith faces every way)
+                    const float off = std::remainder(std::atan2(v[2], v[0]) - az, 2 * kPi);
+                    from = std::min(from, off), to = std::max(to, off);
+                }
+                const float step = 2 * kPi / float(kSteps);
+                for (float a = from + step / 2; a < to; a += step) seen[size_t(std::floor((az + a + 4 * kPi) / step)) % kSteps] = true;
+            }
+        }
+    return {2 * kPi * float(std::count(seen.begin(), seen.end(), true)) / float(kSteps), std::max(hi - lo, 0.0f), hi};
+}
+
+// The smallest power of two at `full`'s density for `part` of what `full` shows, at least 256.
+int size_for(int full, float part) {
+    int n = 256;
+    while (n < full && float(n) < part * float(full)) n *= 2;
+    return n;
 }
 } // namespace
 
@@ -136,15 +178,20 @@ bool paint_sky(gt3r::scene::Model& dome, const std::string& folder, const TimeSk
     for (const gt3r::scene::Mesh& mesh : dome.meshes)
         for (const gt3r::scene::Primitive& prim : mesh.primitives)
             if (prim.texture >= 0 && std::find(named.begin(), named.end(), prim.texture) == named.end()) named.push_back(prim.texture);
+    bool painted = false;
     for (const int index : named) {
-        std::vector<u32> pixels(size_t(kWidth) * kHeight, 0xFF000000u);
-        paint(dome, index, p, sky, pixels);
+        const Extent e = extent_of(dome, index);
+        if (e.top < 0) continue; // (ground under the horizon: the course's own)
+        const int width = size_for(kFullWidth, 0.95f * e.round / kPi), height = size_for(kFullHeight, 0.95f * e.up / (kPi / 2));
+        std::vector<u32> pixels(size_t(width) * height, 0xFF000000u);
+        paint(dome, index, p, sky, width, height, pixels);
         gt3r::scene::Texture& t = dome.textures[size_t(index)];
-        t.width = kWidth, t.height = kHeight;
+        t.width = width, t.height = height;
         t.rgba = std::move(pixels);
         t.clamp_u = t.clamp_v = true; // (each texture is part of the dome: its edges' neighbours are not its opposite edges)
+        painted = true;
     }
-    return !named.empty();
+    return painted;
 }
 
 } // namespace gt4r::race

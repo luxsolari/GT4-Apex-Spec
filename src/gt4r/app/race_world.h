@@ -731,6 +731,8 @@ public:
     // The time of day's look now (ours), none without one.
     std::optional<race::TimeLook> time_look() const;
     bool tints_by_item() const; // (a time's skies: the hour colours each item but the sky, not the finished picture)
+    float track_lamp_level() const;
+    void add_track_posts(std::vector<gt3r::render::DrawItem>& items) const;
     float clock_hour() const;
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.

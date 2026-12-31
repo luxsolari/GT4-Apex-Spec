@@ -109,7 +109,7 @@ public:
     // reflections'. False: the course keeps its own sky.
     bool load_time_skies(render::GpuContext& ctx, const std::string& folder, float hour, bool moving);
     void set_sky_hour(float hour) { sky_hour_ = hour; }
-    bool has_time_skies() const { return own_skyline_ != nullptr; }
+    bool has_time_skies() const { return time_skies_on_; }
     bool is_course_sky(const render::GpuModel* m) const { return m && m == sky_.get(); }
     bool is_sky(const render::GpuModel* m) const {
         for (const auto& s : time_skies_)
@@ -267,7 +267,8 @@ private:
     float reflection_gain_ = 1;
     std::unique_ptr<render::GpuModel> reflection_sky_;
     std::array<std::unique_ptr<render::GpuModel>, kTimeSkyCount> time_skies_;
-    std::unique_ptr<render::GpuModel> own_skyline_; // the course's sky's blended parts, over a time's sky
+    bool time_skies_on_ = false;
+    std::unique_ptr<render::GpuModel> own_skyline_; // the course's sky's blended parts, over a time's sky (null: it has none)
     float sky_hour_ = 12;
     std::unique_ptr<render::GpuModel> scenery_, line_, after_, backdrop_, sky_, mirror_sky_, env_scenery_, env_sky_;
     std::array<std::unique_ptr<render::GpuModel>, 4> env_highlight_models_;

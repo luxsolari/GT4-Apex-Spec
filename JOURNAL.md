@@ -1,5 +1,16 @@
 # Journal
 
+## 2026-12-31 — Trial Mountain and Deep Forest at night: skies, trackside lamps, road paint
+
+- Skies: both tracks' skies are a dome without a separate skyline, which the hour's skies refused; they now paint it, each dome texture sized by the part of the sky it shows. Without installed skies the hour's color goes on each item, not over the finished picture, which had blacked out the headlamps' light.
+- Lamps along the course (`docs/specs/track_lights.md`, the recipe for further tracks): a layout names stretches by the distance along the lap; positions follow from the road, walls and scenery. 116 lamps on Trial Mountain, 97 on Deep Forest, tunnels included. Both use one line so far: every 55 m, outside of the bends.
+- Full lighting takes 48 lights, three a car: 16 are kept for the course, and the cars farthest from the followed one give theirs up.
+- Lane lines and kerbs were gone at night (reported from stills): full lighting's record of surface colors left out blended layers. Fixed in the engine (`cinema_aux_decal.frag`).
+- Pitfalls: the course's checkpoints start mid-lap and reach 26 m a side, so they are not the road's edges. `IniDocument` joins sections of one name: stretches need names of their own (`[run pits]`). A new test file needs two builds with Visual Studio; the first only regenerates the project and reports success.
+- Verified: stills of both tracks at 22:00, 19:00, 06:00 and 12:00, reversed, with 20 cars, without skies; two loads with other cars and hours put every lamp in the same place; frame time with and without lamps alike (about 4.4 ms median); `tests/test_track_lights.cpp`.
+- Open: judged from stills, not driven; mirror, split screen and wet races not looked at; pit straights have no lighting of their own; other courses have no layout.
+- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/time_sky.cpp`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.{h,cpp}`, engine `cinema_pass.{h,cpp}`.
+
 ## 2026-12-31 — Tire wear percent counted from new
 
 - What: the percent beside each wheel read 0 % for as long as the wheel was blue. It is now the way from a new tire to the wear's greatest: 0 % new, 11 % where blue turns green on the usual curve, 100 % at the greatest wear.
