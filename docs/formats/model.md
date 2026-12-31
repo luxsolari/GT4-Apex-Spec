@@ -456,13 +456,27 @@ detail goes first when frames are slow, and the resolution rises once the cars n
 screen, the mirror, photo mode and a VR headset keep the game's rule (the free photo mode every car at level 0, a wet
 road's reflection too).
 
+**Tires by compound** (ours; with showroom wheels in races on). The disc has one tire picture a car (256x128, 55 of them, most
+of a family "GRAN TURISMO DEF-01" to "RSD-01"), whatever is fitted. `race/tire_pictures.h` draws thirteen after that family,
+one for each tire kind (`sim::tire_kind`), 1024x512: a tread of its own and on the sidewall the tire's name and its compound,
+grey on road tires, white on sports tires, and on slicks orange, white, yellow, red and purple from super hard to super soft.
+Each is laid out like a mod car's tire picture, two of them round the tire, with a second one smeared round it for a wheel
+turning fast. A car keeps its own picture where a mod gives it one, where its tire set is not the common shape of 432
+vertices (the first cars, the Tank Car, the Caterham Seven Fire Blade), in the menus and in Prologue. A car sold on white-wall
+tires (sidewall rows brighter than 62 in at least a tenth of the picture) has the white band on road compounds.
+The kinds are the equipment's, then the pits' (`RaceWorld::drawn_tires`; online, those the car's owner fitted). One visual
+draws every car of its model, so it is put on each car's tires just before that car is drawn (`CarVisual::set_tires`): the
+other compounds are the same models in another picture (`render::GpuModel`'s constructor from a `shape`). The stop fits the
+new tires just before the wheels come off: with the crew out the car, and then the wheels taken off, keep the old markings.
+
 **Showroom wheels in races** (ours; `[video] showroom_wheels`, Settings → Display → Showroom wheels in races): level 0's wheels
 and tires are the showroom model's (`car/menu/<model>`: its wheel set's four models and its tire sets, reshaped for the
 car's tire size as the race's are), a fitted wheel's `wheel/menu/<label>` (the race's `wheel/lod/<label>` when it has
 none), on the race body and in the same places; level 1 keeps them down to half the size on screen at which
 the body leaves level 0 (back at 0.6 of it, so they do not flicker), and the far level has the race's
-(`CarVisual::Options::showroom_car`, `showroom_wheel`). The showroom tire's picture, made for the menus' lights, is
-brightened with its lettering and tread brought out (`bring_out_tire`). The showroom rim has no turning picture: while the race would show
+(`CarVisual::Options::showroom_car`, `showroom_wheel`). The tires show the fitted
+compound (below); a showroom tire that keeps its own picture, made for the menus' lights, is brightened with its lettering
+and tread brought out (`bring_out_tire`). The showroom rim has no turning picture: while the race would show
 the turning one, it is drawn as copies of itself turned back about its axle over the last step's turn
 (`render::DrawItem::spin_turn`, with its filter's mask from the rim's disc and the tire's inner ring), plain where the
 renderer has no such copies (OpenGL ES). Phones and tablets draw half as many copies at every size on screen

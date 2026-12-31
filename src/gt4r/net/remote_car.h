@@ -62,9 +62,13 @@ public:
     void add_service(const std::vector<ServiceEvent>& events, s64 clock);
     // A pit stop's tire change on the prediction (Tires, Grips: sim/ai/pit_tire_change.h's hooks on its one-car session, car
     // 0). Without them those two events are not applied.
-    void set_tire_change(std::function<void(u8 front, u8 rear, u8 axles)> tires, std::function<void(u8 axles)> grips) {
-        change_tires_ = std::move(tires), retune_tires_ = std::move(grips);
+    // `fitted`: the kinds on it, front and rear.
+    void set_tire_change(std::function<void(u8 front, u8 rear, u8 axles)> tires, std::function<void(u8 axles)> grips,
+                         std::function<std::pair<int, int>()> fitted = {}) {
+        change_tires_ = std::move(tires), retune_tires_ = std::move(grips), fitted_ = std::move(fitted);
     }
+    // The tire kinds on the car as its owner's stops left it; -1: not known.
+    std::pair<int, int> fitted_tires() const { return fitted_ ? fitted_() : std::pair<int, int>{-1, -1}; }
     sim::Session* car() { return car_.get(); }
     // The car as its owner last sent it (its newest state's), and that state's clock.
     const sim::Session::Memory* base() const { return have_ ? base_.get() : nullptr; }
@@ -112,6 +116,7 @@ private:
     s64 cursor_ = std::numeric_limits<s64>::min(); // the moment up to which the car on its session has them
     std::function<void(u8, u8, u8)> change_tires_;
     std::function<void(u8)> retune_tires_;
+    std::function<std::pair<int, int>()> fitted_;
     struct Past {
         CarSnapshot state;
         std::shared_ptr<const sim::Session::Memory> car; // the base it made

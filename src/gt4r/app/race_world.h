@@ -412,6 +412,10 @@ public:
     // (0x4076E0 by 0x441300), and the kind fitted.
     std::vector<int> pit_tire_kinds(size_t car, int axle) const;
     int fitted_tire(size_t car, int axle) const;
+    // The kinds a car is drawn on, front and rear: those its owner's machine fitted (set_owners_tires), else the pits' record,
+    // else its equipment's.
+    std::pair<int, int> drawn_tires(size_t car) const;
+    void set_owners_tires(size_t car, int front, int rear);
     // The choice (0x35BF08): tire kinds (0xFF none), fuel.
     void pit_choose(size_t car, u8 front, u8 rear, bool fuel) {
         const LogScope log(*this, race::LogOp::PitChoose, {s32(car), front, rear, fuel});
@@ -821,6 +825,15 @@ private:
     // Every car at its nearest level in every view, the mirror and a wet road's reflection too: the free photo mode's, and
     // [video] car_detail = full's.
     bool all_nearest() const;
+    void hold_tires();
+    // The car's visual on its tires (drawn_tires), before it is drawn. The stop fits the new ones as it begins (its 645th step
+    // from its end): with the crew out the car keeps the old ones' pictures until its wheels come off.
+    enum class Worn { Car, TakenOff, Fresh }; // the car's own wheels; the crew's: the old ones, the new ones
+    void wear_tires(size_t car, Worn wheels = Worn::Car);
+    struct WornTires {
+        std::pair<int, int> now{-1, -1}, before{-1, -1};
+    };
+    std::vector<WornTires> worn_tires_; // by car
 
     App& app_;
     WorldSetup setup_;
@@ -843,6 +856,7 @@ private:
     std::vector<u8> left_pits_;               // each car's pit-exit START event in the last step (left_pits)
     std::vector<u8> pitted_;                  // each car's stop was counted in the last step (pitted)
     std::vector<u8> pit_asked_;               // each car's choice was already asked at the last look (pit_offer)
+    std::vector<std::pair<int, int>> equipped_tires_, owners_tires_; // by entry (drawn_tires); -1: none
     std::function<std::pair<int, int>(size_t)> tires_fitted_; // (their hook: the kinds on the car)
     std::shared_ptr<const sim::Program> program_; // (what their tire change reads)
     bool service_on_ = false;                 // the service of the cars run here noted (note_service)

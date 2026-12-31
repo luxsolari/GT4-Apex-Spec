@@ -113,12 +113,16 @@ void NetField::set_tire_change(const std::function<void(sim::Session& solo, Remo
         if (!run_here(i) && make && cars_[i].remote.car()) make(*cars_[i].remote.car(), cars_[i].remote);
 }
 
+std::pair<int, int> NetField::fitted_tires(size_t car) const {
+    return car < cars_.size() && !cars_[car].info.ours && car != ours_ ? cars_[car].remote.fitted_tires() : std::pair<int, int>{-1, -1};
+}
+
 std::function<void(sim::Session& solo, RemoteCar& car)> tire_change_on(db::SpecDb& db, const sim::Program& program, sim::FileReader read) {
     return [&db, &program, read = std::move(read)](sim::Session& solo, RemoteCar& car) {
         sim::ai::PitHooks h;
         sim::ai::add_tire_change(h, solo, db, program, read);
         car.set_tire_change([f = h.change_tires](u8 front, u8 rear, u8 axles) { f(0, front, rear, axles); },
-                            [f = h.retune_tires](u8 axles) { f(0, axles); });
+                            [f = h.retune_tires](u8 axles) { f(0, axles); }, [f = h.tires] { return f(0); });
     };
 }
 

@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -191,6 +192,9 @@ public:
         // A race's light: every rim's highlight layers clamped (car_visual.cpp clamp_rim_highlights), the race's wheels, a
         // fitted or mod .glb rim and the showroom wheels alike, not the menus' (whose light the layers were made for).
         bool clamp_rim_highlights = false;
+        // The tire kinds fitted front and rear (sim::tire_kind), with `showroom_car`: the tires wear their compound's picture
+        // (race/tire_pictures.h) in place of the car's own. -1: the car's own.
+        std::array<int, 2> tires{-1, -1};
     };
     // `car_file`: car/lod/<model>; `pat`: the paint file next to it when the car file has none
     // inside. Throws FormatError.
@@ -199,6 +203,10 @@ public:
     // constructor reads too (car_visual_prologue.cpp): `paint` is then its body's paint variant.
     static bool is_gt3_car(ByteSpan car_file);
     ~CarVisual();
+    // The tires fitted now, for what is drawn from here on (one visual draws every car of its kind: set before each). On
+    // the thread that draws. Nothing on a car with tires of its own (compound_tires).
+    void set_tires(int front, int rear);
+    bool compound_tires() const { return compound_tires_; }
     // The same made away from the thread that owns the GPU (the menus load a car while they go
     // on drawing): the models are built and kept; upload() sends them to the GPU on its thread
     // before the car is drawn. Throws FormatError.
@@ -456,6 +464,20 @@ private:
     // blur's filter (render::DrawItem::spin_mask_shape) for the face on the -x side [0] and the +x side [1].
     std::array<std::unique_ptr<render::GpuModel>, 4> showroom_wheels_;
     std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> spin_masks_;
+    // Tires by compound (Options::tires). The wheels' models are made on tire_made_; tire_skins_ has them on the other
+    // kinds fitted since, by the model and the kind. tire_slots_: where in each model the tire's picture is.
+    struct TireSlot {
+        const std::unique_ptr<render::GpuModel>* model = nullptr;
+        int axle = 0;
+        size_t texture = 0;
+        bool turning = false;
+    };
+    std::vector<TireSlot> tire_slots_;
+    std::map<std::pair<const render::GpuModel*, int>, std::unique_ptr<render::GpuModel>> tire_skins_;
+    std::array<int, 2> tire_made_{-1, -1}, tires_{-1, -1};
+    bool compound_tires_ = false, white_walls_ = false;
+    // A wheel's model on the tire fitted now.
+    const render::GpuModel* worn(const std::unique_ptr<render::GpuModel>& model, size_t wheel) const;
     // Their rims' discs (in the wheel's frame): where rim_hidden looks for a sight line.
     std::array<gt3r::race::RimDisc, 4> rim_discs_;
     gt3r::race::Occluder rim_cover_; // body_cover: what may hide them (when distinct from occluder_)

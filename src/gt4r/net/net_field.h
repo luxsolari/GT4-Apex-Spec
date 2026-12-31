@@ -46,6 +46,8 @@ public:
     // The pit stop's tire change on the other cars' predictions: `make` gives each its hooks (RemoteCar::set_tire_change) on
     // its one-car session (tire_change_on: the program's, sim/ai/pit_tire_change.h).
     void set_tire_change(const std::function<void(sim::Session& solo, RemoteCar& car)>& make);
+    // The tire kinds on another player's car, front and rear, by its stops; -1: ours, or not known.
+    std::pair<int, int> fitted_tires(size_t car) const;
 
     // The hits of the last step between a car run here (`from`) and another's: for that car's owner (the impulse his car took).
     struct Sent {

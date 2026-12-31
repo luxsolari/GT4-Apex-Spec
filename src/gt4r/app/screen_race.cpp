@@ -2506,6 +2506,9 @@ public:
         }
         net_->set_progress(along, world_->lap_length());
         if (const net::NetField* f = net_->field())
+            for (size_t i = 0; i < world_->car_count(); ++i)
+                if (const auto t = f->fitted_tires(i); t.first >= 0) world_->set_owners_tires(i, t.first, t.second);
+        if (const net::NetField* f = net_->field())
             for (size_t i = 1; i < f->size(); ++i) world_->set_car_alpha(i, f->ghost(i) ? 0.5f : 1.0f);
         // What our car's pit stop did outside its state, by the race's clock (before the step: its start's; after it: its end's).
         for (const RaceWorld::ServiceNote& n : world_->take_service())

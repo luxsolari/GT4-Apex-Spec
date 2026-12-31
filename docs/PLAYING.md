@@ -464,7 +464,9 @@ shows which renderer the app chose.
   lightning and storm light of mod courses that ask for them, "Mod courses" below): Full (as the course asks), Reduced
   (fewer raindrops, less work for the GPU) or Off (no rain, no flashes, no thunder, the course's own light), Automatic by
   default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
-  more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
+  more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus, the tires with the tread
+  and the name of the compound fitted, on slicks in its color: super hard orange, hard white, medium yellow, soft red, super
+  soft purple; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 
   The 90 and 120 fps targets appear when the display offers the corresponding refresh rate at its current

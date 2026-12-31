@@ -1,5 +1,17 @@
 # Journal
 
+## 2026-12-31 — Tires show the compound fitted
+
+- Asked for: markings that match the fitted compound, and reworked tire textures for each type. The disc has one picture a car, so thirteen are drawn in code (`race/tire_pictures`): Economy, Comfort, Road, Sports Hard/Medium/Soft, Racing Super Hard to Super Soft, Dirt, Snow. Each has its own tread and its name on the sidewall; the slicks are told apart by color.
+- They follow the equipment, the pit stops (front and rear apart) and, online, the other players' stops. Two cars of one model can be on different compounds. With the crew out, the wheels taken off keep the old name and the new ones carry the new one.
+- All compounds are made and uploaded as the race loads, in 60 to 76 ms, so a stop does not hitch for them.
+- Consequence: cars whose disc tires carry a maker's name (Michelin, Bridgestone and others) show the game's own family instead. The first cars, the Tank Car and the Caterham Seven Fire Blade keep theirs, as do mod cars with a tire picture.
+- Pitfalls: the rim covers the lowest part of the sidewall, about row 430 of 512 on; a white band drawn there did not show. The stop fits the tires one frame before the wheels come off (its 645th step from the end), not as the car leaves.
+- Verified: test `tire_pictures_by_compound`; stills of all kinds but Comfort and Snow at Trial Mountain by day, some at night, Snow at Chamonix; five cars of one model on five compounds; a pit stop from Road to Economy in front and Comfort behind; the log of quick races on dirt, snow and tarmac (each car's compound is logged as the race loads). 20 cars, two runs each: 6.2 ms a frame before and after. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it).
+- Found, not fixed: the scripted quick race (`GT4R_QUICKRACE`) crashes on a car label the disc does not have. The build before this work does too.
+- Open: only with showroom wheels in races on. A film replay (states alone) shows the tires the race ended on. Online, split screen and the mirror were not looked at; the online part has no test. Judged from stills, not driven.
+- Files: `src/gt4r/race/{tire_pictures,car_visual,pit_scene}.{h,cpp}`, `src/gt4r/app/{race_world,screen_race}.*`, `src/gt4r/net/{remote_car.h,net_field.*}`, `tests/test_tire_pictures.cpp`, `docs/formats/model.md`; engine `render/gpu_model`.
+
 ## 2026-12-31 — After the Trial Mountain playtest: pits, tail lamps, night paint, wheels, tires
 
 - Pits, "cars crash into stopped cars": six fixed boxes were shared by the whole field. This fork had boxes for half the field and a queue; they were dropped for upstream's in the merge of 2026-12-30, which brought the collisions. Back, 16 m apart instead of 7.75 where there is room, with free boxes given out on arrival, drivers that brake for each other in the pits, and late turning in past a taken box. 20 cars sent in on one lap, Trial Mountain: 186 contacts and 4184 steps reversing before, none after (`docs/specs/ai.md`, "A larger field's pits").

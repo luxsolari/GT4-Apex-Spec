@@ -78,6 +78,7 @@ public:
     // The crew of a car and the wheels they have, in course space.
     struct Wheel {
         int wheel = 0;
+        bool fresh = false; // the new one, not the one that was on the car
         render::Mat4 frame; // the hub's frame (the model as a left wheel, its outer face at -x)
     };
     void add_items(std::vector<render::DrawItem>& items, std::vector<Wheel>& wheels, size_t car);

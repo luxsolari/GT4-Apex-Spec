@@ -1,4 +1,5 @@
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/tire_pictures.h"
 #include "gt4r/race/car_lods.h"
 
 #include "base/log.h"
@@ -324,12 +325,19 @@ void wear_tire_picture(scene::Model& tire, const scene::Texture* picture) {
     }
 }
 
+void lift_tire_material(scene::Model& tire) {
+    constexpr float kDiffuse = 0.45f, kAmbient = 0.7f;
+    for (scene::Mesh& mesh : tire.meshes)
+        for (scene::Primitive& p : mesh.primitives)
+            for (int c = 0; c < 3; ++c) p.material.diffuse[c] = std::max(p.material.diffuse[c], kDiffuse), p.material.ambient[c] = std::max(p.material.ambient[c], kAmbient);
+}
+
 // A tire of a car with showroom wheels (ours), its own picture brought out. The disc's are lettered and treaded, a road
 // tire's maker, a slick's "GRAN TURISMO RSD-01" and its wear holes, but at an eighth of full brightness under a material
 // that returns 0.15 to 0.4 of the light: in a race's light a flat black ring. Round the tire a row of the picture is one
 // ring of rubber: what stands off its middle value is the marking there, set further off it.
 void bring_out_tire(scene::Model& tire) {
-    constexpr float kRubber = 1.15f, kMarks = 2.0f, kDiffuse = 0.45f, kAmbient = 0.7f;
+    constexpr float kRubber = 1.15f, kMarks = 2.0f;
     for (scene::Texture& t : tire.textures) {
         if (t.rgba.size() < size_t(t.width) * t.height || !t.width) continue;
         std::vector<u32> px(t.rgba.begin(), t.rgba.end());
@@ -353,9 +361,53 @@ void bring_out_tire(scene::Model& tire) {
         }
         t.rgba = std::move(px);
     }
-    for (scene::Mesh& mesh : tire.meshes)
-        for (scene::Primitive& p : mesh.primitives)
-            for (int c = 0; c < 3; ++c) p.material.diffuse[c] = std::max(p.material.diffuse[c], kDiffuse), p.material.ambient[c] = std::max(p.material.ambient[c], kAmbient);
+    lift_tire_material(tire);
+}
+
+// The tire of a car with showroom wheels in its compound's picture (tire_pictures.h) in place of its own: laid out by rows,
+// two pictures round it (the sets have one or two).
+const char* const kTireStill = "compound tire", * const kTireTurning = "compound tire, turning";
+
+void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall) {
+    std::set<int> lods;
+    for (const scene::Mesh& mesh : tire.meshes) lods.insert(mesh.lod);
+    for (const int lod : lods) {
+        lay_out_tire_rows(tire, lod);
+        float u0 = 1e9f, u1 = -1e9f;
+        for (const scene::Mesh& mesh : tire.meshes)
+            if (mesh.lod == lod)
+                for (const scene::Vertex& v : mesh.vertices) u0 = std::min(u0, v.uv[0]), u1 = std::max(u1, v.uv[0]);
+        const float round = std::round(u1 - u0);
+        if (round < 1) continue;
+        for (scene::Mesh& mesh : tire.meshes)
+            if (mesh.lod == lod)
+                for (scene::Vertex& v : mesh.vertices) v.uv[0] *= 2 / round;
+    }
+    const std::shared_ptr<const scene::Texture> picture = tire_picture(kind, turning, white_wall);
+    for (scene::Texture& t : tire.textures) t = *picture, t.name = turning ? kTireTurning : kTireStill;
+    lift_tire_material(tire);
+}
+
+// The tire set's shape is the one nearly every car has (432 vertices, one or two pictures round it); not the wooden and wire
+// wheels' of the first cars, nor a kart's or a tricycle's, which keep their own pictures. `white`: its sidewall has a white band.
+bool common_tire(const scene::Model& tire, bool& white) {
+    size_t vertices = 0;
+    float u0 = 1e9f, u1 = -1e9f;
+    for (const scene::Mesh& mesh : tire.meshes)
+        for (const scene::Vertex& v : mesh.vertices) ++vertices, u0 = std::min(u0, v.uv[0]), u1 = std::max(u1, v.uv[0]);
+    if (vertices != 432 || u0 < -0.01f || (std::fabs(u1 - 1) > 0.01f && std::fabs(u1 - 2) > 0.01f)) return false;
+    for (const scene::Texture& t : tire.textures) {
+        if (!t.width || t.rgba.size() < size_t(t.width) * t.height) continue;
+        u32 rows = 0;
+        for (u32 y = t.height / 2; y < t.height; ++y) {
+            u64 sum = 0;
+            for (u32 x = 0; x < t.width; ++x)
+                for (int c = 0; c < 3; ++c) sum += (t.rgba[size_t(y) * t.width + x] >> (8 * c)) & 255;
+            rows += sum >= u64(62) * 3 * t.width; // (rubber is under 50: the disc's tires are drawn dark)
+        }
+        white |= rows * 10 >= t.height;
+    }
+    return true;
 }
 
 // A model put together from several decodes of a set (its levels of detail, its lit and unlit lamps) holds the set's
@@ -1376,6 +1428,21 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     // (each axle's, still and turning)
     std::array<std::array<std::shared_ptr<const scene::Texture>, 2>, 2> mod_tire{};
     if (mod) mod_tire = {mod->tire_pictures(0), mod->tire_pictures(1)};
+    // Tires by compound: decided on the showroom tires, for every level.
+    if (opt.tires[0] >= 0 && opt.tires[1] >= 0 && car::CarFile::is_car(opt.showroom_car)) try {
+            const car::CarFile mc = car::CarFile::parse(opt.showroom_car);
+            bool common = mc.tire[0] || mc.tire[1], white = false;
+            for (const u32 at : {mc.tire[0], mc.tire[1]})
+                if (common && at) {
+                    mdls::Options o;
+                    o.scene.resolve_callbacks = true;
+                    common = common_tire(mdls::build_model(opt.showroom_car.subspan(at), o), white);
+                }
+            compound_tires_ = common && !mod_tire[0][0] && !mod_tire[1][0], white_walls_ = white;
+            if (compound_tires_) tire_made_ = tires_ = opt.tires;
+        } catch (const std::exception& e) {
+            LOG_WARN("Car %s: its tires keep their own pictures: %s", name.c_str(), e.what());
+        }
     // Wheels and tires, still and turning. Both sets are in units of the rim's radius, modelled
     // as a left wheel with the outer face at x = 0.
     if (axle_models(0) || axle_models(1)) {
@@ -1402,7 +1469,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][size_t(turning)].get());
-                    if (!mod_tire[size_t(axle)][size_t(turning)] && !opt.showroom_car.empty()) bring_out_tire(tire); // (as the near one it takes over from)
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], turning != 0, white_walls_);
+                    else if (!mod_tire[size_t(axle)][size_t(turning)] && !opt.showroom_car.empty()) bring_out_tire(tire); // (as the near one it takes over from)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     tire_of[size_t(turning)] = std::move(tire);
                 }
@@ -1563,7 +1631,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][0].get());
-                    if (!mod_tire[size_t(axle)][0]) bring_out_tire(tire); // (a mod's picture is as its maker wants it)
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], false, white_walls_);
+                    else if (!mod_tire[size_t(axle)][0]) bring_out_tire(tire); // (a mod's picture is as its maker wants it)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
                 {
@@ -1837,8 +1906,40 @@ void CarVisual::to_gpu(std::unique_ptr<render::GpuModel>& slot, scene::Model m, 
         weigh_reflections(m, reflection_by_draw_, reflection_c0_, reflection_c1_);
         share_textures(m);
     }
+    if (compound_tires_)
+        for (size_t w = 0; w < 4; ++w)
+            if (&slot == &wheels_[w][0] || &slot == &wheels_[w][1] || &slot == &wheels_unfaced_[w][0] || &slot == &wheels_unfaced_[w][1] || &slot == &showroom_wheels_[w])
+                for (size_t i = 0; i < m.textures.size(); ++i)
+                    if (m.textures[i].name == kTireStill || m.textures[i].name == kTireTurning) tire_slots_.push_back({&slot, int(w / 2), i, m.textures[i].name == kTireTurning});
     if (t_unuploaded) unuploaded_.emplace_back(&slot, render::GpuModel::prepare(*ctx_, m));
     else slot = std::make_unique<render::GpuModel>(*ctx_, m);
+}
+
+void CarVisual::set_tires(int front, int rear) {
+    if (!compound_tires_) return;
+    const auto known = [](int kind) { return kind >= 0 && kind < kTirePictures ? kind : 2; };
+    const std::array<int, 2> to{known(front), known(rear)};
+    if (to == tires_) return;
+    tires_ = to;
+    for (size_t k = 0; k < tire_slots_.size(); ++k) {
+        const TireSlot& s = tire_slots_[k];
+        const render::GpuModel* const model = s.model->get();
+        const int kind = tires_[size_t(s.axle)];
+        if (!model || kind == tire_made_[size_t(s.axle)]) continue;
+        std::unique_ptr<render::GpuModel>& skin = tire_skins_[{model, kind}];
+        if (skin) continue;
+        std::vector<render::GpuModel::Picture> pictures;
+        std::vector<std::shared_ptr<const scene::Texture>> held;
+        for (const TireSlot& o : tire_slots_)
+            if (o.model == s.model) held.push_back(tire_picture(kind, o.turning, white_walls_)), pictures.push_back({o.texture, held.back().get()});
+        skin = std::make_unique<render::GpuModel>(*ctx_, *model, pictures);
+    }
+}
+
+const render::GpuModel* CarVisual::worn(const std::unique_ptr<render::GpuModel>& model, size_t wheel) const {
+    if (compound_tires_ && model && tires_[wheel / 2] != tire_made_[wheel / 2])
+        if (const auto it = tire_skins_.find({model.get(), tires_[wheel / 2]}); it != tire_skins_.end()) return it->second.get();
+    return model.get();
 }
 
 void CarVisual::streak_lamps(float brake_ramp, bool braking, std::vector<StreakLamp>& out) const {
@@ -2295,8 +2396,8 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             if (view->focus) turn *= std::exp(-20.0f * moved * view->moved_scale), smear = faces_[size_t(w)] && wheels_unfaced_[size_t(w)][0];
         }
         const bool turning = gt3r::race::rim_spinning_image(turn, gt3r::race::kGt4SpinningImage);
-        const render::GpuModel* wheel = wheels_[size_t(w)][turning ? 1 : 0] ? wheels_[size_t(w)][turning ? 1 : 0].get() : wheels_[size_t(w)][0].get();
-        if (const render::GpuModel* near = showroom_wheels_[size_t(w)].get(); near && near_wheels) {
+        const render::GpuModel* wheel = worn(wheels_[size_t(w)][turning && wheels_[size_t(w)][1] ? 1 : 0], size_t(w));
+        if (const render::GpuModel* near = worn(showroom_wheels_[size_t(w)], size_t(w)); near && near_wheels) {
             // The showroom wheel, its turning shown by copies of it turned back over the wheel's turn above about its axle
             // (+x; the right wheels' frame turned half a turn about y, so their turn the other way).
             // (the camera's car at any turn, as the game's smear (kind 16); the others past 5 degrees, where their turning picture shows)
@@ -2327,7 +2428,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
         const int level = std::min(lod, kWheelLevels - 1);
         if (smear && turn != 0) {
             const auto& unfaced = wheels_unfaced_[size_t(w)];
-            items.push_back({unfaced[turning && unfaced[1] ? 1 : 0].get(), m, level});
+            items.push_back({worn(unfaced[turning && unfaced[1] ? 1 : 0], size_t(w)), m, level});
             render::DrawItem face{faces_[size_t(w)].get(), m, level};
             face.wheel_blur = 2;
             face.wheel_blur_lod = face_blur_lod_[size_t(w)][size_t(level)];
@@ -2453,7 +2554,7 @@ bool rim_hidden(const gt3r::race::Occluder& body, const gt3r::race::RimDisc& dis
 void CarVisual::add_loose_wheel(std::vector<render::DrawItem>& items, int wheel, const Mat4& hub) const {
     const size_t w = size_t(wheel) & 3;
     // (the showroom wheel where the car has it, as its own nearest level draws; both in the race wheel's frame)
-    const render::GpuModel* model = showroom_wheels_[w] ? showroom_wheels_[w].get() : wheels_[w][0].get();
+    const render::GpuModel* model = worn(showroom_wheels_[w] ? showroom_wheels_[w] : wheels_[w][0], w);
     if (!model) return;
     const float r = spec_.rim_radius[w / 2];
     items.push_back({model, hub * render::translate({-0.5f * spec_.tire_width[w / 2], 0, 0}) * render::scale({r, r, r}), 0});

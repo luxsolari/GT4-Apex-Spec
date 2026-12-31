@@ -745,7 +745,7 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
     for (int k = 0; k < 4; ++k)
         for (int which = 0; which < 2; ++which) {
             Wheel w;
-            w.wheel = k;
+            w.wheel = k, w.fresh = which == 1;
             if (wheel_frame(c, k, which, w.frame)) wheels.push_back(w);
         }
 }
