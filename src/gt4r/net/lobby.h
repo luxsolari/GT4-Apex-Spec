@@ -89,6 +89,7 @@ struct Member {
     bool expanded_field = false; // understands fields larger than the original six
     bool consumption_rates = false; // understands independent tire/fuel multipliers
     bool conditions = false;        // understands the race's time of day and start fuel
+    bool slow_clock = false;        // understands the clock's speeds beyond race::kFirstSpeeds (real time, x2, x5, x20)
     u8 start_litres = 0;            // the start fuel chosen for its car (0: full)
     u8 fuel_rules = 0;              // the fuel rules its game runs (sim/session.h kFuelRules*)
     bool grid_order = false; // its game knows the host's order of the grid (none of an older one)

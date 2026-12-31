@@ -34,8 +34,8 @@ float mix(float a, float b, float t) { return a + (b - a) * t; }
 const char* const kTimeNames[kTimeCount] = {"Course's own", "Dawn", "Morning", "Midday", "Evening", "Sunset", "Dusk", "Twilight", "Night"};
 const char* const kTimeKeys[kTimeCount] = {"track", "dawn", "morning", "midday", "evening", "sunset", "dusk", "twilight", "night"};
 const float kTimeHours[kTimeCount] = {-1, 6.3f, 8.5f, 12.0f, 17.0f, 18.4f, 19.2f, 20.0f, 22.0f};
-const char* const kSpeedNames[kSpeedCount] = {"Off", "x10", "x30", "x60", "x120", "x240", "x480"};
-const float kSpeeds[kSpeedCount] = {0, 10, 30, 60, 120, 240, 480};
+const char* const kSpeedNames[kSpeedCount] = {"Off", "Real time", "x2", "x5", "x10", "x20", "x30", "x60", "x120", "x240", "x480"};
+const float kSpeeds[kSpeedCount] = {0, 1, 2, 5, 10, 20, 30, 60, 120, 240, 480};
 
 } // namespace
 
@@ -64,5 +64,10 @@ const char* time_key(int i) { return kTimeKeys[std::clamp(i, 0, kTimeCount - 1)]
 float time_hour(int i) { return kTimeHours[std::clamp(i, 0, kTimeCount - 1)]; }
 const char* speed_name(int i) { return kSpeedNames[std::clamp(i, 0, kSpeedCount - 1)]; }
 float speed_value(int i) { return kSpeeds[std::clamp(i, 0, kSpeedCount - 1)]; }
+int speed_index(int value) {
+    for (int i = 0; i < kSpeedCount; ++i)
+        if (int(kSpeeds[i]) == value) return i;
+    return -1;
+}
 
 } // namespace gt4r::race

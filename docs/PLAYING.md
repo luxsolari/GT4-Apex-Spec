@@ -187,10 +187,10 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    migrated to Off/1x/2x).
    *Time of day* (the course's own, Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight, Night) changes how a daytime
    course looks: the picture darker and tinted by the hour, the cars' lamps lit as on the game's night courses (their headlamps'
-   light on the road at the bumper too), the shadows fainter, and no sun after dusk. *Time speed* (Off, x10 .. x480) moves the clock
-   through the race (x60: an hour a minute); a moving clock from the course's own starts at midday. The courses the game
+   light on the road at the bumper too), the shadows fainter, and no sun after dusk. *Time speed* (Off, Real time, x2, x5, x10, x20,
+   x30, x60, x120, x240, x480) moves the clock through the race (Real time: an hour an hour; x60: an hour a minute); a moving clock from the course's own starts at midday. The courses the game
    draws at night keep their own look. Nothing else changes (no street lights are added; at night the scenery is dark).
-   A replay keeps the time (`time_of_day` track, dawn, ..., night, `time_speed` 0, 10, ..., 480).
+   A replay keeps the time (`time_of_day` track, dawn, ..., night, `time_speed` 0, 1, 2, 5, 10, 20, 30, ..., 480).
    *Fill the grid like Arcade* draws the
    opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them. The race is Arcade's
    single race (its start and pages). *Save* keeps a race under a
@@ -304,6 +304,7 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
 **Events → All races** and the online lobby also set:
 
 - **Time of day** and **Time speed** on daytime courses (a moving clock from the course's own light starts at midday).
+  Time speed goes from Real time (x1) up to x480. Online, Real time, x2, x5 and x20 need a build that knows them for every player.
 - **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. A percentage applies to
   every car, computer drivers included. On Car setting, computer drivers plan their own loads.
 
@@ -1970,7 +1971,7 @@ menus. Leave it out to check real-time playback, including menu movies.
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0:expert,place=1,order=fastest` (an opponent's skill after its paint; `order` listed, fastest, slowest or random;
   `catchup=` 0 .. 2, `ocars=` any, class, model, `qualify=1`, `tire=` the kind's number, `otire=own`,
   `wear_rate=` and `fuel_rate=` (`original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`; `wear=0..2` maps Off/1x/2x),
-  `tod=` track, dawn, ..., night, `tspeed=` 0 .. 6);
+  `tod=` track, dawn, ..., night, `tspeed=` 0 .. 10);
   the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another

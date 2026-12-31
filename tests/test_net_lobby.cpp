@@ -1095,10 +1095,46 @@ TEST(disc_net_cars) {
 TEST(net_lobby_conditions_records) {
     net::Member member;
     member.consumption_rates = member.conditions = true, member.fuel_rules = 1;
-    member.rules.conditions = {8, 3, 50};
+    member.rules.conditions = {8, race::speed_index(30), 50};
     const auto host = net::decode_member(net::encode_member(member, true));
     CHECK(host && host->conditions && host->rules.laps == member.rules.laps);
     CHECK(host && host->rules.conditions == member.rules.conditions && host->fuel_rules == 1);
     const auto guest = net::decode_member(net::encode_member(member, false));
-    CHECK(guest && guest->conditions && guest->rules.conditions == race::Conditions{});
+    CHECK(guest && guest->conditions && guest->rules.conditions == race::Conditions{} && !guest->slow_clock);
+    // Every speed of the clock arrives; one the first builds do not know is told behind the rest, and where they look says 0.
+    member.slow_clock = true;
+    for (int i = 0; i < race::kSpeedCount; ++i) {
+        member.rules.conditions.speed = i;
+        const Bytes sent = net::encode_member(member, true);
+        const auto now = net::decode_member(sent);
+        CHECK(now && now->slow_clock && now->rules.conditions == member.rules.conditions);
+        // .. 'D', the time, the speed's first number, the fuel, 'V', the speed
+        const size_t d = sent.size() - 7;
+        int first = 0;
+        for (size_t k = 0; k < std::size(race::kFirstSpeeds); ++k)
+            if (race::kFirstSpeeds[k] == int(race::speed_value(i))) first = int(k);
+        CHECK(sent[d] == 'D' && sent[d + 1] == 8 && sent[d + 2] == first && sent[d + 3] == 50 && sent[d + 4] == 'V');
+        // (an older game's record ends there)
+        const auto before = net::decode_member(ByteSpan(sent).first(d + 4));
+        CHECK(before && !before->slow_clock && before->rules.conditions.speed == race::speed_index(race::kFirstSpeeds[first]));
+    }
+}
+
+TEST(time_speed_choices) {
+    // Rising, each found again by its value and by what a config keeps; the first builds' all among them.
+    for (int i = 0; i < race::kSpeedCount; ++i) {
+        CHECK(i == 0 || race::speed_value(i) > race::speed_value(i - 1));
+        CHECK(race::speed_index(int(race::speed_value(i))) == i);
+        gt3r::IniDocument config;
+        race::Conditions c;
+        c.speed = i;
+        c.store(config, "races");
+        CHECK(race::Conditions::load(config, "races").speed == i);
+    }
+    for (const int v : race::kFirstSpeeds) CHECK(race::speed_index(v) >= 0);
+    CHECK(race::speed_index(7) == -1);
+    // Real time: an hour of the race is an hour of the day, to the second after a whole day too.
+    const float real = race::speed_value(race::speed_index(1));
+    CHECK(std::fabs(race::clock_hour(17.0f, real, 3600.0) - 18.0f) < 1e-4f);
+    CHECK(std::fabs(race::clock_hour(17.0f, real, 86401.0) - (17.0f + 1.0f / 3600)) < 1e-4f);
 }

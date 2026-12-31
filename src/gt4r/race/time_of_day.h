@@ -27,14 +27,18 @@ struct TimeLook {
 TimeLook time_look(float hour);
 
 // The custom race's choices: the starting time (0 the course's own, then dawn .. night) and the clock's speed (0 standing;
-// else race seconds to the clock's: x10 .. x480).
+// else the clock's seconds to one of the race: 1, real time, .. 480).
 constexpr int kTimeCount = 9;
 const char* time_name(int i);
 const char* time_key(int i);
 float time_hour(int i); // -1 for 0 (the course's own)
-constexpr int kSpeedCount = 7;
+constexpr int kSpeedCount = 11;
 const char* speed_name(int i);
 float speed_value(int i);
+int speed_index(int value); // the choice of a value (-1: none has it)
+// The choices every build with a clock knows, by their number in an online member's record: 0, 10, 30, 60, 120, 240, 480.
+// Another is told beside it (net/lobby.cpp).
+constexpr int kFirstSpeeds[] = {0, 10, 30, 60, 120, 240, 480};
 
 // The hour of a clock that started at `hour` and runs `speed` times as fast as `seconds` of the race.
 inline float clock_hour(float hour, float speed, double seconds) {

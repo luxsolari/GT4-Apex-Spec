@@ -361,7 +361,10 @@ void Creator::event_pages(Panel& p) {
                 else if (key == "tire_wear_rate") parts.push_back("tire wear " + value);
                 else if (key == "fuel_consumption_rate") parts.push_back("fuel consumption " + value);
                 else if (key == "time_of_day") parts.push_back("time " + value);
-                else if (key == "time_speed") parts.push_back("time speed " + value + "x");
+                else if (key == "time_speed") {
+                    const int speed = race::speed_index(std::atoi(value.c_str()));
+                    parts.push_back("time speed " + (speed < 0 ? value + "x" : std::string(race::speed_name(speed))));
+                }
                 else if (key == "fuel_load" && value != "0") parts.push_back("starting fuel " + value + "%");
             }
             r.info("All races", join(parts));

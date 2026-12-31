@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <random>
 #include <utility>
 
@@ -101,6 +102,16 @@ bool Member::operator==(const Member& o) const {
     return encode_member(*this, true) == encode_member(o, true);
 }
 
+namespace {
+// A clock's speed as race::kFirstSpeeds numbers it (-1: none of them).
+int first_speed(int speed) {
+    const int value = int(race::speed_value(speed));
+    for (size_t i = 0; i < std::size(race::kFirstSpeeds); ++i)
+        if (race::kFirstSpeeds[i] == value) return int(i);
+    return -1;
+}
+} // namespace
+
 Bytes encode_member(const Member& m, bool host) {
     gt3r::net::Writer w;
     w.u8_(kRecordVersion);
@@ -143,12 +154,15 @@ Bytes encode_member(const Member& m, bool host) {
     // And the fuel rules its game runs: u8 'U', u8 the revision, u8 the start fuel. (a game that knows only the first
     // revision takes no other here: a later one is told behind, with 'S', and this says the first)
     if (m.consumption_rates && m.fuel_rules) w.u8_('U'), w.u8_(std::min(m.fuel_rules, sim::kFuelRulesTanks)), w.u8_(m.start_litres);
-    // Then the race's conditions: u8 'D', u8 the time of day, u8 the clock's speed, u8 the start fuel (the host's).
+    // Then the race's conditions: u8 'D', u8 the time of day, u8 the clock's speed (its number in race::kFirstSpeeds; a game
+    // that knows only those takes no other: 0 for a later one), u8 the start fuel (the host's).
     if (m.consumption_rates && m.fuel_rules && m.conditions) {
         const race::Conditions c = host ? m.rules.conditions : race::Conditions{};
-        w.u8_('D'), w.u8_(u8(c.time)), w.u8_(u8(c.speed)), w.u8_(u8(c.fuel_load));
+        w.u8_('D'), w.u8_(u8(c.time)), w.u8_(u8(std::max(first_speed(c.speed), 0))), w.u8_(u8(c.fuel_load));
     }
     if (m.consumption_rates && m.fuel_rules > sim::kFuelRulesTanks) w.u8_('S'), w.u8_(m.fuel_rules);
+    // And of a game that knows the clock's later speeds: u8 'V', u16 the speed itself (a guest's: 0).
+    if (m.consumption_rates && m.fuel_rules && m.conditions && m.slow_clock) w.u8_('V'), w.u16_(host ? u16(race::speed_value(m.rules.conditions.speed)) : u16(0));
     return w.data;
 }
 
@@ -235,15 +249,25 @@ std::optional<Member> decode_member(ByteSpan data) {
     if (next == 'D') {
         m.conditions = true;
         race::Conditions c;
-        c.time = r.u8_(), c.speed = r.u8_(), c.fuel_load = r.u8_();
-        if (c.time >= race::kTimeCount || c.speed >= race::kSpeedCount || race::Conditions::loads[race::Conditions::load_index(c.fuel_load)] != c.fuel_load)
+        c.time = r.u8_();
+        const u8 speed = r.u8_();
+        c.fuel_load = r.u8_();
+        if (c.time >= race::kTimeCount || speed >= std::size(race::kFirstSpeeds) || race::Conditions::loads[race::Conditions::load_index(c.fuel_load)] != c.fuel_load)
             return std::nullopt;
+        c.speed = race::speed_index(race::kFirstSpeeds[speed]);
         if (flags & 1) m.rules.conditions = c;
         next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
     }
     if (next == 'S') {
         const u8 later = r.u8_();
         if (m.fuel_rules == sim::kFuelRulesTanks && later > m.fuel_rules) m.fuel_rules = later;
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
+    }
+    if (next == 'V') {
+        const int speed = race::speed_index(r.u16_());
+        if (speed < 0) return std::nullopt;
+        m.slow_clock = true;
+        if (m.conditions && (flags & 1)) m.rules.conditions.speed = speed;
     }
     if (!r.ok()) return std::nullopt;
     return m;
@@ -277,7 +301,7 @@ void Lobby::begin(const std::string& account) {
     mine_ = Member{};
     mine_.account = account, mine_.cpu_cars = mine_.grid_order = true, mine_.expanded_field = true;
     mine_.consumption_rates = true;
-    mine_.conditions = true;
+    mine_.conditions = mine_.slow_clock = true;
     mine_.fuel_rules = sim::kFuelRulesCurrent;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), fetched_.clear(), cpu_.clear();
     next_round_ = 0;
@@ -743,6 +767,9 @@ std::string Lobby::waiting_for() {
     if (host_member().rules.conditions != race::Conditions{})
         for (int i = 0; i < count(); ++i)
             if (!heard(i) || !member(i).conditions) return name(i) + ": a build with race conditions is required";
+    if (first_speed(host_member().rules.conditions.speed) < 0)
+        for (int i = 0; i < count(); ++i)
+            if (!heard(i) || !member(i).slow_clock) return name(i) + ": a build with the slower time speeds is required";
     if (count() + int(cpu_.size()) > 6)
         for (int i = 0; i < count(); ++i)
             if (!heard(i) || !member(i).expanded_field) return name(i) + ": a 32-car capable build is required";

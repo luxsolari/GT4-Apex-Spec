@@ -24,7 +24,7 @@
 // `tire_wear=default|1x|2x|4x`, `fuel_usage=default|1x|2x|4x`, `save=<name>`, `start`.
 // ours past those: `catchup=off|weak|strong` (or 0 .. 2), `ocars=any|class|model`, `qualify=1`, `tire=<kind>` (1, 3 .. 10),
 // `otire=own`, `wear_rate=<original|off|0.5|1|2|3|5|10>`, `fuel_rate=<the same>` (the older `wear=0|1|2` maps Off/1x/2x),
-// `tod=track|dawn|morning|midday|evening|sunset|dusk|twilight|night`, `tspeed=0 .. 6`.
+// `tod=track|dawn|morning|midday|evening|sunset|dusk|twilight|night`, `tspeed=0 .. 10`.
 //
 // The custom race (the list's first item): any course, the laps, the player's car, color and place, none or up to 31 opponents
 // (32 cars, the player included), each any car and color. It runs as Arcade's single race on its row sample_entry_6 (its
