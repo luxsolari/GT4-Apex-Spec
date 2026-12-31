@@ -8,6 +8,70 @@
 
 namespace gt4r {
 
+// The five rows of a race's rates and conditions, copies of a page's own option row: on the Options' Race and Arcade pages and
+// on Gran Turismo mode's setting window (app/session_options.h).
+struct ConditionRows {
+    using V = script::Value;
+    using W = std::shared_ptr<menu::LiveWidget>;
+    static constexpr const char* names[] = {"TireWearRate", "FuelRate", "TimeOfDay", "TimeSpeed", "FuelLoad"};
+
+    static W control(const W& pane, const char* row) {
+        const W r = pane->child(row);
+        return r ? r->child("OptionMenu") : nullptr;
+    }
+    // Adds the rows after `source`'s look, before `before`. False when the page has no such row to copy.
+    static bool add(const W& pane, const W& source, const menu::LiveWidget* before) {
+        if (!source || !source->child("OptionMenu")) return false;
+        W item;
+        for (const auto& c : source->child("OptionMenu")->child("popup")->child("vbox")->children)
+            if (c->is_composite()) { item = c; break; }
+        if (!item) return false;
+        const std::vector<std::string> labels(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
+        std::vector<std::string> times, speeds;
+        for (int i = 0; i < race::kTimeCount; ++i) times.emplace_back(race::time_name(i));
+        for (int i = 0; i < race::kSpeedCount; ++i) speeds.emplace_back(race::speed_name(i));
+        native_option_row(pane, source, item, "TireWearRate", "Tire wear", labels, before);
+        native_option_row(pane, source, item, "FuelRate", "Fuel consumption", labels, before);
+        native_option_row(pane, source, item, "TimeOfDay", "Time of day", times, before);
+        native_option_row(pane, source, item, "TimeSpeed", "Time speed", speeds, before);
+        native_option_row(pane, source, item, "FuelLoad", "Starting fuel",
+                          {std::begin(race::Conditions::load_labels), std::end(race::Conditions::load_labels)}, before);
+        return true;
+    }
+    static bool of_event(const std::string& section) { return section.rfind("event.", 0) == 0; }
+    // Puts a section's choices on the rows; what an event does not choose itself, as its author or the GT mode's page does.
+    static void show(const W& pane, const gt3r::IniDocument& config, const std::string& section,
+                     const std::map<std::string, std::string>& authored = {}) {
+        const gt3r::IniDocument shown = of_event(section) ? race::event_conditions(config, section, authored) : gt3r::IniDocument{};
+        const auto values = of_event(section) ? race::Consumption::load(shown, "event") : race::Consumption::load(config, section.c_str());
+        const auto conditions = of_event(section) ? race::Conditions::load(shown, "event") : race::Conditions::load(config, section);
+        const int index[] = {race::Consumption::index(values.tires), race::Consumption::index(values.fuel), conditions.time, conditions.speed,
+                             race::Conditions::load_index(conditions.fuel_load)};
+        for (size_t i = 0; i < std::size(names); ++i) control(pane, names[i])->set("index", V::integer(index[i]));
+    }
+    // Stores the rows' choices. An event left as `usual` (its author's and the GT mode's, section "event") keeps none of its
+    // own, so that it follows them.
+    static void keep(const W& pane, gt3r::IniDocument& config, const std::string& section, const gt3r::IniDocument& usual) {
+        const auto pick = [&pane](const char* row, int count) { return std::clamp(control(pane, row)->index(), 0, count - 1); };
+        const std::pair<const char*, std::string> chosen[] = {
+            {"tire_wear_rate", race::Consumption::values[pick("TireWearRate", race::Consumption::count)]},
+            {"fuel_consumption_rate", race::Consumption::values[pick("FuelRate", race::Consumption::count)]},
+            {"time_of_day", race::time_key(pick("TimeOfDay", race::kTimeCount))},
+            {"time_speed", std::to_string(int(race::speed_value(pick("TimeSpeed", race::kSpeedCount))))},
+            {"fuel_load", std::to_string(race::Conditions::loads[pick("FuelLoad", race::Conditions::load_count)])}};
+        const auto rates = race::Consumption::load(usual, "event");
+        const auto conditions = race::Conditions::load(usual, "event");
+        const std::string usual_values[] = {race::Consumption::values[race::Consumption::index(rates.tires)],
+            race::Consumption::values[race::Consumption::index(rates.fuel)], race::time_key(conditions.time),
+            std::to_string(int(conditions.clock())), std::to_string(conditions.fuel_load)};
+        bool same = of_event(section);
+        for (size_t i = 0; i < std::size(chosen); ++i) same = same && chosen[i].second == usual_values[i];
+        for (const auto& [key, value] : chosen)
+            if (same) config.remove(section, key);
+            else config.set(section, key, value);
+    }
+};
+
 // Native Options -> Race (GT) and Arcade. These pages have Cancel/OK, so commit only on OK.
 class ConsumptionOptions {
 public:
@@ -35,21 +99,7 @@ public:
             if (!pane->child("TireWearRate")) {
                 const auto source = pane->child("Transmission") ? pane->child("Transmission") : pane->child("TireDamage");
                 const auto buttons = pane->child("Buttons");
-                if (!source || !source->child("OptionMenu") || !buttons || !buttons->child("OK")) return;
-                const auto list = source->child("OptionMenu")->child("popup")->child("vbox");
-                std::shared_ptr<menu::LiveWidget> item;
-                for (const auto& c : list->children) if (c->is_composite()) { item = c; break; }
-                if (!item) return;
-                const std::vector<std::string> labels(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
-                native_option_row(pane, source, item, "TireWearRate", "Tire wear", labels, buttons.get());
-                native_option_row(pane, source, item, "FuelRate", "Fuel consumption", labels, buttons.get());
-                std::vector<std::string> times, speeds;
-                for (int i = 0; i < race::kTimeCount; ++i) times.emplace_back(race::time_name(i));
-                for (int i = 0; i < race::kSpeedCount; ++i) speeds.emplace_back(race::speed_name(i));
-                native_option_row(pane, source, item, "TimeOfDay", "Time of day", times, buttons.get());
-                native_option_row(pane, source, item, "TimeSpeed", "Time speed", speeds, buttons.get());
-                native_option_row(pane, source, item, "FuelLoad", "Starting fuel",
-                                  {std::begin(race::Conditions::load_labels), std::end(race::Conditions::load_labels)}, buttons.get());
+                if (!buttons || !buttons->child("OK") || !ConditionRows::add(pane, source, buttons.get())) return;
                 // The old Arcade tire-damage row is superseded by the rate row; hide it where the page has one.
                 if (const auto legacy = pane->child("TireDamage")) legacy->set_property("visible", V::integer(0));
                 const auto ok = buttons->child("OK");
@@ -58,45 +108,17 @@ public:
                 ok->define("onActivate", script::Vm::native("ConsumptionOptions.OK",
                     [weak, &config, save, accept](script::Vm& vm, const V&, script::Args args) {
                         if (const auto p = weak.lock()) {
-                            const std::string section = p->get("gt4r_section").as_string();
-                            const auto pick = [&p](const char* row, int count) {
-                                return std::clamp(p->child(row)->child("OptionMenu")->index(), 0, count - 1);
-                            };
-                            const int load = race::Conditions::loads[pick("FuelLoad", race::Conditions::load_count)];
-                            const std::pair<const char*, std::string> chosen[] = {
-                                {"tire_wear_rate", race::Consumption::values[pick("TireWearRate", race::Consumption::count)]},
-                                {"fuel_consumption_rate", race::Consumption::values[pick("FuelRate", race::Consumption::count)]},
-                                {"time_of_day", race::time_key(pick("TimeOfDay", race::kTimeCount))},
-                                {"time_speed", std::to_string(int(race::speed_value(pick("TimeSpeed", race::kSpeedCount))))},
-                                {"fuel_load", std::to_string(load)}};
-                            // An event left as the GT mode's own settings keeps none, so that it follows them.
-                            bool same = section.rfind("event.", 0) == 0;
                             gt3r::IniDocument base;
                             for (const char* key : race::kRaceKeys)
                                 base.set("event", key, p->get(std::string("gt4r_usual_") + key).as_string());
-                            const auto rates = race::Consumption::load(base, "event");
-                            const auto usual = race::Conditions::load(base, "event");
-                            const std::string usual_values[] = {race::Consumption::values[race::Consumption::index(rates.tires)],
-                                race::Consumption::values[race::Consumption::index(rates.fuel)], race::time_key(usual.time),
-                                std::to_string(int(usual.clock())), std::to_string(usual.fuel_load)};
-                            for (size_t i = 0; i < std::size(chosen); ++i) same = same && chosen[i].second == usual_values[i];
-                            for (const auto& [key, value] : chosen)
-                                if (same) config.remove(section, key);
-                                else config.set(section, key, value);
+                            ConditionRows::keep(p, config, p->get("gt4r_section").as_string(), base);
                             save();
                         }
                         vm.then_call(accept, std::vector<V>(args.begin(), args.end()), [](script::Vm&, const V& result) { return result; });
                         return V{};
                     }));
             }
-            const gt3r::IniDocument shown = of_event ? race::event_conditions(config, section, authored) : gt3r::IniDocument{};
-            const auto values = of_event ? race::Consumption::load(shown, "event") : race::Consumption::load(config, section.c_str());
-            const auto conditions = of_event ? race::Conditions::load(shown, "event") : race::Conditions::load(config, section);
-            pane->child("TimeOfDay")->child("OptionMenu")->set("index", V::integer(conditions.time));
-            pane->child("TimeSpeed")->child("OptionMenu")->set("index", V::integer(conditions.speed));
-            pane->child("FuelLoad")->child("OptionMenu")->set("index", V::integer(race::Conditions::load_index(conditions.fuel_load)));
-            pane->child("TireWearRate")->child("OptionMenu")->set("index", V::integer(race::Consumption::index(values.tires)));
-            pane->child("FuelRate")->child("OptionMenu")->set("index", V::integer(race::Consumption::index(values.fuel)));
+            ConditionRows::show(pane, config, section, authored);
             active_ = page->self();
         }
         if (const auto bounds = pane->data.rect("geometry")) {

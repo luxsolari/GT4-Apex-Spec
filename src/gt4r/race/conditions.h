@@ -61,6 +61,12 @@ struct Conditions {
 // The keys of a race's rates and conditions.
 inline constexpr const char* kRaceKeys[] = {"tire_wear_rate", "fuel_consumption_rate", "time_of_day", "time_speed", "fuel_load"};
 
+// The config section of a Gran Turismo event's own settings. A course's Practice ("freerun"), Track Meet ("practice") and
+// Photo Drive ("photo_drive") are events too; the Event Synthesizer's rows (two cars, long) are one.
+inline std::string event_section(const std::string& race) {
+    return race.empty() ? std::string() : "event." + (race.rfind("eventgen", 0) == 0 ? std::string("eventgen_0000") : race);
+}
+
 // A Gran Turismo event's settings as one section "event": each key from the player's own for the event ([`own`]), else
 // the event's author (`authored`, a mod event's), else the mode's ([races]).
 inline gt3r::IniDocument event_conditions(const gt3r::IniDocument& config, const std::string& own,

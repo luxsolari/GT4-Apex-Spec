@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-31 — A settings window before Practice, Track Meets, Photo Drives and the Event Synthesizer
+
+- Asked for: time progression, fuel consumption and tire wear, with their rates, for Practice, Track Meets, Family Cups and Photo Drives, on a menu in the game's style before the pre-race page.
+- The window is Spec II's own (gtmode's `SettingPopup`, the Event Synthesizer's). The three other buttons open it with our five rows alone; the Event Synthesizer, which has the Family Cup's place in Spec II, keeps its rows and gets ours below. The button's own checks (car, credits, dirt or snow tires) run before the window, and the fee is taken after its OK.
+- The choices are the event sections that Options → Race edits: `[event.freerun]`, `[event.practice]`, `[event.photo_drive]`, `[event.eventgen_0000]` (its two-car and long rows too). Practice and Photo Drive had none before and took no settings at all. They go by the kind of session, not by course.
+- The five rows are now one piece of code for the Options pages and this window (`ConditionRows`).
+- Not changed: Power & Speed (the machine test has its own rules); R1's window on an event (its race length); Arcade. Gran Turismo 4 without Spec II has no such window: its buttons work as before, and Options → Race on the pre-race page sets the same.
+- Verified: tests `session_options_*` (all four buttons, Cancel free of charge, a dirt course refused first, the window shared). Seen with a test save, Spec II disc, Tsukuba: every window; at 10x wear and x20 time all three sessions wore their tires and moved the clock; fuel at 10x burned in Practice and Track Meet and at the start of a Photo Drive; Practice under B-spec went on to a pit call; an Event Synthesizer race at 2x wear. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it). Not driven by hand; the fuel rate in a Photo Drive seen only over its first half minute; not seen: other discs, the online public test.
+- Files: `src/gt4r/app/{session_options,consumption_options}.h`, `src/gt4r/app/screen_{menu_viewer,race}.cpp`, `src/gt4r/race/conditions.h`, `src/gt4r/menu/actors.cpp`, `tests/test_session_options.cpp`, `docs/PLAYING.md`.
+
 ## 2026-12-31 — Fitted tires on Gran Turismo mode's cars, stops across tire classes, shop codes on sidewalls
 
 - Asked for: the shop's front Tires icon and GT Auto's four tire pictures in the new style; the fitted compound on the car everywhere in Gran Turismo mode, and at dealers the tires the car comes on; the shop's codes on sidewalls; the fault where a stop from sports to road tires left the sports ones; stops across classes where the event's rules allow it.

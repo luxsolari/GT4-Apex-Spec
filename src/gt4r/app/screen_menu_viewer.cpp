@@ -35,6 +35,7 @@
 #include "gt4r/app/options_tiles.h"
 #include "gt4r/app/arcade_options.h"
 #include "gt4r/app/consumption_options.h"
+#include "gt4r/app/session_options.h"
 #include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/photo_faces.h"
 #include "gt4r/app/presence.h"
@@ -685,6 +686,7 @@ private:
             // The Options' tiles as ours (app/options_tiles.h), before the keys reach the page.
             if (player_) options_tiles_.tidy(*runtime_);
             consumption_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); }, net::lobby().active());
+            session_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); });
             if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
             // A button configuration or the Screen page: its table is hidden (hide_key_table); Cross (or Circle) is the button in its place,
             // Triangle (and Square) the page's Cancel, back to the Options; nothing else reaches the page.
@@ -737,6 +739,7 @@ private:
                 // the cursor, as well as before drawing and hit-testing the widgets.
                 if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
                 consumption_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); }, net::lobby().active());
+                session_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); });
                 // A cross transition covering the page and waiting covered: the pointer stays where it was, and goes to the
                 // next page's focus once that page comes in (a recording of the original's GT mode pages; ❓ the program's
                 // mechanism is not read).
@@ -1489,6 +1492,7 @@ private:
     OptionsTiles options_tiles_; // the Options' Screen and Settings tiles
     ArcadeOptions arcade_options_;
     ConsumptionOptions consumption_options_;
+    SessionOptions session_options_;
     FuelSetup fuel_setup_;
     bool full_ = false, start_run_ = false, start_boot_ = false;
     std::string start_photo_, start_car_;

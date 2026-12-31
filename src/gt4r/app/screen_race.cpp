@@ -9541,7 +9541,8 @@ private:
         else if (setup_.fixed_consumption) values = *setup_.fixed_consumption;
         else if (app.db() && !app.db()->prologue()) {
             if (sequence_.empty() || sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
-            else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice") {
+            else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice" ||
+                     (!event_section().empty() && (sequence_ == "freerun" || sequence_ == "photo_drive"))) {
                 values = race::Consumption::load(race::event_conditions(app.config(), event_section(), authored_conditions(app)), "event");
             }
         }
@@ -9551,8 +9552,9 @@ private:
 
     // The config section of a Gran Turismo event's own rates and conditions ("" elsewhere).
     std::string event_section() const {
-        const bool event = sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice";
-        return event && !setup_.race.empty() && !setup_.online && !setup_.is_quick_race ? "event." + setup_.race : std::string();
+        const bool event = sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice" || sequence_ == "freerun" ||
+                           sequence_ == "photo_drive";
+        return event && !setup_.online && !setup_.is_quick_race ? race::event_section(setup_.race) : std::string();
     }
 
     // What a mod event's author set for the race about to be driven.

@@ -297,6 +297,11 @@ Native prize previews, results and championship standings use the same reward ca
 
 Arcade has the two rate controls in **Driving Options** and in the native **Options → Arcade** page
 (the older Tire damage row there is hidden; an existing `tire_damage` value still applies under Original).
+On Gran Turismo mode's course pages (Spec II), **Practice**, **Track Meet** and **Photo Drive** open a window with tire wear,
+fuel consumption, time of day, time speed and starting fuel before the pre-race page. **OK** keeps them for that kind of
+session, on every course, and goes on; Cancel goes back, with nothing paid or kept. The **Event Synthesizer**'s window has the
+same rows under its difficulty and laps. Discs without that window (Gran Turismo 4 itself) go straight to the pre-race page, where
+Options → Race sets the same. Power & Speed's courses keep their own rules.
 GT events, championships and practice use the native **Options → Race** page, also accessible from
 the pre-race menu's Options button. Those pages commit with **OK**; Cancel discards edits.
 Online has separate **Tire wear** and **Fuel consumption** rows in the lobby; the host chooses and
@@ -319,7 +324,8 @@ Turismo mode, those you own. Opponents stay with their own.
 With more than six cars the pit lane has a box for every second car, as far as it has room. Yours is kept for you; opponents take a
 free one, queue before the first when there is none, or stay out a lap longer if they can.
 
-Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`); an
+Opened from a Gran Turismo event's pre-race page, **Options → Race** edits that event alone (`[event.<race code>]`: `freerun` is Practice,
+`practice` the Track Meet, `photo_drive`, `eventgen_0000` every Event Synthesizer race); an
 event left the same as the mode's settings follows them. The event creator can set all five per race (*Player's* leaves
 the player's choice). Order of precedence: your choice for the event, the event author's, the mode's.
 

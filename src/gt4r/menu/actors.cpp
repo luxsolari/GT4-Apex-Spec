@@ -702,6 +702,7 @@ void install_actor_natives(Runtime& rt, script::Module& menu) {
         });
         number_field(*act, "destinationX", &p->destination[0]);
         number_field(*act, "destinationY", &p->destination[1]);
+        number_field(*act, "gt4r_sourceY", &p->source[1]); // (ours: a window made taller rests higher, app/session_options.h)
         number_field(*act, "ratio", &p->ratio);
         flag_field(*act, "out", &p->out);
         flag_field(*act, "repeat", &p->repeat);
