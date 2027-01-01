@@ -124,7 +124,13 @@ TEST(tire_group_icon_and_ground_pictures) {
     std::set<u64> keys;
     const gt3r::Tex1::Image icon = race::tires_icon(tile);
     CHECK(icon.layout_width() == 61 && icon.layout_height() == 61 && icon.rgba.front() == 0xCC202020u);
-    CHECK((icon.rgba[size_t(icon.height / 2) * icon.width + icon.width * 3 / 10] >> 24) == 255);
+    // Across its middle rubber stands on the tile, with cuts open to it.
+    u32 rubber = 0, open = 0;
+    for (u32 x = icon.width / 4; x < icon.width * 3 / 4; ++x) {
+        const u32 alpha = icon.rgba[size_t(icon.height / 2) * icon.width + x] >> 24;
+        rubber += alpha == 255, open += alpha < 250;
+    }
+    CHECK(rubber > icon.width / 5 && open > 0);
     for (int i = 0; i < race::kTireGrounds; ++i) {
         const gt3r::Tex1::Image p = race::tires_on_ground(i, ground);
         CHECK(p.layout_width() == 264 && p.layout_height() == 92 && p.rgba.size() == size_t(p.width) * p.height);

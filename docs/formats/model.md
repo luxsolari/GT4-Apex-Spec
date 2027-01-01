@@ -481,7 +481,13 @@ draws every car of its model, so it is put on each car's tires just before that 
 other compounds are the same models in another picture (`render::GpuModel`'s constructor from a `shape`). The stop fits the
 new tires just before the wheels come off: with the crew out the car, and then the wheels taken off, keep the old markings.
 The tune shop's icons (`tire_icon`) are made from the same table of treads, names and colors, the treads twice as coarse to
-be read at that size; its drawings (`tire_drawing`) take names and colors from it and their treads from `assets/tires`.
+be read at that size; its drawings (`tire_drawing`) take names and colors from it and their treads from `assets/tires`, which
+have the same patterns and are made by `assets/tires/draw.py`.
+The common tire's shoulder is one bevel of 45 degrees, two fifths of the rubber seen from the side (on the Supra RZ: tread to
+0.136 of the width from the outer face, the face's top at 0.896 of the radius). Cuts end at `kRunOut`, a little way down it
+(dirt knobs slightly further), and the tread in a seam; the rest is smooth like the sidewall. Grooves are shaded by
+the distance from their walls, as deep as they are wide. Round the tire the picture goes by the wheel's turn, whatever the
+set's own U (`lay_out_tire_columns`).
 
 **Showroom wheels in races** (ours; always, on every platform): level 0's wheels
 and tires are the showroom model's (`car/menu/<model>`: its wheel set's four models and its tire sets, reshaped for the

@@ -368,20 +368,36 @@ void bring_out_tire(scene::Model& tire) {
 // one picture round it (the sets have one or two).
 const char* const kTireStill = "compound tire", * const kTireTurning = "compound tire, turning";
 
-void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall, int maker) {
+// The picture's place round the tire by the wheel's turn, as the common tire set has it (a quarter turn on from the axis y).
+// The makers' sets of another shape (the Caterham Seven Fire Blade's) have theirs in patches, a little off each other: a cut
+// running over the tread's edge broke there.
+// A right wheel is a left one turned half a turn, so one of the two would roll against its tread's arrows: the left one's tread
+// and shoulder go round the other way, its sidewall's letters not.
+void lay_out_tire_columns(scene::Model& tire, int lod, bool left) {
+    for (scene::Mesh& mesh : tire.meshes) {
+        if (mesh.lod != lod) continue;
+        for (const scene::Primitive& p : mesh.primitives)
+            for (u32 k = p.first_index; k + 2 < p.first_index + p.index_count && k + 2 < mesh.indices.size(); k += 3) { // (each with vertices of its own)
+                float first = 0, row = 0;
+                for (u32 i = 0; i < 3; ++i) row += mesh.vertices[mesh.indices[k + i]].uv[1] / 3;
+                const bool turned = left && row < 0.625f;
+                for (u32 i = 0; i < 3; ++i) {
+                    scene::Vertex& v = mesh.vertices[mesh.indices[k + i]];
+                    float u = std::atan2(v.pos[2], v.pos[1]) / (2 * 3.14159265f) - 0.25f;
+                    if (turned) u = -u;
+                    if (!i) first = u -= std::floor(u);
+                    v.uv[0] = u - std::round(u - first);
+                }
+            }
+    }
+}
+
+void dress_tire(scene::Model& tire, int kind, bool turning, bool white_wall, int maker, bool left) {
     std::set<int> lods;
     for (const scene::Mesh& mesh : tire.meshes) lods.insert(mesh.lod);
     for (const int lod : lods) {
         lay_out_tire_rows(tire, lod);
-        float u0 = 1e9f, u1 = -1e9f;
-        for (const scene::Mesh& mesh : tire.meshes)
-            if (mesh.lod == lod)
-                for (const scene::Vertex& v : mesh.vertices) u0 = std::min(u0, v.uv[0]), u1 = std::max(u1, v.uv[0]);
-        const float round = std::round(u1 - u0);
-        if (round < 1) continue;
-        for (scene::Mesh& mesh : tire.meshes)
-            if (mesh.lod == lod)
-                for (scene::Vertex& v : mesh.vertices) v.uv[0] /= round;
+        lay_out_tire_columns(tire, lod, left);
     }
     const std::shared_ptr<const scene::Texture> picture = tire_picture(kind, turning, white_wall, maker);
     for (scene::Texture& t : tire.textures) t = *picture, t.name = turning ? kTireTurning : kTireStill;
@@ -1474,7 +1490,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][size_t(turning)].get());
-                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], turning != 0, white_walls_, tire_maker_);
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], turning != 0, white_walls_, tire_maker_, side == 0);
                     else if (!mod_tire[size_t(axle)][size_t(turning)] && !opt.showroom_car.empty()) bring_out_tire(tire); // (as the near one it takes over from)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     tire_of[size_t(turning)] = std::move(tire);
@@ -1636,7 +1652,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
                     wear_tire_picture(tire, mod_tire[size_t(axle)][0].get());
-                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], false, white_walls_, tire_maker_);
+                    if (compound_tires_) dress_tire(tire, tire_made_[size_t(axle)], false, white_walls_, tire_maker_, side == 0);
                     else if (!mod_tire[size_t(axle)][0]) bring_out_tire(tire); // (a mod's picture is as its maker wants it)
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }

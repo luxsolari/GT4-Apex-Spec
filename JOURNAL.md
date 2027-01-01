@@ -1,5 +1,19 @@
 # Journal
 
+## 2027-01-01 — Tire treads: straight in the shops' drawings, off the sidewalls in the game
+
+- Reported: in the shops' drawings some grooves cut diagonally across the tire, most on Road and Sports Soft. Asked for too: better treads on the cars' tires, and ones that do not eat into the sidewalls.
+- The drawings: the rendered ones had their grooves by eye. All ran together towards the left end of the tire's top edge, and even the outline was up to 9 dots off any turned body seen from there. Rendering again would only have drifted otherwise, so all nine are now computed by `assets/tires/draw.py` (Python, numpy; needed only to change them): a turned body seen without perspective, each groove laid on it by its place. The line style is as before. The sidewall's ellipses moved by (4, 11) dots to fit, in the script and in `tire_pictures.cpp`: change them together.
+- On the cars: the cuts ran over the whole shoulder, a bevel that is two fifths of the rubber seen from the side. They now end a little way down it, at a seam, and the rest is smooth. The treads are new, in the drawings' patterns, the tread a little grayer than the sidewall.
+- Depth, asked for first on Dirt (equal black gaps between equal gray squares read as a checkerboard stuck on), then on all: a groove is drawn as deep as it is wide, with a round edge and walls lit from one corner over a floor of rubber, not black; a slick's wear holes too. Dirt's knobs are larger than their gaps, with a slit or a notch; the shop's drawing of it keeps its plain blocks.
+- Cuts broke at the tread's edge on the Caterham Seven Fire Blade: its tire set has its U in patches. `lay_out_tire_columns` now lays every such tire out by the wheel's turn, as the common set has it, which also gives that car both labels opposite each other.
+- Arrows pointed up seen from the front on the common tires; they now meet the road points first, in the icons and GT Auto's pictures as well. A right wheel is the left one turned half a turn, which turned its arrows too: the left wheels' tread is laid on the other way round, their letters are not (`dress_tire`'s `left`).
+- One table still makes the cars' tires, the shop's icons and GT Auto's pictures, so those changed along.
+- Cost: a picture takes about 20 to 30 ms, Snow 46 (before: about 35): every tread repeats in 256 columns and is worked out once.
+- Verified: tests `tire_pictures_by_compound`, `tune_shop_tire_drawings`, `tire_group_icon_and_ground_pictures` (its icon check looked at one dot, where a cut now is; it looks along the middle row now). Seen: all 13 drawings, the icons, GT Auto's pictures from the test, the tire page at 1920x1080 for four kinds; in a race by day nine compounds on the Caterham, both front wheels on three, three on a Supra, one on a Prowler, by a temporary switch since removed. After the left wheels' change: both front wheels on the three sports treads, the left one from outside on Road, and both suites at their known failures again. Dusk and speed seen just before that change.
+- Not seen: wet courses, GT Auto's page itself, phones. Judged from stills, not driven.
+- Files: `assets/tires/`, `src/gt4r/race/{tire_pictures,car_visual}.cpp`, `tests/test_tire_pictures.cpp`, `docs/formats/model.md`.
+
 ## 2026-12-31 — The shops' tires redrawn in the manner of the disc's own
 
 - Reported: our tire pictures come close to the other shop parts' but are not in their style of drawing. The disc's own tire drawings are the reference.

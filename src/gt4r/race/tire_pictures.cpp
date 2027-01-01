@@ -60,13 +60,20 @@ using Color = std::array<float, 3>;
 
 // A family of cuts across the tread, one every `pitch` texels round it (a divisor of the width, so that the picture closes on
 // itself). `s` is the way from the tread's middle to its edge (0 .. 1) and on over the shoulder (.. 1.25), the same on both
-// sides; a cut runs from s0 to s1 along x = shift + lean (s - s0) + curve (s - s0)^2.
+// sides; a cut runs from s0 to s1 along x = shift + lean (s - s0) + curve (s - s0)^2. `leaf`: it thins out to its far end.
+// `wave`: it goes zigzag, this many texels to each side.
+// The shoulder is the bevel between tread and sidewall, two fifths of the rubber seen from the side: cuts end at kRunOut, just
+// over its edge, or the tread would seem to climb the sidewall. The patterns are those of the shops' drawings (assets/tires).
+constexpr float kRunOut = 1.07f;
 struct Cut {
-    float pitch, shift, width, s0, s1, lean, curve;
+    float pitch, shift, width, s0, s1, lean, curve = 0;
+    bool leaf = false;
+    float wave = 0;
 };
-// A groove round the tire: its middle and width (texels) at both sides of the tread's middle, or in it (s = 0).
+// A groove round the tire: its middle and width (texels) at both sides of the tread's middle, or in it (s = 0). `wave`: it goes
+// zigzag, this many rows to each side, once in `pitch` texels.
 struct Ring {
-    float s, width;
+    float s, width, wave = 0, pitch = 64;
 };
 struct Look {
     const char *model, *compound; // (the compound as the tune shop's code has it, its letter or two before it)
@@ -83,31 +90,35 @@ const Look& look(int kind) {
     constexpr Color kGrey{118, 118, 120}, kWhite{205, 205, 205};
     constexpr Color kSuperHard{232, 118, 30}, kHard{225, 225, 225}, kMedium{236, 200, 28}, kSoft{228, 44, 40}, kSuperSoft{196, 104, 240};
     static const std::array<Look, kTirePictures> looks{{
-        // Road tires: many narrow grooves and sipes.
-        {"GT DEF-01", "EC N1", {{0.22f, 9}, {0.62f, 9}},
-         {{32, 0, 4, 0.66f, 1.22f, 10, 0}, {16, 4, 2.5f, 0, 0.17f, 6, 0}, {16, 8, 2.5f, 0.28f, 0.57f, -6, 0}}, kGrey},
-        {"GT DEF-02", "CF N2", {{0, 10}, {0.5f, 10}},
-         {{32, 0, 5, 0.56f, 1.22f, 30, 0}, {32, 16, 4, 0.08f, 0.44f, 26, 0}, {32, 0, 2.5f, 0.12f, 0.36f, 26, 0}}, kGrey},
-        {"GT DEF-03", "RD N3", {{0.2f, 12}, {0.6f, 12}},
-         {{32, 0, 5, 0.65f, 1.22f, 14, 20}, {32, 10, 4, 0.25f, 0.5f, 22, 0}, {32, 0, 3, 0, 0.15f, 14, 0}}, kGrey},
-        // Sports tires: arrows, larger blocks the softer they are.
-        {"GT SPT-01", "H S1", {{0.3f, 12}},
-         {{64, 0, 8, 0.35f, 1.2f, 70, 0}, {64, 32, 4, 0.6f, 1.15f, 40, 0}, {64, 20, 6, 0, 0.25f, 50, 0}}, kWhite, 12, kHard},
-        {"GT SPT-02", "M S2", {{0.14f, 11}},
-         {{64, 0, 9, 0.2f, 1.22f, 10, 90}, {64, 32, 5, 0.5f, 1.18f, 20, 60}}, kWhite, 12, kMedium},
-        {"GT SPT-03", "S S3", {{0.25f, 9}},
-         {{128, 0, 9, 0.3f, 0.95f, 110, 0}, {128, 64, 6, 0.5f, 0.8f, 50, 0}}, kWhite, 12, kSoft},
+        // Road tires: ribs between grooves, many narrow cuts.
+        {"GT DEF-01", "EC N1", {{0.19f, 9}, {0.56f, 9}},
+         {{32, 0, 4, 0.6f, kRunOut, 5}, {16, 0, 2.5f, 0, 0.15f, 2}, {16, 6, 2.5f, 0.23f, 0.52f, 3}}, kGrey},
+        {"GT DEF-02", "CF N2", {{0, 10}, {0.49f, 10}},
+         {{32, 0, 6, 0.58f, kRunOut, 14}, {32, 0, 4, 0.13f, 0.37f, 9}, {32, 16, 4, 0.13f, 0.37f, 9}}, kGrey},
+        {"GT DEF-03", "RD N3", {{0.2f, 10}, {0.63f, 10}},
+         {{32, 0, 4.5f, 0.2f, 0.63f, 24}, {32, 10, 4, 0.63f, kRunOut, 2, 44}, {16, 0, 3, 0.05f, 0.14f, 4}}, kGrey},
+        // Sports tires: arrows, curved cuts, then little but rubber, the softer they are.
+        {"GT SPT-01", "H S1", {{0.44f, 11}},
+         {{64, 0, 7, 0, 0.44f, 40}, {64, 0, 7, 0.44f, kRunOut, 52}, {64, 32, 7, 0.6f, 0.84f, 20}}, kWhite, 12, kHard},
+        {"GT SPT-02", "M S2", {{0, 13}},
+         {{64, 0, 10, 0.1f, kRunOut, 92, -36, true}, {64, 32, 9, 0.1f, 0.72f, 92, -36, true}}, kWhite, 12, kMedium},
+        {"GT SPT-03", "S S3", {{0.49f, 10}},
+         {{128, 0, 9, 0.49f, 1.02f, 76}, {128, 64, 8, 0.67f, 0.83f, 22}}, kWhite, 12, kSoft},
         // Slicks, told apart by the color of their letters and stripe.
         {"GT RSD-01", "SH R1", {}, {}, kSuperHard, 36, kSuperHard, true},
         {"GT RSD-02", "H R2", {}, {}, kHard, 36, kHard, true},
         {"GT RSD-03", "M R3", {}, {}, kMedium, 36, kMedium, true},
         {"GT RSD-04", "S R4", {}, {}, kSoft, 36, kSoft, true},
         {"GT RSD-05", "SS R5", {}, {}, kSuperSoft, 36, kSuperSoft, true},
-        // Loose ground: knobs; snow: blocks full of sipes, with studs.
-        {"GT DRT-01", "DIRT DT", {{0, 22}, {0.55f, 22}},
-         {{64, 0, 20, 0.05f, 0.5f, 12, 0}, {64, 32, 22, 0.6f, 1.25f, 8, 0}}, {190, 160, 110}, 12, {190, 160, 110}},
-        {"GT SNW-01", "SNOW SN", {{0.2f, 14}, {0.6f, 14}},
-         {{32, 0, 9, 0.24f, 0.56f, 8, 0}, {32, 16, 9, 0.64f, 1.24f, 8, 0}, {32, 8, 7, 0, 0.16f, 6, 0}, {8, 3, 1.6f, 0, 0.98f, 14, 0}},
+        // Loose ground: knobs in staggered rows; snow: blocks with zigzag sipes, and studs.
+        {"GT DRT-01", "DIRT DT", {{0.4f, 15, 7}},
+         {{64, 0, 17, 0, 0.4f, 20}, {64, 32, 19, 0.4f, 1.1f, 12}, {64, 4, 9, 0.86f, 1.1f, 6}, {64, 32, 4, 0.06f, 0.26f, 20}},
+         {190, 160, 110}, 12, {190, 160, 110}},
+        {"GT SNW-01", "SNOW SN", {{0.2f, 9}, {0.61f, 9}},
+         {{32, 0, 7, 0, 0.2f, 0}, {32, 16, 7, 0.2f, 0.61f, 3}, {32, 0, 7, 0.61f, kRunOut, 3},
+          {32, 11, 1.8f, 0.02f, 0.14f, 0, 0, false, 2}, {32, 21, 1.8f, 0.02f, 0.14f, 0, 0, false, 2},
+          {32, 27, 1.8f, 0.26f, 0.55f, 3, 0, false, 2}, {32, 5, 1.8f, 0.26f, 0.55f, 3, 0, false, 2},
+          {32, 11, 1.8f, 0.67f, 1, 3, 0, false, 2}, {32, 21, 1.8f, 0.67f, 1, 3, 0, false, 2}},
          {150, 190, 220}, 12, {150, 190, 220}, false, true},
     }};
     return looks[size_t(kind >= 0 && kind < kTirePictures ? kind : 2)];
@@ -118,19 +129,36 @@ float cover(float d, float width) { return std::clamp(0.5f + 0.5f * width - d, 0
 
 float wrapped(float x, float pitch) { return std::fabs(x - pitch * std::round(x / pitch)); }
 
-// The grooves over a texel of the tread or the shoulder: 0 rubber .. 1 the groove's floor.
-float groove(const Look& l, float x, float s) {
-    constexpr float kRow = 2.0f / float(kTread); // of s a row
-    float out = 0;
-    if (s <= 1)
-        for (const Ring& r : l.rings) out = std::max(out, cover(std::fabs(s - r.s) / kRow, r.width));
+constexpr float kRow = 2.0f / float(kTread); // of `s`, a row of the picture
+
+// How far a place on the tread or the shoulder is from the nearest groove's wall, in texels: under 0 in the groove. And how
+// wide that groove is.
+struct Near {
+    float from = 99, width = 0;
+    void groove(float middle, float wide) {
+        if (middle - 0.5f * wide < from) from = middle - 0.5f * wide, width = wide;
+    }
+};
+Near near_groove(const Look& l, float x, float s) {
+    x = -x; // (so that arrows meet the road with their points first: a V from the front)
+    Near out;
+    for (const Ring& r : l.rings) {
+        const float bend = r.wave > 0 ? r.wave * (4 * wrapped(x, r.pitch) / r.pitch - 1) : 0.0f;
+        out.groove(std::fabs((s - r.s) / kRow - bend), r.width);
+    }
     for (const Cut& c : l.cuts) {
-        if (s < c.s0 || s > c.s1) continue;
-        const float to = s - c.s0, slope = (c.lean + 2 * c.curve * to) * kRow;
-        out = std::max(out, cover(wrapped(x - c.shift - c.lean * to - c.curve * to * to, c.pitch) / std::sqrt(1 + slope * slope), c.width));
+        const float past = std::max({c.s0 - s, s - c.s1, 0.0f}) / kRow; // (beyond its end: they end round)
+        if (past > 6) continue;
+        const float to = std::clamp(s, c.s0, c.s1) - c.s0, along = to / (c.s1 - c.s0), slope = (c.lean + 2 * c.curve * to) * kRow;
+        float way = x - c.shift - c.lean * to - c.curve * to * to;
+        if (c.wave > 0) way += c.wave * (4 * std::fabs(wrapped(s / kRow, 8) / 8) - 1);
+        const float wide = c.leaf ? c.width * (0.3f + 0.7f * std::sin(3.14159265f * (0.2f + 0.8f * along))) : c.width;
+        out.groove(std::hypot(wrapped(way, c.pitch) / std::sqrt(1 + slope * slope), past), wide);
     }
     return out;
 }
+// The grooves over a texel: 0 rubber .. 1 the groove's floor.
+float groove(const Look& l, float x, float s) { return std::clamp(0.5f - near_groove(l, x, s).from, 0.0f, 1.0f); }
 
 // Letters into `mask`, leaning, their capitals from row `top` to row `bottom`; `x` their left end. The picture's texels are
 // about twice as wide on the tire as they are high there: the letters are drawn narrow for it. Returns the right end.
@@ -229,6 +257,8 @@ Texture draw(int kind, bool white_wall, int maker) {
     };
 
     std::vector<u32> px(size_t(W) * H);
+    constexpr int kRepeat = 256; // every tread does, in as many columns
+    std::array<Color, size_t(kRepeat)> tread{};
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) {
             Color c;
@@ -236,17 +266,40 @@ Texture draw(int kind, bool white_wall, int maker) {
             const auto blend = [&](const Color& to, float a) {
                 for (size_t k = 0; k < 3; ++k) c[k] += (to[k] - c[k]) * a;
             };
-            if (y < kShoulder) {
+            if (y < kShoulder && x >= kRepeat) c = tread[size_t(x % kRepeat)];
+            else if (y < kShoulder) {
                 const float t = (float(y) + 0.5f) / float(kTread) * 2 - 1; // the tread's two edges at -1 and 1
                 const float s = y < kTread ? std::fabs(t) : 1 + 0.25f * (float(y - kTread) + 0.5f) / float(kShoulder - kTread);
-                const float base = y < kTread ? 46.0f : 50.0f;
+                // The tread is scrubbed gray by the road, and ends in a seam a little way down the shoulder; past it the
+                // shoulder is as smooth and dark as the sidewall.
+                constexpr float kSeam = 1.12f;
+                const float worn = std::clamp((kSeam - s) / 0.1f, 0.0f, 1.0f), base = 39 + 17 * worn;
                 c = {base, base, base + 1};
-                blend({11, 11, 12}, groove(l, float(x) + 0.5f, s));
-                if (l.wear_holes && y < kTread) blend({12, 12, 12}, cover(std::hypot(wrapped(float(x), 256), (s - 0.36f) * 0.5f * float(kTread)), 7));
-                if (l.studs && s < 0.95f) blend({170, 172, 176}, cover(std::hypot(wrapped(float(x) - (t < 0 ? 0.0f : 64.0f), 128), (s - 0.42f) * 0.5f * float(kTread)), 5));
+                blend({22, 22, 23}, 0.8f * cover(std::fabs(s - kSeam) / kRow, 2));
+                // A groove seen as deep as it is wide: the rubber's round edge and the walls, lit from one corner, and the floor,
+                // rubber too, darkest at the walls' feet and where the groove is too narrow for light. A slick's wear holes as well.
+                const float mirror = y < kTread && t < 0 ? -1.0f : 1.0f;
+                const auto near = [&](float ax, float as) {
+                    Near n = near_groove(l, ax, as);
+                    if (l.wear_holes) n.groove(std::hypot(wrapped(ax - (mirror < 0 ? 0.0f : 128.0f), 256), (as - 0.5f) / kRow), 9);
+                    return n;
+                };
+                const float at = float(x) + 0.5f;
+                const Near n = near(at, s);
+                if (n.from < 4) {
+                    const float d = n.from, open = std::clamp(n.width / 15, 0.15f, 1.0f), edge = 1.5f + 2.5f * open, drop = 5 * open;
+                    const float dx = 0.5f * (near(at + 1, s).from - near(at - 1, s).from), dy = mirror * 0.5f * (near(at, s + kRow).from - near(at, s - kRow).from);
+                    const float lit = std::clamp(0.75f * dx + 0.65f * dy, -1.0f, 1.0f);
+                    if (d > -0.5f) blend(lit > 0 ? Color{104, 104, 106} : Color{34, 34, 35}, std::clamp(1 - d / edge, 0.0f, 1.0f) * std::fabs(lit) * (0.45f + 0.25f * open) * worn);
+                    const float down = std::clamp(-d / drop, 0.0f, 1.0f), foot = std::clamp((-d - drop) / 4, 0.0f, 1.0f);
+                    const float deep = d > -drop ? 12 + 15 * open + (6 + 11 * open) * lit - 12 * open * down : 10 + 3 * open + 15 * foot;
+                    blend({deep, deep, deep + 1}, std::clamp(0.5f - d, 0.0f, 1.0f));
+                }
+                if (l.studs && s < 0.95f) blend({170, 172, 176}, cover(std::hypot(wrapped(float(x) - (t < 0 ? 0.0f : 64.0f), 128), (s - 0.84f) / kRow), 5));
+                tread[size_t(x)] = c;
             } else {
                 const float v = float(y - kShoulder) / float(H - kShoulder);
-                const float base = 38 + 8 * std::sin(3.14159265f * std::min(v * 1.15f, 1.0f));
+                const float base = 39 + 7 * std::sin(3.14159265f * std::min(v * 1.15f, 1.0f));
                 c = {base, base, base + 1};
                 for (const float rib : {323.0f, 474.0f}) blend({22, 22, 23}, cover(std::fabs(float(y) - rib), 3));
                 blend({60, 60, 62}, cover(std::fabs(float(y) - 484.0f), 7)); // the rim's guard
@@ -315,13 +368,13 @@ Color drawn_tread(const Look& l, float x, float s, float across, Color rubber, c
     const auto blend = [&](const Color& to, float a) {
         for (size_t k = 0; k < 3; ++k) rubber[k] += (to[k] - rubber[k]) * a;
     };
-    blend(cuts, groove(l, x * kCoarse, s));
+    blend(cuts, groove(l, -x * kCoarse, s)); // (this turn runs the other way from the cars')
     const float row = 0.5f * float(kTread);
     if (l.wear_holes && s <= 1) {
         const float d = std::hypot(wrapped(x, 256) * 0.6f, (s - 0.62f) * row);
         blend(kInk, cover(d, 17)), blend({150, 150, 152}, cover(d, 9));
     }
-    if (l.studs && s < 0.95f) blend({250, 250, 250}, cover(std::hypot(wrapped(x - (across < 0 ? 0.0f : 64.0f), 128) * 0.6f, (s - 0.42f) * row), 9));
+    if (l.studs && s < 0.95f) blend({250, 250, 250}, cover(std::hypot(wrapped(x - (across < 0 ? 0.0f : 64.0f), 128) * 0.6f, (s - 0.84f) * row), 9));
     return rubber;
 }
 
@@ -445,7 +498,7 @@ std::vector<Sample> see_tire(int kW, int kH, float kRadius, float at_x, float at
     return px;
 }
 
-// The line drawing of a kind's tread (assets/tires), in the manner of the disc's own drawings of tires: one gray, thin
+// The line drawing of a kind's tread (assets/tires, made by draw.py there), in the manner of the disc's own drawings of tires: one gray, thin
 // black lines, a heavier outline. 3 dots to one of the page's units, as tire_drawing.
 struct Art {
     const unsigned char* data;
@@ -474,7 +527,7 @@ Art art(int kind) {
 struct Ellipse {
     float x, y, up_x, up_y, right_x, right_y;
 };
-constexpr Ellipse kWallOuter{221.5f, 240.5f, 65.2f, -170.9f, 42.9f, 16.4f}, kWallRim{224.6f, 241.7f, 54.8f, -142.0f, 35.8f, 13.8f};
+constexpr Ellipse kWallOuter{225.5f, 251.5f, 65.2f, -170.9f, 42.9f, 16.4f}, kWallRim{228.6f, 252.7f, 54.8f, -142.0f, 35.8f, 13.8f};
 constexpr float kDrawnRubber = 204; // the drawings' gray
 
 // Where a dot is on that sidewall: how far in from its outer edge (0) to the rim (1), round it, clockwise from the left, and
