@@ -39,14 +39,14 @@ const char* tire_compound(int kind);
 const char* tire_code(int kind);
 const char* tire_model(int kind);
 
-// The same tires drawn for the tune shop, as its line drawings of parts are: the kind's tread, its name and compound on the
-// sidewall and the stripe in the compound's color. As large on the page as the disc's drawings, in kTireDrawingScale times their dots.
+// The same tires drawn for the tune shop as the disc's own drawings of tires are: the kind's tread as a line drawing
+// (assets/tires), its name and compound on the sidewall and the stripe in the compound's color. As large on the page as the disc's drawings, in kTireDrawingScale times their dots.
 constexpr u32 kTireDrawingWidth = 320, kTireDrawingHeight = 150, kTireDrawingScale = 3;
 gt3r::Tex1::Image tire_drawing(int kind);
-// The shop's icon of a kind: its tread from the front between two bands of the compound's color, on the tile of one of the
-// disc's tire icons (`tile`).
+// The shop's icon of a kind: its tread from the front in the disc's flat red, between two bands of the compound's color, on
+// the tile of one of the disc's tire icons (`tile`).
 gt3r::Tex1::Image tire_icon(int kind, const gt3r::Tex1::Image& tile);
-// The icon of tires among the shop's groups, on the disc's own (`tile`), and GT Auto's pictures of the tires a wheel is for
+// The icon of tires among the shop's groups, a tread without bands on the disc's own (`tile`), and GT Auto's pictures of the tires a wheel is for
 // (0 standard and sports, 1 racing, 2 dirt, 3 snow): two of our tires on the ground of the disc's `picture`, in place of its car.
 constexpr int kTireGrounds = 4;
 gt3r::Tex1::Image tires_icon(const gt3r::Tex1::Image& tile);

@@ -176,6 +176,21 @@ add_custom_command(OUTPUT ${GT4R_APP_ICON_SRC}
   COMMENT "Embedding the application icon"
   VERBATIM)
 add_library(gt4r_app_icon STATIC ${GT4R_APP_ICON_SRC})
+# The tune shop's line drawings of our tires, one for each tread (src/gt4r/race/tire_pictures.cpp).
+set(GT4R_TIRE_ART)
+foreach(_tire economy comfort road sports_hard sports_medium sports_soft racing dirt snow)
+  list(APPEND GT4R_TIRE_ART ${CMAKE_SOURCE_DIR}/assets/tires/${_tire}.png)
+endforeach()
+set(GT4R_TIRE_ART_SRC ${CMAKE_BINARY_DIR}/generated/tire_art_data.cpp)
+list(JOIN GT4R_TIRE_ART "|" _tire_art_files)
+add_custom_command(OUTPUT ${GT4R_TIRE_ART_SRC}
+  COMMAND ${CMAKE_COMMAND} -DOUT=${GT4R_TIRE_ART_SRC} -DNAMESPACE=gt4r::tire_art
+          -DNAMES=kEconomy|kComfort|kRoad|kSportsHard|kSportsMedium|kSportsSoft|kRacing|kDirt|kSnow -DFILES=${_tire_art_files}
+          -P ${GT3R_DIR}/cmake/EmbedFiles.cmake
+  DEPENDS ${GT4R_TIRE_ART} ${GT3R_DIR}/cmake/EmbedFiles.cmake
+  COMMENT "Embedding the tire drawings"
+  VERBATIM)
+add_library(gt4r_tire_art STATIC ${GT4R_TIRE_ART_SRC})
 # Its UI toolkit (src/app there is the GT3 game's executable; these files are the
 # game-independent part), and the online lobby without a game (its side is app/screen_online.cpp).
 set(GT3R_MENU_SOURCES
@@ -219,7 +234,7 @@ list(FILTER GT4R_ENGINE_SOURCES EXCLUDE REGEX "/src/gt4r/app/")
 add_library(gt4r_engine STATIC ${GT4R_ENGINE_SOURCES})
 target_include_directories(gt4r_engine PUBLIC src)
 target_include_directories(gt4r_engine SYSTEM PRIVATE ${GT3R_DIR}/third_party/stb) # (race/tire_pictures.cpp: its letters)
-target_link_libraries(gt4r_engine PUBLIC gt3r_engine PRIVATE speexdec gt3r_ui_fonts)
+target_link_libraries(gt4r_engine PUBLIC gt3r_engine PRIVATE speexdec gt3r_ui_fonts gt4r_tire_art)
 if(IOS)
   set_target_properties(gt4r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()

@@ -480,8 +480,8 @@ The kinds are the equipment's, then the pits' (`RaceWorld::drawn_tires`; online,
 draws every car of its model, so it is put on each car's tires just before that car is drawn (`CarVisual::set_tires`): the
 other compounds are the same models in another picture (`render::GpuModel`'s constructor from a `shape`). The stop fits the
 new tires just before the wheels come off: with the crew out the car, and then the wheels taken off, keep the old markings.
-The tune shop's line drawings (`tire_drawing`) and icons (`tire_icon`) are made from the same table of treads, names and
-colors, the treads twice as coarse to be read at that size.
+The tune shop's icons (`tire_icon`) are made from the same table of treads, names and colors, the treads twice as coarse to
+be read at that size; its drawings (`tire_drawing`) take names and colors from it and their treads from `assets/tires`.
 
 **Showroom wheels in races** (ours; always, on every platform): level 0's wheels
 and tires are the showroom model's (`car/menu/<model>`: its wheel set's four models and its tire sets, reshaped for the

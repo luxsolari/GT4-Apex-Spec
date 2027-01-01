@@ -1,5 +1,17 @@
 # Journal
 
+## 2026-12-31 — The shops' tires redrawn in the manner of the disc's own
+
+- Reported: our tire pictures come close to the other shop parts' but are not in their style of drawing. The disc's own tire drawings are the reference.
+- What was unlike: shaded grays where the disc has one flat gray (204) under black lines; grooves as thick dark strokes where the disc outlines them; a wider, more upright tire. The icons were gray with ink lines where the disc's are flat in one color, their cuts open to the tile.
+- The nine treads are now line drawings in `assets/tires` (about 470 KB, built into the program), rendered with Image Studio (Codex) from the disc's drawings for the style and ours for the tread, then cleaned: the gray set to the disc's, lines thickened a little, 3 dots to a unit. The disc's pictures themselves are not in the repository.
+- The program sets the code, the name and the stripe on the sidewall, whose two ellipses were measured in the slick's drawing and serve all nine. A changed drawing must keep that outline. The hard compound's stripe is pure white here, or it would not show on the gray.
+- The icons, and the groups' Tires icon, are flat in the disc's red with cuts open; the compound's bands stay, in duller colors.
+- The drawn treads follow the kinds' patterns, not groove by groove the tires on the cars.
+- Not changed: GT Auto's four pictures. The disc's there are shaded pictures of a car on the ground, not line drawings.
+- Verified: tests `tune_shop_tire_drawings`, `tire_group_icon_and_ground_pictures`, `disc_menu_tune_shop_tires_by_compound`. All 13 drawings and icons looked at; the shop's group page and tire page seen at 2560x1440 with the HD interface pack beside the gearbox and differential pages, and at 1280x720 without it. Both game suites show only the six tests that failed before (11 failed checks without the disc, 22 with it).
+- Files: `assets/tires/`, `src/gt4r/race/tire_pictures.*`, `CMakeLists.txt`, `docs/formats/{menu,model}.md`.
+
 ## 2026-12-31 — The ghost car see-through at night
 
 - Reported: in a practice run at night the ghost does not look like one (Deep Forest, 21:42).
