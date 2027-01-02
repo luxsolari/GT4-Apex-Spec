@@ -770,7 +770,9 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
   (box -1). The box of a car the player or B-spec has is its alone. `Field::mind_pit_traffic`: drivers in the pits brake for the car ahead
   in the lane or before their nose (the program looks at nobody on the stop line). A car turns in 25 m before its box, or past
   the car in the box before it; it leaves once the lane behind is clear. By `pit_strategy`, a stop that can wait a lap does
-  while the lane is full. An online race keeps one box a place, the same on every machine: cars may share one there.
+  while the lane is full. An online race keeps one box a place, the same on every machine: cars may share one there,
+  so there alone upstream's rule runs (`Session::in_ghost_zone`): cars in the pits touch nobody, and the
+  [pit scene](../formats/pit_scene.md) hides those that overlap in a shared box.
 - **The request** (0x353218, the wear phase, every step, with the race's pit stops on, the car not asked yet, F +0x4B2
   0 and racing, 0x343C20 = 0): fuel counted and over 500 m since the last fill, before the stop line's point 1: the fuel
   to reach it a lap later ((point 1 − d) + lap) / (metres per unit since the fill) x 1.05 more than the fuel left; or the

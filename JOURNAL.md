@@ -1,5 +1,17 @@
 # Journal
 
+## 2027-01-02 — Upstream merged (105 game and 88 engine commits)
+
+- Rule from Lux for every upstream merge: keep the best of both worlds, our design direction and features first.
+- In from upstream: standing or rolling start in quick and custom races, GT Auto car conversions and more data and sounds for Lua mods, GameBanana downloads in lobbies, custom campaigns in the save editor, separate analog and digital steering keys, replay, license and save fixes, glows hidden by the cars' wheels, the road's highlight kept out of baked shade, tire smoke Full by default, several speedups.
+- Ours kept where both changed the same thing: pit boxes for half the field with drivers who brake for each other; numbers in the Race Monitor of a large field; our consumption rates, time of day and starting fuel in races; project texts and links.
+- Blended: the Race Monitor takes upstream's sliding window of six rows (the followed car near the middle) with our numbers. Upstream's pit ghosting (cars in the pits touch nobody) runs online only, where cars can share a box: `pit_ghosting` is off by default here. Lobby records carry our sections, then upstream's download sources.
+- Engine: both sides had taken texture slot 10 of `cinema_lighting.frag`; the relief map keeps it, upstream's road shade is 11.
+- Dropped: upstream's test `ai_pits_extended_grid` (32 cars sharing the six boxes); `ai_pits_full_field_*` cover our boxes.
+- Verified: engine tests 0 failed (408 skipped). Game: 736 run without a disc (13 failed checks), 1230 with the Spec II disc (22). Failing: `input_simulated_devices`, `input_two_simulated_devices` (two of their checks are upstream's new ones), `ai_disc_spec_ii_grid_drawn_as_the_original`, `mod_car_native_equipment`, all known before; the two campaign tests that failed before pass. Stills against the build before: Trial Mountain by day and at 23:00, Deep Forest at 17:30, Hong Kong; Race Monitor with 20 and 6 cars; both start types.
+- Open: nothing driven by hand; no online race run, so pit ghosting there and the lobby downloads are tested by unit tests only; GT Auto conversions, VR, Android and Metal not looked at.
+- Files: `src/gt4r/app/{race_world,race_hud,screen_race,screen_quick_race}.*`, `src/gt4r/net/lobby.*`, `src/gt4r/sim/session.*`, `tests/test_{ai_pits,race_flow}.cpp`, `docs/specs/ai.md`.
+
 ## 2027-01-01 — Painted lights shine on night tracks, bare tail lenses lit, fuel for the race by default
 
 - Asked for: every "light" texture emissive; then laps beside the fuel load in the car's settings, and a careful default instead of a full tank.

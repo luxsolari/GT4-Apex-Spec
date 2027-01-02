@@ -380,6 +380,53 @@ TEST(save_expanded_championship_generations) {
     }
 }
 
+TEST(save_interrupted_garage_replacement) {
+    const auto dir = std::filesystem::temp_directory_path() / "gt4r-interrupted-garage";
+    std::filesystem::remove_all(dir);
+    save::GameSave card(dir.string(), made_up_codes());
+    menu::GameState s = a_game(), loaded;
+    s.garage[1].used = true;
+    s.garage[1].record.emplace();
+    s.garage[1].record->set_odometer(777);
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    const std::string garage = card.folder() + "garage", staged = garage + ".new";
+    const auto game = host::read(card.folder() + "BASCUS-97328GAMEDATA");
+    s.money = 12345;
+    CHECK(game && card.save(s) == save::Result::Ok);
+    if (!game) return;
+    // The previous game data and a fully written next garage, as left by Android.
+    CHECK(host::write(card.folder() + "BASCUS-97328GAMEDATA", *game));
+    CHECK(host::rename(garage, staged));
+    const auto bytes = host::read(staged);
+    CHECK(bytes.has_value());
+    if (!bytes) return;
+    CHECK(card.load_summary(loaded) == save::Result::Ok && !host::exists(garage));
+    CHECK(card.load(loaded) == save::Result::Ok && loaded.money == 12345);
+    CHECK(loaded.garage.size() > 1 && loaded.garage[1].record && loaded.garage[1].record->odometer() == 777);
+    CHECK(host::read(garage) == bytes && !host::exists(staged));
+    CHECK(card.save(loaded) == save::Result::Ok);
+
+    // A live garage always wins. A damaged parked car or short file is not promoted.
+    Bytes damaged = *bytes;
+    damaged.at(0x40 + 0x500 + 0x100) ^= 0xff;
+    CHECK(host::write(staged, damaged));
+    CHECK(card.load(loaded) == save::Result::Ok && host::exists(staged));
+    CHECK(host::remove(garage));
+    CHECK(card.load_summary(loaded) != save::Result::Ok && !host::exists(garage));
+    CHECK(card.load(loaded) != save::Result::Ok && host::read(staged) == damaged);
+    // A complete staged garage from a different profile cannot replace this one.
+    save::GameSave other((dir / "other").string(), made_up_codes());
+    auto unrelated = a_game();
+    CHECK(other.save_new(unrelated, "Other") == save::Result::Ok);
+    const auto foreign = host::read(other.folder() + "garage");
+    CHECK(foreign && host::write(staged, *foreign));
+    CHECK(card.load(loaded) == save::Result::DifferentMemoryCard && host::read(staged) == foreign);
+    damaged.resize(64);
+    CHECK(host::write(staged, damaged));
+    CHECK(card.load(loaded) != save::Result::Ok && !host::exists(garage));
+    std::filesystem::remove_all(dir);
+}
+
 TEST(save_card_folder) {
     const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-card").string();
     std::filesystem::remove_all(dir);
@@ -847,6 +894,83 @@ TEST(save_campaign_keeps_championship_entrants_past_six) {
     if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].code == 107 && loaded.series.entrants[7].points == 16);
     CHECK(!loaded.garage.empty() && loaded.garage[0].livery == "team/absent" && loaded.garage[0].paint == 1);
     std::filesystem::remove_all(root);
+}
+
+TEST(campaign_save_editor_round_trip) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_edit").string();
+    host::remove_all(root);
+    auto catalog = std::make_shared<campaign::Catalog>();
+    auto& disc = catalog->disc;
+    disc.key = "SCUS-97328", disc.product = "BASCUS-97328";
+    campaign::Libraries books(root, disc);
+    auto library = books.library("club");
+    auto codes = made_up_codes();
+    auto c = std::make_shared<campaign::Resolved>();
+    c->catalog = catalog, c->manifest.id = "club", c->manifest.name = "Club", c->fingerprint = "v1";
+    codes.campaign = c;
+    const auto path = library.new_card(), base = library.game_file(path);
+    auto s = a_game();
+    s.series = {"am_x_m_many_0200", 1, 2, {}};
+    s.series.entrants.resize(8);
+    s.series.entrants[7].points = 42;
+    s.series.entrants[7].livery = "team/sunset";
+    s.garage[0].livery = "team/absent";
+    s.garage[0].finish = 1;
+    s.mod_race_units["round:removed/old"] = 2;
+    s.suspend_series(true);
+    CHECK(library.open(path, codes).save_new(s, "Game Data") == save::Result::Ok);
+    const auto place = save::edit_place(base, disc.product);
+    CHECK(place);
+    if (!place) return;
+    c->fingerprint = "wrong";
+    CHECK(!save::SaveDocument::open(*place, codes, disc.product));
+    c->fingerprint = "v1";
+    c->manifest.save_version = 2;
+    CHECK(!save::SaveDocument::open(*place, codes, disc.product));
+    c->manifest.save_version = 1;
+    auto doc = save::SaveDocument::open(*place, codes, disc.product);
+    CHECK(doc && !doc->changed());
+    if (!doc) return;
+    const auto companion = save::edit_place(base + ".campaign", disc.product);
+    CHECK(companion && companion->path == place->path);
+    auto other = save::SaveDocument::open(*place, codes, disc.product);
+    const auto game = host::read(base);
+    doc->state.mod_race_units["round:cup/1"] = 0x00420F02;
+    CHECK(doc->changed());
+    auto result = doc->write(root + "/backups");
+    if (!result.ok) std::printf("%s\n", result.message.c_str());
+    CHECK(result.ok && !doc->changed() && host::read(base) == game);
+    CHECK(other && !other->write("").ok); // Only the companion changed.
+    const auto backup = save::edit_place(result.backup, disc.product);
+    CHECK(backup);
+    if (backup) {
+        const auto copy = save::SaveDocument::open(*backup, codes, disc.product);
+        CHECK(copy && copy->state.mod_race_units == s.mod_race_units);
+    }
+    doc->state.money = 4321;
+    doc->state.username = "Edited";
+    CHECK(doc->write(root + "/backups").ok && doc->backup() == result.backup);
+    menu::GameState t;
+    CHECK(library.open(path, codes).load(t) == save::Result::Ok);
+    CHECK(t.money == 4321 && t.username == "Edited" && t.mod_race_units == doc->state.mod_race_units);
+    CHECK(t.mod_race_units.count("round:removed/old") && !t.garage.empty() && t.garage[0].livery == "team/absent");
+    CHECK(t.series.entrants.size() == 8 && t.series.entrants[7].points == 42 && t.series.entrants[7].livery == "team/sunset");
+    doc->state.suspend_series(false);
+    CHECK(doc->write("").ok && doc->reload());
+    const auto stamp = save::campaign_stamp(base);
+    CHECK(stamp && !stamp->championship && books.active().empty());
+    // Interrupt the editor between garage and game. Recovery must finish
+    // the same edit, including its new progress, before the next open.
+    CHECK(host::make_dirs(base + ".new"));
+    doc->state.money = 5678;
+    doc->state.mod_race_units.clear();
+    CHECK(!doc->write("").ok && host::is_file(base + ".pending"));
+    CHECK(host::remove_all(base + ".new"));
+    CHECK(doc->reload() && doc->state.money == 5678 && doc->state.mod_race_units.empty());
+    CHECK(!host::exists(base + ".pending"));
+    CHECK(host::remove(base + ".campaign"));
+    CHECK(!doc->write("").ok && !doc->reload());
+    CHECK(host::remove_all(root));
 }
 
 TEST(campaign_save_generation_identity_and_recovery) {

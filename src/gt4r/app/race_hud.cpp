@@ -337,6 +337,7 @@ struct RaceHud::Impl {
 
     void draw_top(const HudState& s);
     void draw_words(const HudState& s);
+    void draw_refuel(const HudState& s);
     void draw_targets(const HudState& s);
     void draw_tires(const HudState& s, const DisplayPlace& place, bool plain = false);
     void draw_map(const HudState& s);
@@ -857,6 +858,31 @@ void RaceHud::draw_license_targets(Ui&, const HudState& s) {
     impl_->draw_targets(s);
 }
 
+void RaceHud::Impl::draw_refuel(const HudState& s) {
+    const float o = s.opacity;
+    // The refuel bar (RaceRefuelMeter::vf6 0x3A59D8): a 256 x 26 plate at (320, 58), both ways centered, the bar from x + 15 by the
+    // share of 155 in the meters' blue, the scale 157 x 12 over it at (x + 14, y + 7), "fuel/tank" ending at x + 241.
+    if (s.refuel && s.refuel_tank > 0) {
+        const DisplayRect at{320 - 128, 58 - 13, 256, 26};
+        draw_picture(picture("refuel_bg"), at, kNeutral, o);
+        const float share = std::clamp(s.refuel_fuel / s.refuel_tank, 0.0f, 1.0f);
+        if (share > 0) draw_picture(picture("refuel_bar"), {at.x + 15, at.y, 155 * share, 26}, kRefuelTint, o, 1, true);
+        draw_picture(picture("refuel_scale"), {at.x + 14, at.y + 7, 157, 12}, kNeutral, o);
+        char b[32];
+        std::snprintf(b, sizeof b, "%d/%d", int(s.refuel_fuel + 0.5f), int(s.refuel_tank + 0.5f));
+        draw_text(font("hn_20R"), at.x + 14 + 227, at.y + 18, kEndsAtPen, kRefuelTint, o, b);
+    }
+}
+
+void RaceHud::draw_pit_controls(const HudState& s) {
+    {
+        const EdgeScope top(-1);
+        impl_->draw_refuel(s);
+    }
+    const EdgeScope bottom(1);
+    impl_->draw_tooltip(s.tooltip, s.opacity);
+}
+
 // Position, lap count and the three times.
 void RaceHud::Impl::draw_top(const HudState& s) {
     const float o = s.opacity, place_o = o * s.position_opacity, times_o = o * s.times_opacity;
@@ -949,18 +975,7 @@ void RaceHud::Impl::draw_top(const HudState& s) {
         const EdgeScope middle(0); // (the lines in the middle stay there)
         draw_words(s);
     }
-    // The refuel bar (RaceRefuelMeter::vf6 0x3A59D8): a 256 x 26 plate at (320, 58), both ways centered, the bar from x + 15 by the
-    // share of 155 in the meters' blue, the scale 157 x 12 over it at (x + 14, y + 7), "fuel/tank" ending at x + 241.
-    if (s.refuel && s.refuel_tank > 0) {
-        const DisplayRect at{320 - 128, 58 - 13, 256, 26};
-        draw_picture(picture("refuel_bg"), at, kNeutral, o);
-        const float share = std::clamp(s.refuel_fuel / s.refuel_tank, 0.0f, 1.0f);
-        if (share > 0) draw_picture(picture("refuel_bar"), {at.x + 15, at.y, 155 * share, 26}, kRefuelTint, o, 1, true);
-        draw_picture(picture("refuel_scale"), {at.x + 14, at.y + 7, 157, 12}, kNeutral, o);
-        char b[32];
-        std::snprintf(b, sizeof b, "%d/%d", int(s.refuel_fuel + 0.5f), int(s.refuel_tank + 0.5f));
-        draw_text(font("hn_20R"), at.x + 14 + 227, at.y + 18, kEndsAtPen, kRefuelTint, o, b);
-    }
+    draw_refuel(s);
     // The status line (member 0x228C): over the driver's panel at (320, 348), over the chase views'
     // at (320, 430), in display mode 1 (B-spec, panel layout 2, 0x3A1970) at (320, 400) drawn with the panel 30 higher
     // (race::panel_lift); `hn_20R`.
@@ -1784,7 +1799,6 @@ void RaceHud::Impl::draw_bspec(const HudState& s, const std::string& help) {
     draw_text(font("GT4meter", 100, 1), race::place_x({0, R - 59, B - 8, 0, 0, 13, 1}, true), float(B - 8), kEndsAtPen, kMeterBlue, o, speed_text(s));
     // The help strip (member 0x2DA0: 0, 480, 640 x 42, its bottom at the bottom). Select Car's name takes the help line's place
     // while it shows (❓ the two lines' blend judged from the original's pictures: the name alone on the strip).
-    if (!s.help) return;
     if (s.strip_name_opacity <= 0) return draw_tooltip(help, o);
     fill({-game_area::side(), 438, 640 + 2 * game_area::side(), 42}, 0, 0, 0, o);
     draw_menu_text("hm_16", 1, 320, 460, gt3r::text::HAlign::Center, kTextGray, o * (1 - s.strip_name_opacity), help, 600);

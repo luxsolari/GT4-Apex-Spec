@@ -19,6 +19,18 @@ constexpr u8 kRecordVersion = 2; // protocol 8: the car choice carries wheel off
 constexpr size_t kMaxRecord = 1024; // (Session::set_car_info's limit)
 const Member kNobody{};
 
+// One source per offered item, in wire order. A guest cannot advertise a course.
+u8 source_slots(const Member& m, bool host) {
+    u8 mask = host && !m.course.empty() ? 1 : 0;
+    if (m.choice) {
+        if (!m.choice->package.empty()) mask |= 2;
+        if (!m.choice->livery.empty()) mask |= 4;
+        if (!m.choice->wheels.empty()) mask |= 8;
+        if (m.choice->wheels.size() == 2) mask |= 16;
+    }
+    return mask;
+}
+
 // The session owns the roster. Ignore stale/duplicate ids and put newcomers at the back.
 std::vector<u8> ordered_grid(const std::vector<u8>& session, const std::vector<u8>& order) {
     std::vector<u8> out;
@@ -163,6 +175,20 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.consumption_rates && m.fuel_rules > sim::kFuelRulesTanks) w.u8_('S'), w.u8_(m.fuel_rules);
     // And of a game that knows the clock's later speeds: u8 'V', u16 the speed itself (a guest's: 0).
     if (m.consumption_rates && m.fuel_rules && m.conditions && m.slow_clock) w.u8_('V'), w.u16_(host ? u16(race::speed_value(m.rules.conditions.speed)) : u16(0));
+    // Optional final section. The positions bind the IDs to this record's offers.
+    // Older games ignore it. Never lose a whole car record to optional metadata.
+    const auto& s = m.sources;
+    const std::array sources{s.course, s.car, s.livery, s.wheels[0], s.wheels[1]};
+    u8 mask = source_slots(m, host);
+    for (size_t i = 0; i < sources.size(); ++i)
+        if (!sources[i]) mask &= u8(~(1 << i));
+    if (mask) {
+        const size_t end = w.data.size();
+        w.u8_('B'), w.u8_(mask);
+        for (size_t i = 0; i < sources.size(); ++i)
+            if (mask & (1 << i)) w.u32_(sources[i].submission), w.u32_(sources[i].file);
+        if (w.data.size() > kMaxRecord) w.data.resize(end);
+    }
     return w.data;
 }
 
@@ -268,6 +294,18 @@ std::optional<Member> decode_member(ByteSpan data) {
         if (speed < 0) return std::nullopt;
         m.slow_clock = true;
         if (m.conditions && (flags & 1)) m.rules.conditions.speed = speed;
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
+    }
+    if (next == 'B') {
+        auto& s = m.sources;
+        const std::array sources{&s.course, &s.car, &s.livery, &s.wheels[0], &s.wheels[1]};
+        const u8 mask = r.u8_();
+        if (!mask || (mask & ~source_slots(m, flags & 1))) return std::nullopt;
+        for (size_t i = 0; i < sources.size(); ++i) {
+            if (!(mask & (1 << i))) continue;
+            *sources[i] = {int(r.u32_()), int(r.u32_())};
+            if (!*sources[i]) return std::nullopt;
+        }
     }
     if (!r.ok()) return std::nullopt;
     return m;
@@ -350,6 +388,7 @@ void Lobby::change(const std::function<void(Member&)>& f) {
     if (mine_.choice && describe_car) describe_car(*mine_.choice);
     if (mine_.choice && start_fuel) mine_.start_litres = start_fuel(mine_.choice->label);
     if (mine_.choice && describe_wheels) describe_wheels(*mine_.choice);
+    if (describe_sources) mine_.sources = describe_sources(mine_);
     publish();
 }
 
@@ -361,14 +400,17 @@ void Lobby::fetch_packages() {
         if (int(id) == session_.my_id() || !m.choice) continue;
         const gt3r::net::Player* p = session_.player(id);
         const std::string from = m.account.empty() && p ? p->name : m.account;
-        if (cars && m.choice->package_size <= session_.package_limit(id) && !m.choice->package.empty() && !packages_.count(m.choice->package) && wants_package(*m.choice)) {
+        const auto limit = session_.package_limit(id);
+        if (cars && !m.choice->package.empty() && !packages_.count(m.choice->package) &&
+            (m.choice->package_size <= limit || (ask_downloads && m.sources.car)) && wants_package(*m.choice)) {
             Package& k = packages_[m.choice->package];
-            k.car = *m.choice, k.player = id, k.from = from;
+            k.car = *m.choice, k.player = id, k.from = from, k.source = m.sources.car;
             if (!ask_downloads) request(m.choice->package);
         }
-        if (liveries && m.choice->livery_size <= session_.package_limit(id) && !m.choice->livery.empty() && !packages_.count(m.choice->livery) && wants_livery(*m.choice)) {
+        if (liveries && !m.choice->livery.empty() && !packages_.count(m.choice->livery) &&
+            (m.choice->livery_size <= limit || (ask_downloads && ask_liveries && m.sources.livery)) && wants_livery(*m.choice)) {
             Package& k = packages_[m.choice->livery];
-            k.car = *m.choice, k.player = id, k.from = from, k.livery = true;
+            k.car = *m.choice, k.player = id, k.from = from, k.livery = true, k.source = m.sources.livery;
             if (!ask_downloads || !ask_liveries) request(m.choice->livery);
         }
     }
@@ -385,22 +427,31 @@ void Lobby::request(const std::string& hash) {
 std::vector<Lobby::Offer> Lobby::offers(bool request_wheels) {
     std::vector<Offer> out;
     for (auto& [hash, k] : packages_)
-        if (ask_downloads && k.state == Package::State::Offered) k.state = Package::State::Waiting, out.push_back({hash, k.from, k.car, k.livery});
+        if (ask_downloads && k.state == Package::State::Offered) {
+            k.state = Package::State::Waiting;
+            const auto size = k.livery ? k.car.livery_size : k.car.package_size;
+            out.push_back({hash, k.from, k.car, k.livery, {}, k.source, size <= session_.package_limit(k.player)});
+        }
     // Only the interactive lobby or a script with explicit consent asks for wheels.
     if ((ask_downloads || request_wheels) && host_member().limits.mods && wants_wheel && on_wheel) {
         for (const auto& [id, m] : members_) {
             if (int(id) == session_.my_id() || !m.choice) continue;
-            auto wheels = m.choice->wheels;
             const u32 limit = session_.package_limit(id);
-            std::erase_if(wheels, [&](const auto& w) { return w.size > limit || packages_.count(w.hash) || !wants_wheel(w.label); });
-            if (wheels.empty()) continue;
             const auto* p = session_.player(id);
             const std::string from = m.account.empty() && p ? p->name : m.account;
-            for (const auto& w : wheels) {
+            // Two rims from one archive share a single download and decision.
+            const size_t first = out.size();
+            for (size_t i = 0; i < m.choice->wheels.size(); ++i) {
+                const auto& w = m.choice->wheels[i];
+                const auto source = m.sources.wheels[i];
+                const bool peer = w.size <= limit;
+                if ((!peer && !(ask_downloads && source)) || packages_.count(w.hash) || !wants_wheel(w.label)) continue;
                 Package& k = packages_[w.hash];
-                k.player = id, k.from = from, k.wheel = w, k.state = Package::State::Waiting;
+                k.player = id, k.from = from, k.wheel = w, k.source = source, k.state = Package::State::Waiting;
+                if (out.size() == first || out.back().source != source || out.back().peer != peer)
+                    out.push_back({{}, from, *m.choice, false, {}, source, peer});
+                out.back().wheels.push_back(w);
             }
-            out.push_back({{}, from, *m.choice, false, std::move(wheels)});
         }
     }
     return out;
@@ -437,7 +488,12 @@ void Lobby::package_done(const std::string& hash, const std::string& failed) {
             why = on_wheel ? on_wheel(k.wheel, *blob, k.from) : "wheel downloads unavailable";
         } else {
             const auto& take = k.livery ? on_livery : on_package;
-            if (take) why = take(hash, *blob, k.car, k.from);
+            why = take ? take(hash, *blob, k.car, k.from) : "downloads unavailable";
+        }
+        if (why.empty() && remember_source) {
+            const bool wheel = !k.wheel.hash.empty();
+            remember_source(wheel ? PackageKind::Wheels : k.livery ? PackageKind::Livery : PackageKind::Car,
+                            hash, wheel ? k.wheel.label : k.car.label, k.source);
         }
     }
     Package& k = packages_[hash];

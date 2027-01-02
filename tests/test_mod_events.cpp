@@ -1372,11 +1372,8 @@ std::string rally_event(const std::string& title, const std::string& level) {
            "league = rally\n[field]\nopponents = civic_sir2_92\n[race1]\ncourse = grandcanyon\nlaps = 1\n";
 }
 const db::ModEventStatus* status_of(const db::ModEvents& ev, const std::string& name) {
-    for (const db::ModEventStatus& s : ev.statuses()) {
-        std::string file = s.file;
-        std::replace(file.begin(), file.end(), '\\', '/'); // (Windows paths)
-        if (file.find("/" + name + ".ini") != std::string::npos) return &s;
-    }
+    for (const db::ModEventStatus& s : ev.statuses())
+        if (std::filesystem::path(s.file).filename() == name + ".ini") return &s; // (Windows: a backslash before it)
     return nullptr;
 }
 } // namespace

@@ -130,6 +130,9 @@ public:
         float fuel_scale = 1.0f; // the fuel usage factor (rules::scale_fuel_usage; 1: the car's own rate)
         // Setup-only geometry for overflow standing-grid headings; never retained by the session.
         const ai::CourseLines* grid_lines = nullptr;
+        // Upstream's rule for fields past six: cars in the pits touch nobody. Ours give each car a box of its own
+        // (CourseLines::fit_pit_boxes), so only an online race, where cars may share one, asks for it.
+        bool pit_ghosting = false;
     };
 
     // `course`: the course's row; without it the kind is guessed (dirt when the first start place is on a loose surface).
@@ -282,6 +285,8 @@ public:
     void load_prologue_part(size_t i, const prologue::CarPart& x) { prologue_cars_[i] = x; }
     // Prologue's collision step (collide_prologue.h; null on Gran Turismo 4's disc).
     const prologue::Collision* prologue_collision() const { return prologue_collide_.get(); }
+    // Also consulted before accepting a delayed hit from another machine.
+    bool in_ghost_zone(size_t i) const;
     std::span<const collide::Body> bodies() const { return bodies_; }
     collide::Body& body(size_t i) { return bodies_[i]; }
     const collide::Body& body(size_t i) const { return bodies_[i]; }
@@ -513,6 +518,7 @@ private:
     u32 countdown_ = 0;               // the race's countdown (the race information's +0xBC)
     bool holding_ = false;            // (hold_once's step)
     bool gt4_ready_ = false, gt4_rules_ = false;
+    bool pit_ghosting_ = false;
     bool japan_ = false; // SCPS-17001 v1.05's program: its own rules where they differ (docs/specs/physics.md "Japan's rules")
     bool simplified_chinese_ = false; // SCCS-60002 v1.00's (docs/specs/physics.md "The Simplified Chinese release's rules")
     bool online_test_ = false; // the online public test's program (SCUS-97436): its own rules where they differ (physics.md "The releases")

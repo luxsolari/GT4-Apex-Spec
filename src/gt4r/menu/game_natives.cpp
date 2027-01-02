@@ -629,7 +629,7 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
     GameNatives* self = this;
     auto valid = [s](s32 i) { return i >= 0 && size_t(i) < s->garage.size() && s->garage[size_t(i)].used; };
     garage->property("count", [s] { return number(s->garage_count()); });
-    garage->method("isFull", [s](Vm&, const Value&, Args) { return number(s->garage_count() >= int(GameState::kGarageSize)); });
+    garage->method("isFull", [s](Vm&, const Value&, Args) { return number(s->garage_full()); });
     garage->method("hasRidingCar", [s, valid](Vm&, const Value&, Args) { return number(valid(s->riding_car)); });
     // The car driven: an object on the garage's own record (a vacant car when there is none).
     garage->property("riding_car", [self, s, valid] {
@@ -919,8 +919,13 @@ Value GameNatives::make_game() {
         for (const std::string& name : s->menu_stack) n += name.size() + 1;
         return n;
     };
-    g.method("menuPush", [s, stack_bytes](Vm&, const Value&, Args a) {
+    g.method("menuPush", [s, r, stack_bytes](Vm&, const Value&, Args a) {
         const std::string name = a.empty() ? std::string() : a[0].to_string();
+        // Spec II's Event Halls shortcut calls the map button from inside another hall.
+        // Once the button accepts the jump, replace the old route to the map. Appending
+        // both routes fills the fixed stack and can leave a partial destination.
+        if (name == "TopRoot" && r->current_page() && r->current_page()->name == "EventHallPopup")
+            s->menu_stack.clear();
         if (stack_bytes() + name.size() < 0xFF) s->menu_stack.push_back(name);
         return Value{};
     });
@@ -2158,7 +2163,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
             const ByteSpan r = row(a);
             return number(r.size() > 0x11 && r[0x11] >= 100);
         });
-        // (Ours: a mod's car takes its type from its donor, and type 2 only keeps the driver and the open body in a full field here:
+        // (Ours: a mod car inherits its donor's type unless [car] roof overrides it. Type 2 only keeps the driver and the open body in a full field here:
         // the menus' limits for those cars, no event halls and a grid of two, are the disc's cars' alone.)
         static_fn(*cls, "GetOpenModelType", [row, d](Vm&, const Value&, Args a) {
             const ByteSpan r = row(a);

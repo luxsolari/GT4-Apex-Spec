@@ -9,6 +9,7 @@
 #include "gt4r/race/race_flow.h"
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/ai/run.h"
+#include "gt4r/sim/ground.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 #include "gt4r/sim/suspend_snapshot.h"
@@ -496,4 +497,113 @@ TEST(ai_pits_player_visit_disc) {
                         !v.stopped ? "no stop" : v.out ? "out again" : "never out", v.off, v.walls, v.seconds);
             CHECK(v.stopped && v.out && v.walls == 0 && v.off < 3.0f);
         }
+}
+
+TEST(pit_collision_release) {
+    using namespace sim::collide;
+    course::Runway road;
+    sim::RoadGround ground(road);
+    Walls walls(road, ground);
+    std::vector<Body> bodies(2);
+    std::vector<CarIn> inputs(2);
+    for (size_t i = 0; i < 2; ++i) {
+        build(bodies[i], int(i), F(2.f), F(2.f), F(2.f), F(1200.f), F(1600.f));
+        inputs[i].dt = F(1.f / 60);
+    }
+    pair_tables(bodies);
+    // Car 0 has a point held against car 1 as car 1 enters the lane.
+    auto& point = bodies[0].p[0];
+    point.flags = 2, point.other = 1;
+    inputs[1].pit_lane = true;
+    step_all(bodies, inputs, walls);
+    CHECK(!(point.flags & 2));
+    CHECK(bodies[0].enabled && !bodies[1].enabled);
+    // Still inside the other car at exit. A crossing at right angles also overlaps.
+    inputs[1].pit_lane = false;
+    step_all(bodies, inputs, walls);
+    CHECK(!bodies[1].enabled && bodies[1].pit_ghost);
+    bodies[1].have_points = 0, bodies[1].heading = F(1.5707963f), bodies[1].cx = F(2.5f);
+    step_all(bodies, inputs, walls);
+    CHECK(!bodies[1].enabled);
+    // Just clear of the other car, even though the bounding circles still overlap.
+    bodies[1].have_points = 0, bodies[1].cx = F(3.1f);
+    step_all(bodies, inputs, walls);
+    CHECK(bodies[1].enabled && !bodies[1].pit_ghost);
+    inputs[1].ghost = true;
+    step_all(bodies, inputs, walls);
+    CHECK(!bodies[1].enabled && !bodies[1].pit_ghost);
+}
+
+TEST(pit_collision_keeps_walls) {
+    using namespace sim::collide;
+    course::Runway road;
+    road.wall_vertices = {{{1.1f, 2, 10}, 2}, {{1.1f, 2, -10}, 0xffff}};
+    road.wall_indices = {0};
+    road.triangles.resize(1);
+    road.triangles[0].flags = 1u << 24;
+    sim::RoadGround ground(road);
+    Walls walls(road, ground);
+    std::vector<Body> bodies(1);
+    Body& b = bodies[0];
+    build(b, 0, F(2.f), F(2.f), F(2.f), F(1200.f), F(1600.f));
+    b.hint = 0, b.cz = F(2.5f), b.cvx = F(10.f), b.cvy = F(30.f);
+    std::vector<CarIn> inputs(1);
+    inputs[0].dt = F(1.f / 60), inputs[0].pit_lane = true;
+    std::vector<Hit> hits;
+    step_all(bodies, inputs, walls, &hits);
+    CHECK(!b.enabled && !hits.empty() && hits.front().kind == 0);
+}
+
+// The pit mark is on the car, including a remote pose. A request or the AI's approach alone is still solid.
+TEST(ai_pits_contact_scope) {
+    Disc* disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    for (size_t count : {6u, 7u}) {
+        const std::vector<std::string> labels(count, "ka_01");
+        for (bool current : {false, true}) {
+            sim::Session::Options options;
+            options.pit_ghosting = current;
+            auto session = sim::Session::open(*disc, "tsukuba", labels, &options);
+            const bool ghost = current && count > 6;
+            auto remote = session->solo(1);
+            session->set_posed(1, true);
+            const auto mark = [](sim::Session& s, size_t i, size_t wheels, u8 kind) {
+                auto c = s.record(i);
+                c.x535 = u8((wheels ? 0x10 : 0) | (kind == 2 ? 8 : 0)), c.driver_kind = kind;
+                for (size_t w = 0; w < c.g.size(); ++w) {
+                    c.g[w].flags = w < wheels ? 3 : 0; // wet pit pavement
+                    c.g[w].miss = 0;
+                }
+                s.load_state(i, c, s.gt4_record(i));
+            };
+            for (size_t wheels = 0; wheels < 4; ++wheels) {
+                mark(*session, 0, wheels, 0);
+                CHECK(!session->in_ghost_zone(0));
+            }
+            mark(*session, 0, 4, 0); // the player on the pit surface
+            mark(*remote, 0, 4, 4); // a remote car leaving
+            mark(*session, 2, 2, 2); // requested and straddling the edge, still solid
+            mark(*session, 3, 0, 3); // lifted off the surface for service
+            mark(*session, 4, 4, 0);
+            auto missed = session->record(4);
+            missed.g[2].miss = 1; // a missed query can retain the previous flags
+            session->load_state(4, missed, session->gt4_record(4));
+            session->pose(1, *remote);
+            session->step_once({});
+            for (size_t i : {0u, 1u, 3u}) {
+                CHECK(session->body(i).pit_ghost == ghost);
+                CHECK(bool(session->body(i).enabled) != ghost);
+                CHECK(!session->record(i).ghost);
+            }
+            CHECK(session->body(2).enabled && session->body(4).enabled);
+            mark(*remote, 0, 1, 4);
+            session->pose(1, *remote);
+            session->step_once({});
+            CHECK(session->body(1).pit_ghost == ghost); // keep the last wheel on exit
+            mark(*remote, 0, 0, 0);
+            session->pose(1, *remote);
+            session->step_once({});
+            CHECK(!session->body(1).pit_ghost && session->body(1).enabled);
+        }
+    }
 }

@@ -116,14 +116,15 @@ static u64 garage_code(const menu::GarageEntry& e, const Codes& codes) {
     return e.missing() ? e.missing_code : codes.code(0, e.car);
 }
 
-static std::string mod_records(const GameState& s, const Codes& codes) {
+std::string mod_records(const GameState& s, const Codes& codes) {
     const bool garage = std::any_of(s.garage.begin(), s.garage.end(), [](const auto& e) {
         return (e.used || e.missing()) && !e.livery.empty();
     });
     const bool paints = s.suspended && std::any_of(s.series.entrants.begin(), s.series.entrants.end(), [](const auto& e) { return !e.livery.empty(); });
     // The stock game data keeps a championship's first six entrants; the rest are kept beside it.
     const bool many = s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode && s.series.entrants.size() > 6;
-    if (s.mod_race_units.empty() && !paints && !many && !garage) return {};
+    if (!paints && !many && !garage && std::none_of(s.mod_race_units.begin(), s.mod_race_units.end(),
+        [](const auto& record) { return record.second != 0x0000FFF0u; })) return {};
     std::ostringstream out;
     char line[32];
     std::snprintf(line, sizeof line, "key %08X\n", s.garage_key);
@@ -159,12 +160,15 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
     s.mod_race_units.clear();
     const auto data = codes_.campaign ? campaign_records(folder_ + name_, *codes_.campaign, game, garage, s.garage_key, s.garage_serial)
                                       : host::read_text(mod_records_file());
-    if (!data) return !codes_.campaign;
-    if (data->empty()) return true;
-    std::istringstream in(*data);
+    return (data && restore_mod_records(s, codes_, *data)) || !codes_.campaign;
+}
+
+bool restore_mod_records(GameState& s, const Codes& codes, const std::string& data) {
+    if (data.empty()) return true;
+    std::istringstream in(data);
     std::string header, word, key;
-    if (!std::getline(in, header) || header != "GT4R mod event records" || !(in >> word >> key) || word != "key") return !codes_.campaign;
-    if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return !codes_.campaign; // (another game's: a save made or copied in since)
+    if (!std::getline(in, header) || header != "GT4R mod event records" || !(in >> word >> key) || word != "key") return false;
+    if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return false; // (another game's: a save made or copied in since)
     std::string code, value, entrants_label;
     struct Extra {
         size_t index;
@@ -193,7 +197,7 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
             if (!(row >> i >> serial >> car >> day >> finish >> std::quoted(id)) || i >= s.garage.size() ||
                 serial != s.garage_serial || id.empty()) continue;
             auto& e = s.garage[i];
-            if ((!e.used && !e.missing()) || garage_code(e, codes_) != car || e.day != day || e.paint != finish) continue;
+            if ((!e.used && !e.missing()) || garage_code(e, codes) != car || e.day != day || e.paint != finish) continue;
             e.livery = std::move(id);
             e.finish = finish;
             e.refresh_livery();
@@ -491,10 +495,16 @@ Result GameSave::load_game(GameState& s, Load what) {
     if (!file_payload) return Result::InvalidFile;
     // The garage file first, so a game whose garage does not match leaves the state as it was.
     std::optional<Bytes> garage = read("garage");
-    if (!garage || garage->size() < kHeader || (for_resume && !complete_garage(garage->size(), layout_))) return Result::InvalidFile;
+    // Older Android builds could stop after deleting garage but before renaming garage.new.
+    // Only consider the staged file when the original is absent. Require a complete matching
+    // revision and every referenced car, including when discovering the slot in the list.
+    const bool staged = !garage && !codes_.campaign && !host::exists(folder_ + "garage");
+    if (staged) garage = read("garage.new");
+    const bool strict = for_resume || staged;
+    if (!garage || garage->size() < kHeader || (strict && !complete_garage(garage->size(), layout_))) return Result::InvalidFile;
     GameState loaded = s;
     std::vector<int> wanted;
-    const bool cars = what != Load::Summary || codes_.campaign; // (a campaign's save is refused for a slot that does not decode)
+    const bool cars = what != Load::Summary || strict; // (a campaign's save is refused for a slot that does not decode)
     if (!read_release(*file_payload, loaded, codes_, layout_, cars ? &wanted : nullptr)) return Result::InvalidFile;
     if (!restore_records(loaded, *file, *garage)) return Result::InvalidFile;
     read_mod_courses(loaded);
@@ -509,8 +519,13 @@ Result GameSave::load_game(GameState& s, Load what) {
     // 0x1CDCC0), so its next save matches. Money and the stamp come from the file either way. ❓ The program takes another game's
     // file too, its header deciphered with this game's key (noise for money); here that is refused.
     if (get32(h + 0x38) != loaded.garage_key) return Result::DifferentMemoryCard;
-    if (get32(h + 0x2C) != loaded.garage_serial && get32(h + 0x30) != loaded.garage_serial)
+    if (get32(h + 0x2C) != loaded.garage_serial && get32(h + 0x30) != loaded.garage_serial) {
+        // Stock game data keeps the previous serial. The next garage can already
+        // have advanced both slots by the time the provider removes the old file.
+        const u32 next = loaded.garage_serial == ~u32(0) ? 1 : loaded.garage_serial + 1;
+        if (staged && get32(h + 0x2C) != next && get32(h + 0x30) != next) return Result::DifferentMemoryCard;
         loaded.garage_serial = get32(h + 0x2C) ? get32(h + 0x2C) : get32(h + 0x30);
+    }
     loaded.money = s64(u64(get32(h)) << 32 | get32(h + 4));
     const size_t slot_bytes = garage_slot(garage->size());
     for (int i : wanted) {
@@ -522,10 +537,13 @@ Result GameSave::load_game(GameState& s, Load what) {
                 e.refresh_livery();
                 continue;
             }
-        if (for_resume) return Result::InvalidFile;
+        if (strict) return Result::InvalidFile;
         // ❓ A slot that does not decode: the car as its entry describes it.
         e.kept_flags &= ~u64(2);
     }
+    if (staged && what != Load::Summary &&
+        (host::exists(folder_ + "garage") || !host::rename(folder_ + "garage.new", folder_ + "garage")))
+        return Result::DeviceError;
     // Options and what the menus keep that a saved game does not hold stay as they were.
     for (const auto& [name, value] : s.options)
         if (!loaded.options.count(name)) loaded.options[name] = value;

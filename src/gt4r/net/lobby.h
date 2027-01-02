@@ -14,6 +14,7 @@
 #include "gt4r/net/car_choice.h"
 
 #include "net/session.h"
+#include "net/gamebanana_source.h"
 
 #include <array>
 #include <functional>
@@ -67,6 +68,13 @@ struct GridRule {
     bool operator==(const GridRule&) const = default;
 };
 
+enum class PackageKind { Course, Car, Wheels, Livery };
+
+struct ModSources {
+    gt3r::gb::Source course, car, livery;
+    std::array<gt3r::gb::Source, 2> wheels{};
+};
+
 // A machine's record. Names as the program's natives have them.
 struct Member {
     std::string account, style = "play", target, course, car; // NotifyAccountName, Style, Target, Course, Car
@@ -94,6 +102,7 @@ struct Member {
     u8 fuel_rules = 0;              // the fuel rules its game runs (sim/session.h kFuelRules*)
     bool grid_order = false; // its game knows the host's order of the grid (none of an older one)
     GridRule grid;           // that order (the host's record)
+    ModSources sources{};
     bool operator==(const Member& o) const;
 };
 // A member's block (empty when its car cannot be written; Lobby::publish sends none past the session's 1 KB);
@@ -190,6 +199,9 @@ public:
     // car, who sent it) and returns "" when it is installed, else why not.
     std::function<void(CarChoice&)> describe_car;
     std::function<u8(const std::string&)> start_fuel; // our start fuel for a car's label (app/fuel_setup.h)
+    std::function<ModSources(const Member&)> describe_sources;
+    // After the installer has succeeded, irrespective of the chosen transfer route.
+    std::function<void(PackageKind, const std::string& hash, const std::string& label, gt3r::gb::Source)> remember_source;
     std::function<bool(const CarChoice&)> wants_package;
     std::function<std::string(const std::string& hash, const Bytes& blob, const CarChoice&, const std::string& from)> on_package;
     // Optional wheel offers in the car record. Both missing rims share one decision.
@@ -218,6 +230,8 @@ public:
         CarChoice car;
         bool livery = false; // the livery the car wears, not the car
         gt3r::game::WheelOffers wheels{};
+        gt3r::gb::Source source{};
+        bool peer = true;
     };
     std::vector<Offer> offers(bool request_wheels = false);
     void accept(const std::string& hash);
@@ -274,6 +288,7 @@ private:
         CarChoice car;
         bool livery = false;
         gt3r::game::WheelOffer wheel{};
+        gt3r::gb::Source source{};
         std::string label() const {
             if (!wheel.hash.empty()) return "wheel " + wheel.label;
             return livery ? from + "'s livery" : car.label;

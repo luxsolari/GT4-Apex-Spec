@@ -1,7 +1,7 @@
 #pragma once
 
 #include "achievements/client.h"
-#include "overlay/overlay.h"
+#include "gt4r/mods/lua.h"
 
 // The executable's shell: window, input, audio, the open disc and a stack of screens. It
 // draws with the shared engine's Ui (640x360 units) and reads the menus through its virtual
@@ -26,6 +26,7 @@
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/race/fuel_usage.h"
 #include "gt4r/race/tire_wear.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/settings/run_mode.h"
 #include "gt4r/settings/video.h"
 #include "input/input_manager.h"
@@ -90,6 +91,7 @@ public:
     virtual bool active_race() const { return false; }
     // Position the menu pad's shoulder buttons, Select and Start around this screen's display.
     virtual TouchTop touch_top(const gt3r::TouchControls&) const { return {}; }
+    virtual bool uses_photo_keys() const { return false; }
     // Read from every controller and the keyboard, whatever player 1's are: pages that choose the controllers.
     virtual bool menu_input_any_device() const { return false; }
     // A file dropped on the window that this screen takes itself (it gets the event); else a .zip is a mod to install and
@@ -331,7 +333,7 @@ public:
     bool screen_presence(net::PresenceText& t);
 
     Disc* disc() { return disc_.get(); }
-    gt3r::overlay::Host overlays;
+    gt4r::mods::Host overlays;
     gt3r::ra::Client achievements;
     gt3r::Vfs* vfs() { return vfs_.get(); }
     // The next race's course, read and built while the menus are up.
@@ -682,6 +684,7 @@ struct RaceStart {
     std::shared_ptr<audio::RacePlaylist> playlist;
     // Each entry's start place (0 the front) by the entry's number, 0 the player's (Quick race's custom race); empty: the race's own.
     std::vector<int> grid_slots;
+    race::StartChoice start_choice = race::StartChoice::Default;
     // The Quick Race tire wear choice (Default: the race's own rule, or a mod event's scale).
     TireWearSetting tire_wear = TireWearSetting::Default;
     // The Quick Race fuel usage choice (Default: the race's own rule, or a mod event's scale).
