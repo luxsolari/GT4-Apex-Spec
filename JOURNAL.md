@@ -1,5 +1,41 @@
 # Journal
 
+## 2027-01-02 — A signal over the car's nose at the pit box, seen changing from red to green
+
+- Asked for, with a picture from Monaco: a light hung from the gantry in the view over the hood, changing live, as in Formula 1; then flares, so that the lit one is plain by day and night.
+- Found: that view is one of the disc's pit cameras, picked at random and only at some stops, and it came on after the light had changed. Every stop now ends in it, from a second and a half before the car is let go (`docs/formats/pit_scene.md`, "Ours").
+- Ruled out: giving the player's own view back early. From a chase camera the signal is small, and far behind the car.
+- Ruled out: the disc's view from the driver's head. The signal stood at the picture's edge and was gone once the car moved.
+- Failures on the way: lit lamps bleached to white by day (picture and glow added up); the panel stood behind the race clock; no flare where a tall car's driver sits a metre from the panel.
+- Verified: stills through the release at Monaco and Deep Forest (12:00) and Trial Mountain (21:00) with a Civic, and at Deep Forest with a Dodge RAM. `pit_gantry_shapes` extended: each flare stands on a lit lamp of its color. All suites: 739 run without a disc (13 failed checks), 1236 with the Spec II disc (22): the four tests known before.
+- Open: nothing driven by hand. No low race car looked at, nor replays, B-spec or split screen. The panel is not solid.
+- Files: `src/gt4r/race/{pit_gantries,pit_scene}.*`, `src/gt4r/app/race_world.cpp`, `tests/test_pit_scene.cpp`.
+
+## 2027-01-02 — A gantry at every pit box, arrows on the crew's sign, short sleeves outside races
+
+- Asked for, with Formula 1 pictures: as many of the tank and hose rigs as there are pit boxes, more like real ones, with lights; arrows on the sign; no full suits in practice and qualifying.
+- Found: the disc's rigs are not objects but part of each course's scenery, at its own six boxes, which ours do not line up with. They are taken out as the course loads, and two booms of our own stand over every box, with a red and green signal (`docs/formats/pit_scene.md`, "Ours").
+- Ruled out: copying the disc's rig to the other boxes. It is cut differently at each stop, and would have doubled up with the six old ones.
+- Sign: redrawn, both faces upright for the driver as on the disc, so they look upside down from in front of the car.
+- Light kit: shirt, shorts and socks in each of the six outfits for practice, track meets, qualifying, time trials and free runs. In the race record as tag 5: older builds refuse such a replay.
+- Failures on the way: colors given per corner turned pale at night (lamps took the surface for white), so they are in a small picture now. On a night course and in a shaded pit the gantries were too bright; they take the light a car has there.
+- Verified: the rigs of all 67 courses with a pit found and gone. Stills of stops at Deep Forest (12:00, 20:30), Trial Mountain (12:00, 21:00), Hong Kong and Monaco, with 1 and 16 cars. New tests `crew_light_kit`, `pit_gantry_shapes`, `pit_rigs_taken_disc`; `pit_strategy_world_record` extended. All suites: 739 run without a disc (13 failed checks), 1236 with the Spec II disc (22): the four tests known before.
+- Open: nothing driven by hand. Gantries looked at on four circuits only; on others a post could stand in a wall. They are not solid and throw no shadow. All of a crew have the same skin tone. The light kit was seen in a whole qualifying session; practice, track meets and time trials choose it by the same line of code but were not watched.
+- Files: `src/gt4r/race/{pit_rigs,pit_gantries,crew_outfits,pit_scene,course_scene}.*`, `src/gt4r/formats/model/mdls_skin.h`, `src/gt4r/app/{race_world,screen_race,world_record}.*`, `tools/gt4tool/cmd_race.cpp`, tests.
+
+## 2027-01-02 — Pit cameras and crews, figures before an event, rivals on the player's tires
+
+- Reported from a playtest, with pictures: black or white pit cameras, no HP / kg / Tires before an event, rivals on N3 tires where Sports were allowed, crew helmets without visors. Asked for: other outfits for the crews.
+- Black picture: a camera picked at random stood inside a wall. Each is now tested against the scenery, and one that sees the car is taken (`docs/formats/pit_scene.md`, "Ours").
+- White picture at night: the canopy over the box was taken for paint on the ground (engine journal).
+- Helmets: the disc has goggles, headsets, faces and GT letters. Their shine was drawn as solid gray over them. Ruled out: a visor of our own.
+- Outfits: five more, colored from the disc's own suit at run time, one for each car and paint. Ruled out: painted pictures, which would have put the disc's artwork in the repository.
+- The page before an event or a championship race lists HP, kg and tires, with the arcade page's own widgets and words.
+- Rivals in Gran Turismo mode may fit the classes of tires the player's car has or owns, within the event's rules; where nothing wears they take the kind with the most grip. In the race record as tag 4: older builds refuse such a replay.
+- Verified: stills of the pit at Deep Forest (12:00, 20:30 with 16 cars, 23:00) and Trial Mountain, of each outfit, and of both pages. Through the menus with a test save: with road tires only the rivals stayed on Road, after buying Sports all five took Sports Soft. New tests `pit_scene_camera_scenery_disc`, `crew_outfit_colors`, `disc_event_pages_show_the_cars_figures`; `pit_strategy_start_disc` and `pit_strategy_world_record` extended. Suites: with the entry above.
+- Open: nothing driven by hand. Rivals on better tires make these events harder; the difference was not measured. Pit cameras seen on two circuits only. A texture pack's suit shows in the disc's outfit only.
+- Files: `src/gt4r/race/{pit_scene,crew_outfits}.*`, `src/gt4r/menu/{grid_rows,race_natives,runtime}.*`, `src/gt4r/sim/ai/{start_strategy,pit_tire_change}.*`, `src/gt4r/app/{race_world,screen_race,world_record}.*`, tests, `docs/formats/pit_scene.md`, `docs/specs/fuel.md`.
+
 ## 2027-01-02 — Upstream merged (105 game and 88 engine commits)
 
 - Rule from Lux for every upstream merge: keep the best of both worlds, our design direction and features first.

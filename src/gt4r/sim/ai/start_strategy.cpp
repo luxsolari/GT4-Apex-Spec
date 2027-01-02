@@ -25,13 +25,16 @@ constexpr float kLitreWeight = 0.74f, kWeightTime = 0.1f; // a lap's time over t
 
 } // namespace
 
-std::vector<TireFigures> own_tire_kinds(db::SpecDb& db, const Program& program, const FileReader& read, const Equipment& eq, int course_kind, u16 allowed) {
+std::vector<TireFigures> own_tire_kinds(db::SpecDb& db, const Program& program, const FileReader& read, const Equipment& eq, int course_kind, u16 allowed, u16 reach) {
     std::vector<TireFigures> out;
     const std::vector<FittingPart> parts = fitting_parts(read, db, eq.part(Equipment::Car));
-    const PitTires own = pit_tires(db, program, eq, parts);
+    PitTires own = pit_tires(db, program, eq, parts);
+    const int least = own.least[0], most = own.most[0];
+    if (reach) join_paved(own, parts);
     const int fitted = own.fitted[0];
     if (fitted > 12 || own.fitted[1] != fitted) return out;
     for (int kind = own.least[0]; kind <= int(own.most[0]); ++kind) {
+        if ((kind < least || kind > most) && !(reach >> kind & 1)) continue;
         if (kind != fitted && (!(allowed >> kind & 1) || own.part(0, kind) == db::kNoPart || own.part(1, kind) == db::kNoPart)) continue;
         Equipment with = eq;
         PitTires t = own;
@@ -49,10 +52,30 @@ std::vector<TireFigures> own_tire_kinds(db::SpecDb& db, const Program& program, 
     return out;
 }
 
+u16 tire_classes(u16 kinds) {
+    u16 out = 0;
+    for (const u16 c : {u16(0x0007), u16(0x0038), u16(0x07C0)})
+        if (kinds & c) out |= c;
+    return out;
+}
+
 StartChoice choose_start(db::SpecDb& db, const Program& program, const FileReader& read, Equipment& eq, int tank_litres, size_t turn, const StartRace& race) {
     StartChoice out;
+    const auto fit = [&](int kind) {
+        const std::vector<FittingPart> parts = fitting_parts(read, db, eq.part(Equipment::Car));
+        PitTires t = pit_tires(db, program, eq, parts);
+        if (race.reach) join_paved(t, parts);
+        if (fit_chosen_tires(eq, t, u8(kind), u8(kind)) == 3) out.kind = kind;
+    };
+    if (!race.wears && race.reach) {
+        const std::vector<TireFigures> kinds = own_tire_kinds(db, program, read, eq, race.course_kind, race.allowed, race.reach);
+        const auto best = std::max_element(kinds.begin(), kinds.end(), [](const TireFigures& a, const TireFigures& b) { return a.grip < b.grip; });
+        // (within its own class it keeps what the event gave it)
+        if (best != kinds.end() && tire_classes(u16(1u << best->kind)) != tire_classes(u16(1u << kinds[0].kind))) fit(best->kind);
+        return out;
+    }
     if (!race.wears || !(race.lap > 0) || (race.laps <= 0 && race.minutes == 0)) return out;
-    const std::vector<TireFigures> kinds = own_tire_kinds(db, program, read, eq, race.course_kind, race.allowed);
+    const std::vector<TireFigures> kinds = own_tire_kinds(db, program, read, eq, race.course_kind, race.allowed, race.reach);
     if (kinds.empty()) return out;
     Spec spec;
     build_spec(db, program, eq, race.course_kind, spec);
@@ -84,10 +107,7 @@ StartChoice choose_start(db::SpecDb& db, const Program& program, const FileReade
     }
     const StartPlan plan = plan_start(in);
     out.stint = plan.stint;
-    if (plan.kind >= 0 && plan.kind != kinds[0].kind) {
-        PitTires t = pit_tires(db, program, eq, fitting_parts(read, db, eq.part(Equipment::Car)));
-        if (fit_chosen_tires(eq, t, u8(plan.kind), u8(plan.kind)) == 3) out.kind = plan.kind;
-    }
+    if (plan.kind >= 0 && plan.kind != kinds[0].kind) fit(plan.kind);
     // The load: the first stint and a lap in hand, by the estimate's own margin (session.cpp's start load), and no more than
     // the race takes.
     if (r.fuel && in.stops) {

@@ -127,6 +127,10 @@ public:
     // computes a bounding sphere per mesh for frustum/far culling.
     void pose_flat(const Palette& palette, std::vector<gt3r::scene::Vertex>& out,
                    std::vector<Bounds>* mesh_bounds = nullptr) const;
+    // Moves the skinned vertices' stored places (ours: another cut of the same figure).
+    void reshape(void (*move)(float pos[3])) {
+        for (Skinned& k : skinned_) move(k.p);
+    }
     bool empty() const { return meshes_.empty(); }
     size_t skinned() const { return skinned_.size(); }
     size_t vertex_count() const { return flat_vertices_.size(); }

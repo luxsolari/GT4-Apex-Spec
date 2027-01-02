@@ -646,6 +646,7 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
     root_widget_ = LiveWidget::build(project_->layout(), vm_->root(), this);
     note("project " + name + " (" + root_widget_->name + ")");
     if (game_->quick_work) add_grid_rows(*root_widget_, *game_->quick_work); // (ours: more cars than a race's page has rows for)
+    if (game_->quick_work && !is_prologue()) add_grid_figures(*this, *root_widget_, *game_->quick_work); // (ours: an event's cars with Arcade's columns)
     vm_->instructions = 0, vm_->budget = kCallBudget;
     vm_->require("/projects/" + name + "/" + name);
     if (name == "quick-arcade" && game_->quick_work) set_quick_tune_row(*vm_, *game_->quick_work);

@@ -231,6 +231,7 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
             animated->frame_used.assign(animated->is_animated.size(), 0);
         }
     }
+    if (keep && label.ends_with("/scenery")) pit_rigs_ = take_pit_rigs(m, road_.pit_stops);
     if (adjust) adjust(m, label);
     // (what is drawn in the race's view, where lamps may be lit)
     const bool maps = keep && !gtm1 && ctx.surface_maps();

@@ -13,6 +13,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/race/animated_models.h"
 #include "gt4r/race/gadgets.h"
+#include "gt4r/race/pit_rigs.h"
 #include "race/clut_animations.h"
 #include "race/occluder.h"
 #include "race/road_shade.h"
@@ -209,6 +210,8 @@ public:
     // `ss_gion` and `tsukuba_wet`, 1 elsewhere. Over 1, [video] smoke_picture smaller draws the smoke at a quarter of the view's size.
     int smoke_division() const { return smoke_division_; }
     const course::Runway& road() const { return road_; }
+    // The disc's pit rigs as taken out of the scenery (race/pit_rigs.h): the race stands its own at each box, pit_gantries.h.
+    const PitRigs& pit_rigs() const { return pit_rigs_; }
     void apply_road_sun(render::CinemaOptions& cinema);
     // The cones and boards where the road file puts them (still: ❓ the program knocks them about).
     const Gadgets& gadgets() const { return gadgets_; }
@@ -312,6 +315,7 @@ private:
     mutable std::vector<u32> occ_node_start_;
     mutable SoftwareOccluder occ_;
     void build_proxy_table() const;
+    PitRigs pit_rigs_;
     gt3r::race::Occluder occluder_;
     std::future<void> occluder_job_; // builds its tree; occluder() waits for it (after occluder_: it ends first)
     render::ItemLights lights_;

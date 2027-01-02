@@ -265,6 +265,42 @@ TEST(disc_quick_pages_large_field_in_turn) {
     }
 }
 
+// An event's and a championship's page before the race has Arcade's columns; a field without figures keeps the disc's page.
+TEST(disc_event_pages_show_the_cars_figures) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = disc->volume().find(path);
+        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+    };
+    menu::Runtime rt(read, editor_config(*disc));
+    rt.boot();
+    for (const auto& [project, name] : {std::pair{"quick-event", "RaceEventRoot"}, {"quick-championship", "ChampionshipRoot"}})
+        for (const int cars : {6, 16})
+            for (const bool known : {true, false}) {
+                menu::QuickWork& w = menu::quick_work(rt.game());
+                w.rows.assign(size_t(cars), menu::QuickRow{});
+                for (size_t i = 0; i < w.rows.size(); ++i) {
+                    w.rows[i].car = "ka_01";
+                    if (known) w.rows[i].race_ps = 100 + int(i), w.rows[i].race_kg = 900 + int(i), w.rows[i].race_tire = int(i) % 13;
+                }
+                w.set("numberOfEntries", cars), w.set("playerGridNumber", 0), w.set("IsSessionFinished", false), w.set("canReplay", false);
+                w.player_car = "ka_01", w.course_label = "tsukuba";
+                rt.game().during_quick_menu = true;
+                rt.start_project(project);
+                rt.settle();
+                menu::LiveWidget* const page = rt.current_page();
+                CHECK(page && page->name == name);
+                if (!page) continue;
+                CHECK(bool(page->child("KG")) == known);
+                for (const int k : {1, 6, cars}) {
+                    const auto row = page->child("Grid" + std::to_string(k));
+                    CHECK(row && bool(row->child("PS")) == known && bool(row->child("Tire")) == known);
+                    if (row && known && row->child("KG")) CHECK(row->child("KG")->data.text("text") == std::to_string(899 + k));
+                }
+            }
+}
+
 TEST(grid_pages_turn_by_hand) {
     using gt4r::menu::step_grid_time;
     // Sixteen cars: three turns of 2.5 s. Forward from the first six, back from them to the last.

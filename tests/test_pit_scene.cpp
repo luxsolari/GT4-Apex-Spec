@@ -3,15 +3,25 @@
 #include "test_framework.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
+#include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/model/car_model.h"
+#include "gt4r/race/crew_outfits.h"
 #include "gt4r/race/license_scene.h"
+#include "gt4r/race/pit_gantries.h"
+#include "gt4r/race/pit_rigs.h"
 #include "gt4r/race/pit_scene.h"
+#include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace gt4r;
 
@@ -295,6 +305,185 @@ TEST(pit_scene_camera_disc) {
         CHECK(!scene.camera(0, shot) && scene.leaving_view(0) < 0);
     }
     if (!ran) SKIP("no Gran Turismo 4 disc among GT4R_DISC");
+}
+
+// The box's cameras against scenery: with nothing in the way they are the same ones; a wall on one side of the car makes way for
+// one that sees it; where none does the race keeps its own view.
+TEST(pit_scene_camera_scenery_disc) {
+    using race::PitScene;
+    using gt3r::render::Vec3;
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    size_t ran = 0;
+    for (const auto& disc : test::discs()) {
+        const gt3r::Volume::Entry* e = disc->volume().find("pit/pit_001");
+        if (!e) e = disc->volume().find("pit/pit_001_PAL");
+        if (!e) continue; // (Prologue)
+        ++ran;
+        const Bytes file = disc->volume().read(*e);
+        struct Seen {
+            std::vector<Vec3> eyes;
+            int shown = 0, behind = 0;
+        };
+        using Blocked = std::function<bool(const Vec3&, const Vec3&)>;
+        const auto run = [&](const Blocked& scenery, const Blocked& judge) {
+            PitScene scene(nullptr, file);
+            PitScene::CarSizes s;
+            s.filler = {0.85f, 0.684f, 1.832f}, s.filler_axis = {-1, 0, 0}, s.known = true;
+            scene.set_car(0, s);
+            if (scenery) scene.set_scenery(scenery);
+            PitScene::Car c;
+            c.has_box = true, c.body = gt3r::render::Mat4::identity(), c.position = {0, 0.5f, 0};
+            c.hub[0] = {-0.762f, 0.02f, -1.332f}, c.hub[1] = {0.762f, 0.02f, -1.332f};
+            c.hub[2] = {-0.767f, 0.02f, 1.332f}, c.hub[3] = {0.767f, 0.02f, 1.332f};
+            c.stage = 1, c.kind = 3, c.service = 0x1C0;
+            Seen seen;
+            for (int i = 0; i < 1500; ++i) {
+                if (i == 120) c.stage = 2;
+                if (i == 240) c.stage = 3;
+                scene.step({&c, 1}, 0, 1 / 60.0f, {});
+                PitScene::CameraShot shot;
+                if (i < 90 || !scene.camera(0, shot)) continue;
+                ++seen.shown, seen.eyes.push_back(shot.eye), seen.behind += judge(shot.eye, c.position);
+            }
+            return seen;
+        };
+        const Blocked none = [](const Vec3&, const Vec3&) { return false; };
+        const Seen plain = run({}, none), open = run(none, none);
+        CHECK(plain.shown > 1000 && open.shown == plain.shown);
+        for (size_t i = 0; i < plain.eyes.size() && i < open.eyes.size(); ++i) CHECK(gt3r::render::length(plain.eyes[i] - open.eyes[i]) == 0);
+        CHECK(run([](const Vec3&, const Vec3&) { return true; }, none).shown == 0);
+        int better = 0;
+        for (const float side : {-1.0f, 1.0f}) {
+            const Blocked wall = [side](const Vec3& a, const Vec3& b) { return (a.x * side > 1.5f) != (b.x * side > 1.5f); };
+            const Seen before = run({}, wall), after = run(wall, wall);
+            CHECK(after.behind <= before.behind);
+            better += after.behind < before.behind;
+        }
+        CHECK(better > 0);
+    }
+    if (!ran) SKIP("no Gran Turismo 4 disc among GT4R_DISC");
+}
+
+// The crews' outfits (race/crew_outfits.h): the cloth takes its colors, the shine's weight and what is not cloth stay.
+TEST(crew_outfit_colors) {
+    gt3r::scene::Texture t;
+    t.width = t.height = 256;
+    t.rgba = std::vector<u32>(256 * 256, 0x80505050u);
+    std::vector<u32>& v = t.rgba.edit();
+    const auto fill = [&](u32 x0, u32 y0, u32 x1, u32 y1, u32 c) {
+        for (u32 y = y0; y < y1; ++y)
+            for (u32 x = x0; x < x1; ++x) v[y * 256 + x] = c;
+    };
+    CHECK(!race::is_crew_suit(t));
+    fill(0, 0, 128, 100, 0x40C8C8C8u), fill(0, 100, 128, 256, 0x40204828u), fill(128, 64, 192, 130, 0x40A03010u);
+    fill(128, 190, 256, 210, 0x60C0C0C0u), fill(128, 215, 256, 256, 0x604060A0u); // the shell, and a face
+    CHECK(race::is_crew_suit(t));
+    CHECK(race::crew_suit(t, 0).rgba == t.rgba);
+    for (int o = 1; o < race::kCrewOutfits; ++o) {
+        const gt3r::scene::Texture out = race::crew_suit(t, o);
+        const auto at = [&](u32 x, u32 y) { return out.rgba.vec()[y * 256 + x]; };
+        CHECK(at(60, 180) != 0x40204828u && at(180, 200) != 0x60C0C0C0u && at(180, 230) == 0x604060A0u && at(220, 150) == 0x80505050u);
+        for (size_t i = 0; i < v.size(); i += 97) CHECK(out.rgba.vec()[i] >> 24 == t.rgba.vec()[i] >> 24);
+    }
+    std::array<int, race::kCrewOutfits> worn{};
+    for (int i = 0; i < 300; ++i) ++worn[size_t(race::crew_outfit("car_" + std::to_string(i / 3), i % 3))];
+    for (const int n : worn) CHECK(n > 20);
+    CHECK(race::crew_outfit("civic_r_97", 2) == race::crew_outfit("civic_r_97", 2));
+}
+
+// Their kit outside a race: the sleeves and legs end bare, the limbs narrower; gloves, boots and shirt where they were.
+TEST(crew_light_kit) {
+    gt3r::scene::Texture t;
+    t.width = t.height = 256;
+    t.rgba = std::vector<u32>(256 * 256, 0x80505050u);
+    std::vector<u32>& v = t.rgba.edit();
+    const auto fill = [&](u32 x0, u32 y0, u32 x1, u32 y1, u32 c) {
+        for (u32 y = y0; y < y1; ++y)
+            for (u32 x = x0; x < x1; ++x) v[y * 256 + x] = c;
+    };
+    fill(0, 0, 256, 64, 0x40C8C8C8u), fill(0, 100, 128, 256, 0x40204828u), fill(128, 64, 192, 130, 0x40A03010u);
+    for (int o = 0; o < race::kCrewOutfits; ++o) {
+        const gt3r::scene::Texture out = race::crew_suit(t, o, true), suit = race::crew_suit(t, o);
+        const auto at = [&](u32 x, u32 y) { return out.rgba.vec()[y * 256 + x]; };
+        for (const u32 c : {at(230, 30), at(60, 235)}) CHECK((c & 255) > (c >> 8 & 255) && (c >> 8 & 255) > (c >> 16 & 255) && c >> 24 == 0x40);
+        for (const auto& [x, y] : {std::pair{140u, 30u}, {60u, 180u}, {160u, 100u}, {220u, 150u}}) CHECK(at(x, y) == suit.rgba.vec()[y * 256 + x]);
+    }
+    for (const float side : {-1.0f, 1.0f}) {
+        const auto moved = [&](float x, float y, float z) {
+            float p[3] = {x * side, y, z};
+            race::bare_limb(p);
+            return std::hypot(p[0] - x * side, p[1] - y, p[2] - z);
+        };
+        CHECK(moved(0.5f, 1.31f, 0.02f) > 0.005f && moved(0.20f, 0.40f, 0.05f) > 0.005f);
+        CHECK(moved(0.75f, 1.25f, 0.1f) == 0 && moved(0.18f, 0.10f, 0.1f) == 0 && moved(0.17f, 1.3f, 0.14f) == 0 && moved(0.15f, 0.8f, 0.1f) == 0);
+    }
+}
+
+// Our gantries (race/pit_gantries.h): off the ground a car and its crew use, their posts at the side asked for, a mesh for
+// each of their lights; and the sign, its two faces upright for the driver, the pole's color white.
+TEST(pit_gantry_shapes) {
+    for (const int side : {-1, 1})
+        for (int o = 0; o < race::kCrewOutfits; ++o) {
+            const gt3r::scene::Model m = race::pit_gantry(o, side);
+            std::array<int, 5> nodes{};
+            for (const gt3r::scene::Mesh& mesh : m.meshes) {
+                ++nodes[size_t(mesh.node)];
+                for (const gt3r::scene::Vertex& v : mesh.vertices) {
+                    const float x = v.pos[0] * float(side);
+                    CHECK(x < 3.6f && x > -2.5f && v.pos[1] < 3 && std::fabs(v.pos[2]) < 2.6f);
+                    CHECK(x > 2.6f || v.pos[1] > 1.0f);
+                }
+                for (const gt3r::scene::Primitive& p : mesh.primitives) CHECK(p.texture >= 0 && size_t(p.texture) < m.textures.size());
+            }
+            for (const int n : nodes) CHECK(n > 0);
+            // A flare stands on a lit picture of its color, and red and green hang apart.
+            for (const bool red : {true, false})
+                for (const race::GantryLamp& l : race::gantry_lamps(side, red)) {
+                    bool found = false;
+                    for (const gt3r::scene::Mesh& mesh : m.meshes)
+                        for (const gt3r::scene::Primitive& p : mesh.primitives)
+                            if (mesh.node == (red ? race::kGantryRed : race::kGantryGreen) && p.texture == (red ? 3 : 4))
+                                for (const gt3r::scene::Vertex& v : mesh.vertices)
+                                    found |= std::fabs(std::fabs(v.pos[0] - l.at.x) - l.width / 2) < 0.01f && std::fabs(std::fabs(v.pos[1] - l.at.y) - l.height / 2) < 0.01f && std::fabs(std::fabs(v.pos[2] - l.at.z) - l.depth) < 0.01f;
+                    CHECK(found);
+                }
+            CHECK(race::gantry_lamps(side, true)[0].at.y - race::gantry_lamps(side, false)[0].at.y > 0.14f);
+        }
+    const gt3r::scene::Texture s = race::crew_sign();
+    CHECK(s.width == 512 && s.height == 512 && s.rgba.size() == 512 * 512);
+    const auto at = [&](u32 x, u32 y) { return s.rgba.vec()[y * 512 + x]; };
+    CHECK((at(256, 128) & 0xFFFFFF) == 0xF4F4F4 && at(2, 2) >> 24 == 0 && at(256, 384) >> 24 == 0xFF);
+}
+
+// The disc's rigs come out of the scenery whole, at every pit stop: one picture for all, one each (Hong Kong), bottles apart (New York).
+TEST(pit_rigs_taken_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    size_t ran = 0;
+    for (const auto& disc : test::discs())
+        for (const char* name : {"crs/deepforest", "crs/hongkong", "crs/newyork", "crs/montecarlo"}) {
+            const gt3r::Volume::Entry* e = disc->volume().find(name);
+            if (!e) continue;
+            const Bytes data = disc->volume().read(*e);
+            const course::CourseFile file = course::CourseFile::parse(data);
+            const std::optional<course::Runway> road = course::course_road(file, data);
+            if (!road || road->pit_stops.empty()) continue;
+            gt3r::gtm1::Options o;
+            o.gs_state = true;
+            gt3r::scene::Model m = mdls::build_model(file.section(data, course::kSlotWorld), o, mdls::Scene{}, name);
+            const auto triangles = [&] {
+                size_t n = 0;
+                for (const auto& mesh : m.meshes)
+                    for (const auto& p : mesh.primitives) n += p.index_count / 3;
+                return n;
+            };
+            const size_t before = triangles();
+            const race::PitRigs r = race::take_pit_rigs(m, road->pit_stops);
+            CHECK(r.found == int(road->pit_stops.size()) && r.side != 0 && r.triangles > 600 && r.triangles < 2000);
+            CHECK(before - triangles() == size_t(r.triangles));
+            CHECK(race::take_pit_rigs(m, road->pit_stops).found == 0);
+            ++ran;
+        }
+    if (!ran) SKIP("no course with a pit among GT4R_DISC");
 }
 
 // The sounds' times of a stop against the original's recording (26-endurance/family_cup_bspec_pit_stop_whole_race.mp4, the

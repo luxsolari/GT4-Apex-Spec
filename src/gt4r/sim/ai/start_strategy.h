@@ -14,8 +14,12 @@ namespace gt4r::sim::ai {
 
 // The kinds a computer driver may run: those of the class it has on (road, sports, racing; as the program's pit offers them)
 // that `allowed` lets on and the car has parts of for both axles, with their grip and wear. The kind fitted comes first. Empty
-// for a car on two kinds.
-std::vector<TireFigures> own_tire_kinds(db::SpecDb& db, const Program& program, const FileReader& read, const Equipment& eq, int course_kind, u16 allowed);
+// for a car on two kinds. `reach`: kinds of the other paved classes it may have as well (the classes the player's car can run;
+// 0: its own class alone).
+std::vector<TireFigures> own_tire_kinds(db::SpecDb& db, const Program& program, const FileReader& read, const Equipment& eq, int course_kind, u16 allowed, u16 reach = 0);
+
+// The whole classes (road, sports, racing) of the paved kinds in `kinds`.
+u16 tire_classes(u16 kinds);
 
 struct StartRace {
     int laps = 0;
@@ -30,6 +34,7 @@ struct StartRace {
     float fill_rate = 2;          // litres a second at a stop
     int course_kind = 0;
     u16 allowed = 0x1FFF;         // allowed_tires
+    u16 reach = 0;                // own_tire_kinds'; with it a race that wears no tires is run on the kind with the most grip
 };
 
 struct StartChoice {

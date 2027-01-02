@@ -7,6 +7,7 @@
 //   gt4tool race <disc> script <course> [slot] [ms]  runs a slot's model scripts at a time: the registers they set
 //   gt4tool race <disc> car <model> [paint] [n]    a race car's body (its model n) as decoded: materials, pictures, colors
 //   gt4tool race <disc> starts all                 every course's start: its code, kind, the rolling start's distance, speed, spacing
+//   gt4tool race <disc> pit-rigs [course]          the rigs at the pit stops, as taken out of each course's scenery
 //   gt4tool race <disc> motion <course> [replay]   the start's camera clips: eye, look, up and lens at their ends
 //   gt4tool race <disc> strobe-tree <path> [seconds]  a race movie's instances after it plays that long
 //   gt4tool race <disc> license-rules [prefix]     the events' test rules (RACE row bytes the race keeps), a line an event
@@ -19,6 +20,7 @@
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
+#include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
 #include "gt4r/formats/model/mdls_skin.h"
@@ -35,10 +37,12 @@
 #include "gt4r/race/start_camera.h"
 #include "gt4r/race/start_rule.h"
 #include "gt4r/race/strobe.h"
+#include "gt4r/race/pit_rigs.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/sim/ai/run.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -577,9 +581,35 @@ int race_driver(Disc& disc, const Args& a) {
     return 0;
 }
 
+// The rigs at the pit stops as found in each course's scenery (race/pit_rigs.h).
+int pit_rigs(Disc& disc, const std::vector<std::string>& a) {
+    for (const gt3r::Volume::Entry& e : disc.volume().entries()) {
+        if (e.path.rfind("crs/", 0) != 0 || e.path.ends_with(".ad") || (a.size() > 1 && e.path != "crs/" + a[1])) continue;
+        const Bytes data = disc.volume().read(e);
+        if (!course::CourseFile::looks_like_course(data)) continue;
+        try {
+            const course::CourseFile file = course::CourseFile::parse(data);
+            const std::optional<course::Runway> road = course::course_road(file, data);
+            const ByteSpan set = file.section(data, course::kSlotWorld);
+            if (!road || road->pit_stops.empty() || !mdls::is_mdls(set)) continue;
+            gt3r::gtm1::Options o;
+            o.reflection = o.road_sheen = o.frame_alpha = o.course_env_maps = o.alpha_test = o.gs_state = true;
+            gt3r::scene::Model m = mdls::build_model(set, o, mdls::Scene{}, e.path);
+            const race::PitRigs r = race::take_pit_rigs(m, road->pit_stops);
+            const race::PitRigs left = race::take_pit_rigs(m, road->pit_stops);
+            std::printf("%-26s pits %zu, rigs %d, %d triangles, posts at %cx, left after %d\n", e.path.c_str(), road->pit_stops.size(), r.found, r.triangles, r.side > 0 ? '+' : r.side < 0 ? '-' : '?', left.found);
+            std::fflush(stdout);
+        } catch (const std::exception& ex) {
+            std::printf("%-26s %s\n", e.path.c_str(), ex.what());
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 int cmd_race(Disc& disc, const Args& a) {
+    if (!a.empty() && a[0] == "pit-rigs") return pit_rigs(disc, a);
     if (a[0] == "driver" && a.size() > 1) return race_driver(disc, a);
     if (a[0] == "sections") return race_sections(disc, a);
     if (a[0] == "rail") return race_rail(disc, a);

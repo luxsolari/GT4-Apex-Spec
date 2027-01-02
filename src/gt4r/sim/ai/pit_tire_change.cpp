@@ -7,7 +7,7 @@
 
 namespace gt4r::sim::ai {
 
-void add_tire_change(PitHooks& hooks, Session& session, db::SpecDb& db, const Program& program, const FileReader& read, u16 allowed) {
+void add_tire_change(PitHooks& hooks, Session& session, db::SpecDb& db, const Program& program, const FileReader& read, u16 allowed, u16 reach) {
     // 0x35C4D8: each car's pit tires from its entry's equipment and fitting parts.
     auto list = std::make_shared<std::vector<PitTires>>();
     for (size_t i = 0; i < session.cars().size(); ++i) {
@@ -23,7 +23,7 @@ void add_tire_change(PitHooks& hooks, Session& session, db::SpecDb& db, const Pr
     };
     if (allowed) {
         auto kinds = std::make_shared<std::vector<std::vector<TireFigures>>>();
-        for (size_t i = 0; i < session.cars().size(); ++i) kinds->push_back(own_tire_kinds(db, program, read, session.equipment(i), session.course_kind(), allowed));
+        for (size_t i = 0; i < session.cars().size(); ++i) kinds->push_back(own_tire_kinds(db, program, read, session.equipment(i), session.course_kind(), allowed, reach));
         hooks.own_kinds = [kinds](size_t i) -> const std::vector<TireFigures>& { return kinds->at(i); };
     }
     Session* s = &session;

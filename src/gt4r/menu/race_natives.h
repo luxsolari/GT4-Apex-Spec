@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+namespace gt4r::sim {
+struct Equipment;
+}
+
 namespace gt4r::menu {
 
 class Runtime;
@@ -24,6 +28,9 @@ struct QuickRow {
     int paint = 0;
     int power = -1;  // PS (0 is written "--"); -1: the car's stock showroom figure
     int weight = -1; // kg; -1: the car's stock showroom figure
+    // Ours: an event's page has Arcade's columns (menu/grid_rows.h add_grid_figures): PS, kg, the kind of tire (-1: no such row).
+    // (`power` holds a championship's points.)
+    int race_ps = 0, race_kg = 0, race_tire = -1;
     int tire = 0;   // the scripts' tire index: 0-2 normal, 3-5 sports, 6.. racing
     s64 time_ms = 0x157529FF; // the finish time (the program's "no time" value: none)
     bool unfinished = false;  // a race the player left: "-" in the car's place (0x110898)
@@ -69,6 +76,8 @@ void prepare_prize_page(Runtime& rt, LiveWidget& page);
 // The player's car's line of the time trial's and free run's pages (0x112E78, 0x117718): its
 // drivetrain (FR, FF, 4WD, MR, RR), category (GENERIC_CAR +0x11 % 100: normal, racing, tuning,
 // concept) and model year (+0x0C); the catalog's power and torque through `player_car`.
+// A row's race_ figures for the car as it races: with `eq`, or as sold.
+void fill_row_figures(Runtime& rt, QuickRow& row, const sim::Equipment* eq);
 void fill_player_car(Runtime& rt, QuickWork& work, const std::string& car_label);
 
 // A license test's next (NEXT_RACE in the license sequence, 0x10FCD0), from its race code with or

@@ -8,7 +8,7 @@
 // middle of the road through the pad's frames, at that share of its pace, 0.9 when not given: a run the pad's features see
 // as the player's, as the best lap's ghost) or pad, `skip` simulation steps run before the
 // first picture (the start's hold is left out then), `paint` the first car's paint, `laps` the
-// race's length, `skill=<arcs>:<braking>:<throttle>` every opponent's skill percents, `limit` a time limit in seconds (no laps then), `penalty` an arcade race's penalty option (0 none, 1 the speed limit, 2 the pit lane) over its row, `auto_after` the step from which the computer drives the player's car, `qualify=1` a Free Qualify's practice of the field, `start` the start: 10 or 8 (a hold of so many seconds with the opening shots),
+// race's length, `skill=<arcs>:<braking>:<throttle>` every opponent's skill percents, `limit` a time limit in seconds (no laps then), `penalty` an arcade race's penalty option (0 none, 1 the speed limit, 2 the pit lane) over its row, `auto_after` the step from which the computer drives the player's car, `qualify=1` a Free Qualify's practice of the field, `light_crews=1` the pit crews as they dress for one, `start` the start: 10 or 8 (a hold of so many seconds with the opening shots),
 // <seconds> (a plain hold), none, rolling, course (the course's own: race/start_rule.h); `view=tv` the course's replay cameras;
 // `eye=x:y:z:tx:ty:tz[:ux:uy:uz]` the view from that eye toward that point (with that up) through the view's own lens; `picture=b:c:s:w` the screen settings (a new game's 3:0:0:0); `driver=0` no drivers in the cars; `ghost=<metres>` a ghost of the player's car that far ahead of it; (GT4R_DEMO_LOG=<n> logs a demonstration's car every n steps); `replay=N` drives
 // N steps unseen and plays them back through the replay cameras (`photo=1`: Select there opens the photo pause; `check=1` first
@@ -103,6 +103,7 @@
 #include "gt4r/sim/race_tires.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/ground.h"
+#include "gt4r/sim/ai/start_strategy.h"
 #include "gt4r/sim/start_grid.h"
 #include "gt4r/race/start_camera.h"
 #include "gt4r/race/start_rule.h"
@@ -273,6 +274,7 @@ struct Setup {
     // A championship's Free Qualify (0x119310): the race's field in a free practice (no laps, no hold, the others rolling in from
     // behind the line), its best laps the grid after it.
     bool qualify = false;
+    bool light_crews = false; // (a check's: the crews as in a practice)
     // A machine test's kind (its RACE row's laps: 1 the 0-400 m, 2 the 0-1000 m, 3 the top speed; 0 not one).
     int machine_test = 0;
     // A license test, pace car test or mission: its conductor, its rules (its row's) and its target times.
@@ -281,6 +283,7 @@ struct Setup {
     s64 targets[3] = {-1, -1, -1};
     std::map<std::string, std::variant<s32, float, std::string>> options; // the game's (the sound's volumes); empty: a new game's
     std::optional<sim::Equipment> player_equipment;  // a garage car's parts and settings
+    u16 rival_tires = 0;                             // WorldSetup's: the classes of tires a garage car has
     std::optional<std::array<u8, 0x20>> player_condition; // and its condition block
     std::vector<std::optional<sim::Equipment>> opponent_equipment; // per opponent (as `opponents`): its pool's parts and settings
     std::shared_ptr<audio::RacePlaylist> playlist;   // the races' music (the game's play list)
@@ -383,6 +386,7 @@ Setup setup_from_env() {
         else if (k == "laps") s.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
         else if (k == "limit") s.limit_seconds = std::max(0, std::atoi(v.c_str()));
         else if (k == "qualify") s.qualify = v != "0", s.laps = 0, s.start = race::StartType::None, s.start_given = true;
+        else if (k == "light_crews") s.light_crews = v != "0";
         else if (k == "menus") s.sequence = v;
         else if (k == "auto_after") s.auto_after = std::max(0, std::atoi(v.c_str()));
         else if (k == "penalty") s.penalty_option = std::clamp(std::atoi(v.c_str()), 0, 2), s.penalty_given = true;
@@ -727,6 +731,20 @@ bool preview_field(App& app, Setup& setup, const menu::RaceRequest& q) {
         LOG_WARN("Drive: the Preview's field: %s", ex.what());
     }
     return false;
+}
+
+// The classes of tires the garage's car can take to an event: the ones it owns and the one it has on. The opponents may fit
+// the same (WorldSetup::rival_tires). 0: not a garage car.
+u16 garage_tires(App& app, const menu::GameState& game, int slot, const std::optional<sim::Equipment>& on) {
+    db::SpecDb* sdb = app.db();
+    if (!sdb || sdb->prologue() || !app.disc() || slot < 0 || size_t(slot) >= game.garage.size() || !game.garage[size_t(slot)].record) return 0;
+    const int from = menu::parts_owned_from(25, sim::Program::load(*app.disc()).release() == sim::Release::Japan);
+    u16 kinds = 0;
+    for (int k = 0; k <= 10; ++k)
+        if (game.garage[size_t(slot)].record->owned(from + k)) kinds |= u16(1u << k);
+    if (on)
+        if (const u8 k = sim::tire_kind(*sdb, *on, 0); k <= 10) kinds |= u16(1u << k);
+    return sim::ai::tire_classes(kinds);
 }
 
 // A test's or mission's own car: entry 0 of its event's pool with that entry's parts and settings (both games: the license
@@ -1116,6 +1134,8 @@ public:
         ws.bspec_book = setup.bspec_book, ws.bspec_course_marks = setup.bspec_course_marks, ws.bspec_course_known = setup.bspec_course_known;
         ws.bspec_info = setup.bspec_info;
         ws.event_row = setup.event_row;
+        ws.rival_tires = setup.online ? u16(0) : setup.rival_tires;
+        ws.light_crews = setup.light_crews || free_practice(setup) || free_run(setup.sequence);
         ws.tire_wear = setup.tire_wear;
         ws.fuel_usage = setup.fuel_usage;
         // The race's conductor: a run alone (its virtual 6 answers 1: the time trial and free run, the license tests but the
@@ -5912,6 +5932,7 @@ public:
                 if (q.garage_slot >= 0) {
                     setup_.player_equipment = menu::race_equipment(menus_->game(), q.garage_slot);
                     setup_.player_condition = menu::race_condition(menus_->game(), q.garage_slot);
+                    setup_.rival_tires = garage_tires(app, menus_->game(), q.garage_slot, setup_.player_equipment);
                 }
                 career_linked_ = !setup_.is_quick_race && race::suspend::career_launch(q);
                 // Prologue's arcade: the tire grip chosen.
@@ -8742,6 +8763,11 @@ private:
             menu::QuickRow& row = w.rows[size_t(places[i])];
             row.car = race_->entry(i).label, row.paint = int(race_->entry(i).paint);
             row.tire = q.tire;
+            // (ours: an event's page lists what Arcade's does, the cars as they race)
+            if ((sequence_ == "solo_event" || sequence_ == "championship") && app_.db() && !app_.db()->prologue()) {
+                const auto& eq = race_->entry(i).equipment;
+                menu::fill_row_figures(*menus_, row, eq ? &*eq : nullptr);
+            }
             // (ours: an opponent's may be another: its own choice, or a custom race's)
             if (const auto& eq = race_->entry(i).equipment; i > 0 && sequence_ == "single_race" && eq && app_.db() && !app_.db()->prologue()) row.tire = sim::tire_kind(*app_.db(), *eq, 0);
         }
@@ -8872,6 +8898,8 @@ private:
         const int slot = menus_->game().race.garage_slot;
         const std::optional<sim::Equipment> eq = menu::race_equipment(menus_->game(), slot);
         if (!eq || !race_ || (setup_.player_equipment && eq->bytes == setup_.player_equipment->bytes)) return;
+        setup_.rival_tires = garage_tires(app_, menus_->game(), slot, eq);
+        race_->world().set_rival_tires(setup_.rival_tires);
         race_->set_player_equipment(*eq);
         setup_.player_equipment = eq;
         LOG_INFO("Drive: the player's car's settings changed on the race's menus (garage place %d)", slot);

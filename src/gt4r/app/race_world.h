@@ -102,6 +102,8 @@ struct WorldSetup {
     // event leaves 0 is 20 (a single race's and the free run's: 0x353570).
     bool event_grips = false;
     std::vector<u8> event_row; // the event's RACE row: the race's tire wear (sim::rules::event_wear_bytes); empty: no wear
+    bool light_crews = false; // the pit crews in shirts and shorts: practice, qualifying, time trials (race/crew_outfits.h)
+    u16 rival_tires = 0; // the kinds past their cars' own class the opponents may fit as the player can (a mask; sim/ai/start_strategy.h)
     TireWearSetting tire_wear = TireWearSetting::Default; // forced wear rate (tire_wear.h); Default: the row's own rule
     FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // forced fuel usage rate (fuel_usage.h); Default: the row's own rule
     // The race's conductor (as far as its start goes) and its road section (CFG +0x21; -1 none): a license test's, a pace car
@@ -749,6 +751,9 @@ public:
     bool tints_by_item() const; // (a time's skies: the hour colours each item but the sky, not the finished picture)
     float track_lamp_level() const;
     void add_track_posts(std::vector<gt3r::render::DrawItem>& items) const;
+    // The gantries at the pit boxes (race/pit_gantries.h): one at each box the race has, its lights and hoses as the stops go.
+    void place_pit_gantries();
+    void add_pit_gantries(std::vector<gt3r::render::DrawItem>& items, const gt3r::render::Vec3& eye) const;
     float clock_hour() const;
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
@@ -790,6 +795,7 @@ public:
     }
     // A car's parts and settings from the next restart on (Arcade's Quick Tune on the player's car: sim/quick_tune.h).
     void set_equipment(size_t car, const sim::Equipment& eq);
+    void set_rival_tires(u16 kinds) { setup_.rival_tires = kinds; } // (from the next run on)
     // The player's car's power as built, PS (0: not known).
     float player_power_ps() const { return player_ps_; }
     const gt3r::render::DrawStats& draw_stats() const;

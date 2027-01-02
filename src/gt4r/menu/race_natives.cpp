@@ -2,6 +2,7 @@
 // 0x1255F8; its fields and defaults at 0x127E60), docs/formats/menu.md "The race's menus".
 
 #include "gt4r/menu/race_natives.h"
+#include "gt4r/sim/pit_tires.h"
 
 #include "gt4r/menu/prologue_license.h"
 #include "gt4r/race/car_liveries.h"
@@ -110,6 +111,26 @@ RowFigures row_figures(Runtime& rt, const std::string& label) {
 }
 
 } // namespace
+
+void fill_row_figures(Runtime& rt, QuickRow& row, const sim::Equipment* eq) {
+    row.race_tire = -1;
+    try {
+        const std::shared_ptr<GameNatives> n = natives_of(rt);
+        if (!n || !n->db().db || !n->db().program.known()) return;
+        Database& d = n->db();
+        sim::Equipment stock;
+        if (!eq) {
+            if (!sim::stock_car(*d.db, d.program, row.car, stock)) return;
+            eq = &stock;
+        }
+        const RowFigures sold = row_figures(rt, row.car); // (no power: the car's row hides it)
+        const sim::Showroom* s = d.showroom();
+        const std::optional<sim::ShowroomFigures> f = s ? s->figures(*eq) : std::nullopt;
+        row.race_ps = f && sold.power > 0 ? gt3r::ee::to_int(f->power) : 0, row.race_kg = f ? f->weight : sold.weight;
+        row.race_tire = sim::tire_kind(*d.db, *eq, 0);
+    } catch (const std::exception&) {
+    }
+}
 
 void fill_player_car(Runtime& rt, QuickWork& w, const std::string& label) {
     w.player_car = label;

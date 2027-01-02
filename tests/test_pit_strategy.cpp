@@ -211,6 +211,22 @@ TEST(pit_strategy_start_disc) {
         r.allowed = u16(1u << own); // (an event that lets on no other)
         CHECK(choose(3, eq).first == own);
         r.allowed = 0x1FFF;
+        // The player's car can take sports tires: a car on road tires may too, on worn tires or not, if the event lets it.
+        if (own <= 2) {
+            const auto reached = [&](bool wears, u16 reach, u16 allowed) {
+                r.wears = wears, r.reach = reach, r.allowed = allowed, r.laps = 3, eq = stock;
+                sim::ai::choose_start(w.db, program, test::reader(*disc), eq, tank, 0, r);
+                CHECK(sim::tire_kind(w.db, eq, 0) == sim::tire_kind(w.db, eq, 1));
+                return int(sim::tire_kind(w.db, eq, 0));
+            };
+            for (const bool wears : {false, true}) {
+                const int on = reached(wears, 0x3F, 0x1FFF);
+                CHECK(on >= 3 && on <= 5);
+                CHECK(reached(wears, 0x3F, 0x0007) <= 2);
+                CHECK(reached(wears, 0x0007, 0x1FFF) <= 2);
+            }
+            r.reach = 0, r.allowed = 0x1FFF;
+        }
         r.wears = false; // (nothing wears: as they were given)
         r.laps = 3, eq = stock;
         CHECK(sim::ai::choose_start(w.db, program, test::reader(*disc), eq, tank, 0, r).kind == -1 && eq.bytes == stock.bytes);
@@ -226,6 +242,13 @@ TEST(pit_strategy_world_record) {
         r.setup.fuel_rules = rules;
         CHECK(WorldRecord::decode(r.encode()).setup.fuel_rules == rules);
     }
+    for (const u16 kinds : {u16(0), u16(0x3F), u16(0x7FF)}) {
+        r.setup.rival_tires = kinds;
+        CHECK(WorldRecord::decode(r.encode()).setup.rival_tires == kinds);
+        r.setup.light_crews = kinds == 0x3F;
+        CHECK(WorldRecord::decode(r.encode()).setup.light_crews == (kinds == 0x3F));
+    }
+    CHECK(sim::ai::tire_classes(1u << 4) == 0x38 && sim::ai::tire_classes(0x41) == 0x7C7 && sim::ai::tire_classes(1u << 12) == 0);
 }
 
 // A race by the strategy, put back mid-way, runs on as it did: what the pit stops keep and the drivers' saving are all there.

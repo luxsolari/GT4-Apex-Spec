@@ -18,6 +18,7 @@ class FigureSkin {
 public:
     FigureSkin() = default;
     FigureSkin(const std::vector<gt3r::scene::Mesh>& meshes, const mdls::SkinTable& skin) : bound_(meshes, skin) {}
+    void reshape(void (*move)(float pos[3])) { bound_.reshape(move); }
     // How many times a figure's vertices have been moved (for checks).
     size_t made() const { return made_; }
 

@@ -9,6 +9,7 @@
 #include "gt4r/formats/model/mdls_skin.h"
 #include "gt4r/menu/model_motion.h"
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/crew_outfits.h"
 #include "gt4r/race/posed_figure.h"
 #include "render/gpu_model.h"
 #include "render/view3d.h"
@@ -43,6 +44,8 @@ public:
         bool has_box = false;
         render::Vec3 gantry{0, 0, 0}; // the pit's stand the air hoses hang from (the course's pit stop nearest the box)
         float gantry_heading = 0;
+        bool release = false;   // the work is over: about to be let go (the last second and a half), or it has been
+        bool booms = false;     // ours (race/pit_gantries.h): the front wheels' hoses hang ahead of it, the rear ones' behind
     };
     // What it knows of a car for the whole race.
     struct CarSizes {
@@ -73,6 +76,13 @@ public:
     // Without a GPU the crew is stepped, not drawn. Throws FormatError.
     PitScene(render::GpuContext* ctx, ByteSpan file);
     void set_car(size_t i, const CarSizes& s);
+    // Ours: the outfit its crew wears (race/crew_outfits.h).
+    void set_outfit(size_t i, int outfit) { if (i < outfits_.size()) outfits_[i] = outfit; }
+    // And whether the crews wear the light kit: outside a race.
+    void set_light_kit(bool on) { light_kit_ = on; }
+    // Ours: whether the course's scenery stands between two points. With it a camera of the box that would begin inside a wall
+    // or behind a pillar gives way to another of its entry's, or to the race's own view where all of them would.
+    void set_scenery(std::function<bool(const render::Vec3&, const render::Vec3&)> blocked) { blocked_ = std::move(blocked); }
     // Where the light throws a shadow (course-space shift per metre of height); without it no shadows.
     void set_shadow_shear(const render::Vec3& shear) { shear_ = shear, shadows_ = true; }
     void reset();
@@ -147,7 +157,8 @@ private:
         bool came_in = false;          // down the lane since the car was last off the stretch (+0x9290)
         int leaving_view = -1;
         bool stopping = false;         // on the stop line while on the lane
-        bool camera_set = false;
+        bool release_shot = false; // ours: the view of the signal (step_camera)
+        bool camera_set = false, camera_hidden = false; // (hidden: none of the entry's cameras sees the car)
         float cut_yaw = 0;             // the car's heading and place at the last cut
         render::Vec3 cut_at{0, 0, 0};
         render::Vec3 hubs[4];          // the hubs about the car's position as the race began
@@ -179,6 +190,9 @@ private:
     float random(float lo, float hi);
     bool wheel_frame(const Stop& c, int k, int which, render::Mat4& out) const;
     void step_camera(Stop& c, float dt);
+    bool camera_eye(const Stop& c, float time, int pick, render::Vec3& eye, render::Vec3& target) const;
+    float hidden_share(const Stop& c, const menu::SkeletonMotion::Sequence::Entry& e, int pick) const;
+    std::function<bool(const render::Vec3&, const render::Vec3&)> blocked_;
     void step_leaving(Stop& c);
     int camera_number(const Stop& c, bool& cut) const;
     bool camera_point(const Stop& c, int kind, const render::Vec3& v, bool direction, render::Vec3& out) const;
@@ -195,10 +209,19 @@ private:
     float tire1_z_[4] = {1, 1, 1, 1};           // the new wheel's place along its axis at a motion's start
     std::vector<mdls::Bone> bones_;
     std::vector<mdls::Symbol> symbols_;
-    FigureSkin skin_;
+    FigureSkin skin_, light_skin_; // (the light kit's, with bare arms and legs)
     int skinned_ = -1;
     std::vector<std::unique_ptr<render::GpuModel>> models_;
-    std::array<PosedFigure, kMen> posed_;
+    std::array<std::array<PosedFigure, kMen>, 2 * kCrewOutfits> posed_;
+    struct Suit {
+        size_t model = 0, texture = 0;
+        gt3r::scene::Texture own;
+    };
+    std::vector<Suit> suits_; // the models' pictures of the suit, for the other outfits
+    std::array<std::vector<std::unique_ptr<render::GpuModel>>, 2 * kCrewOutfits> dressed_; // by outfit, then the light kit's
+    std::array<int, kMaxRaceCars> outfits_{};
+    bool light_kit_ = false;
+    const std::vector<std::unique_ptr<render::GpuModel>>& dressed(int dress);
     // The shadow's figure, and the air hoses.
     std::vector<mdls::Bone> shadow_bones_;
     std::vector<mdls::Symbol> shadow_symbols_;
@@ -211,7 +234,7 @@ private:
     std::unique_ptr<render::GpuModel> hose_model_, hose_lines_;
     void add_hoses(std::vector<render::DrawItem>& items, const Stop& c, const std::array<render::Vec3, 4>& guns, const std::array<bool, 4>& with);
     void build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vector<mdls::Symbol>& symbols, FigureSkin& skin, int& skinned,
-                   std::vector<std::unique_ptr<render::GpuModel>>& models, const char* name);
+                   std::vector<std::unique_ptr<render::GpuModel>>& models, const char* name, std::vector<Suit>* suits = nullptr);
     std::vector<Stop> cars_;
     u32 seed_ = 1;
     bool hose_ = false;

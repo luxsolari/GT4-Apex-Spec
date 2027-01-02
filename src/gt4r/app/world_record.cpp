@@ -211,7 +211,8 @@ Bytes WorldRecord::encode_with_log(ByteSpan bytes) const {
     for (size_t i = 0; i < overrides.size(); ++i)
         if (overrides[i]) remember(i + 32, *overrides[i]);
     // Ours, behind kForkBlock and ahead of the liveries (no car index is that high), each behind its tag and ended by 0:
-    // 1 the opponents' skill when any car has one, 2 the time of day, 3 the fuel rules with each entry's tank and start fuel.
+    // 1 the opponents' skill when any car has one, 2 the time of day, 3 the fuel rules with each entry's tank and start fuel,
+    // 4 the tires of other classes the opponents may fit, when any.
     ByteWriter fork;
     if (setup.pace.has_skill()) fork.u8v(1), fork.bytes(setup.pace.skill_corner), fork.bytes(setup.pace.skill_brake), fork.bytes(setup.pace.skill_throttle);
     if (setup.tod_hour >= 0) fork.u8v(2), fork.f(setup.tod_hour), fork.f(setup.tod_speed);
@@ -219,6 +220,8 @@ Bytes WorldRecord::encode_with_log(ByteSpan bytes) const {
         fork.u8v(3), fork.u8v(setup.fuel_rules), fork.u8v(u8(setup.entries.size()));
         for (const WorldEntry& e : setup.entries) fork.u8v(e.tank_litres), fork.u8v(e.start_litres);
     }
+    if (setup.rival_tires) fork.u8v(4), fork.u8v(u8(setup.rival_tires)), fork.u8v(u8(setup.rival_tires >> 8));
+    if (setup.light_crews) fork.u8v(5);
     const bool rate = setup.rate.hz != 60 || setup.behavior || !paints.b.empty() || !fork.b.empty();
     const std::string behavior = setup.behavior ? setup.behavior->source.serialize() : std::string();
     w.u32v(u32(bytes.size()));
@@ -292,6 +295,11 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
             const size_t n = r.u8v();
             if (n != w.setup.entries.size()) throw FormatError("race record: tanks for another field");
             for (WorldEntry& e : w.setup.entries) e.tank_litres = r.u8v(), e.start_litres = r.u8v();
+        } else if (tag == 4) {
+            const u8 low = r.u8v();
+            w.setup.rival_tires = u16(low | r.u8v() << 8);
+        } else if (tag == 5) {
+            w.setup.light_crews = true;
         } else
             return false;
         return true;

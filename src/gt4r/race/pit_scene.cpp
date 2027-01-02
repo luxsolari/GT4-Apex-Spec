@@ -1,5 +1,7 @@
 #include "gt4r/race/pit_scene.h"
 
+#include "gt4r/race/pit_gantries.h"
+
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
 
@@ -63,13 +65,15 @@ PitScene::PitScene(render::GpuContext* ctx, ByteSpan file) : ctx_(ctx) {
     }
     if (const u32 cams = rd32(file, 8); cams && cams < file.size() && menu::SkeletonMotion::is_motion(file.subspan(cams)))
         cameras_ = menu::SkeletonMotion::parse_all(file.subspan(cams), camera_names_);
-    build_set(file.subspan(crew), bones_, symbols_, skin_, skinned_, models_, "pit crew");
+    build_set(file.subspan(crew), bones_, symbols_, skin_, skinned_, models_, "pit crew", &suits_);
+    light_skin_ = skin_;
+    light_skin_.reshape(bare_limb);
     if (const u32 shadow = rd32(file, 16); shadow && shadow < file.size() && mdls::is_mdls(file.subspan(shadow)))
         build_set(file.subspan(shadow), shadow_bones_, shadow_symbols_, shadow_skin_, shadow_skinned_, shadow_models_, "pit crew's shadow");
 }
 
 void PitScene::build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vector<mdls::Symbol>& symbols, FigureSkin& skin, int& skinned,
-                         std::vector<std::unique_ptr<render::GpuModel>>& models, const char* name) {
+                         std::vector<std::unique_ptr<render::GpuModel>>& models, const char* name, std::vector<Suit>* suits) {
     if (!mdls::is_mdls(set)) throw FormatError("pit file without its crew");
     bones = mdls::read_bones(set);
     symbols = mdls::read_symbols(set);
@@ -83,14 +87,39 @@ void PitScene::build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vect
         gt3r::gtm1::Options o;
         o.node = int(i);
         o.program_alpha_test = true;
+        o.weighted_reflection = true; // (the helmets' shine, added by their picture's alpha: drawn plain it hides the goggles and the face)
         o.gs_mip_levels = true;
         scene::Model m = converted.build(o, name);
         bool any = false;
         for (const scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();
         if (!any) continue;
         if (int(i) == skinned) skin = FigureSkin(m.meshes, mdls::SkinTable::of(set));
+        if (suits)
+            for (size_t t = 0; t < m.textures.size(); ++t)
+                if (is_crew_suit(m.textures[t])) suits->push_back({i, t, m.textures[t]});
+        if (suits && std::any_of(symbols.begin(), symbols.end(), [&](const mdls::Symbol& s) { return s.value == i && s.name == "LoliPop"; }))
+            for (scene::Texture& t : m.textures)
+                if (is_crew_sign(t)) t = crew_sign();
         models[i] = std::make_unique<render::GpuModel>(*ctx_, m);
     }
+}
+
+// The crew's models in an outfit, made when it is first drawn: those without the suit's picture stay null (models_ has them).
+const std::vector<std::unique_ptr<render::GpuModel>>& PitScene::dressed(int dress) {
+    auto& made = dressed_[size_t(dress)];
+    if (!made.empty() || !ctx_) return made;
+    made.resize(models_.size());
+    for (size_t i = 0; i < models_.size(); ++i) {
+        std::vector<scene::Texture> pictures;
+        std::vector<size_t> at;
+        for (const Suit& s : suits_)
+            if (s.model == i) pictures.push_back(crew_suit(s.own, dress % kCrewOutfits, dress >= kCrewOutfits)), at.push_back(s.texture);
+        if (!models_[i] || pictures.empty()) continue;
+        std::vector<render::GpuModel::Picture> list;
+        for (size_t k = 0; k < pictures.size(); ++k) list.push_back({at[k], &pictures[k]});
+        made[i] = std::make_unique<render::GpuModel>(*ctx_, *models_[i], list);
+    }
+    return made;
 }
 
 void PitScene::read_car_file(ByteSpan file, CarSizes& s) {
@@ -490,6 +519,38 @@ bool PitScene::camera_point(const Stop& c, int kind, const render::Vec3& v, bool
     return true;
 }
 
+bool PitScene::camera_eye(const Stop& c, float time, int pick, render::Vec3& eye, render::Vec3& target) const {
+    const menu::SkeletonMotion& m = cameras_[0];
+    const auto pose = m.pose(c.camera_sequence, time, float(pick));
+    menu::SkeletonMotion::Camera cam;
+    return m.camera(pose, cam) && camera_point(c, int(m.named("CameraCoord", pose, 0) + 0.5f), cam.eye, false, eye) &&
+           camera_point(c, int(m.named("TargetCoord", pose, 0) + 0.5f), cam.target, false, target);
+}
+
+// How much of an entry's camera (0 .. 1) the scenery hides: each of a few moments counts when nothing around the target is seen.
+float PitScene::hidden_share(const Stop& c, const menu::SkeletonMotion::Sequence::Entry& e, int pick) const {
+    constexpr int kMoments = 6;
+    int hidden = 0;
+    Stop at = c;
+    // (as step_camera cuts to it)
+    at.cut_yaw = std::atan2(c.now.back.x, c.now.back.z), at.cut_at = c.now.position;
+    for (int k = 0; k < kMoments; ++k) {
+        const float t = float(k) / float(kMoments - 1);
+        if (c.camera_number == 8) at.now.position = c.now.position + (c.now.box - c.now.position) * t; // (it rolls on to its box)
+        render::Vec3 eye, target;
+        if (!camera_eye(at, e.start + e.duration * 0.98f * t, pick, eye, target)) continue;
+        const render::Vec3 d = target - eye;
+        const float l = render::length(d);
+        if (l < 1e-3f) continue;
+        const render::Vec3 flat{-d.z / l, 0, d.x / l};
+        constexpr float kAcross[5] = {0, -0.6f, 0.6f, 0, 0}, kHigher[5] = {0, 0, 0, 0.5f, 1.0f};
+        bool all = true;
+        for (int r = 0; r < 5 && all; ++r) all = blocked_(eye, target + flat * kAcross[r] + render::Vec3{0, kHigher[r], 0});
+        hidden += all;
+    }
+    return float(hidden) / float(kMoments);
+}
+
 void PitScene::step_camera(Stop& c, float dt) {
     c.shot_before = c.shot, c.shot_before_on = c.shot_on;
     c.shot_on = false;
@@ -525,6 +586,7 @@ void PitScene::step_camera(Stop& c, float dt) {
     c.camera_number = camera_number(c, cut);
     if (c.camera_number < 0) {
         c.camera_time = 0, c.camera_entry = -1, c.camera_clip = -1, c.camera_clock = 0;
+        c.release_shot = false;
         c.stopping = false;
         return;
     }
@@ -538,6 +600,17 @@ void PitScene::step_camera(Stop& c, float dt) {
         c.camera_entry = e->start;
         const int n = int(e->clips.size());
         c.camera_pick = n >= 2 ? int(random(0, 1) * float(n - 1)) % (n - 1) + 1 : 0;
+        // (ours: the next one that sees the car, or the one that sees the most of it)
+        c.camera_hidden = false;
+        if (blocked_ && c.camera_number >= 8) {
+            float best = 2;
+            const int first = c.camera_pick;
+            for (int k = 0; k < std::max(n - 1, 1) && best > 0; ++k) {
+                const int pick = n >= 2 ? (first - 1 + k) % (n - 1) + 1 : 0;
+                if (const float h = hidden_share(c, *e, pick); h < best) best = h, c.camera_pick = pick;
+            }
+            c.camera_hidden = best > 0.5f;
+        }
         const int clip = e->clips[size_t(c.camera_pick)];
         if (clip != c.camera_clip) {
             c.camera_clip = clip;
@@ -550,8 +623,16 @@ void PitScene::step_camera(Stop& c, float dt) {
     menu::SkeletonMotion::Camera cam;
     render::Vec3 eye, target, up;
     if (!m.camera(pose, cam)) return;
-    const int eye_in = int(m.named("CameraCoord", pose, 0) + 0.5f), target_in = int(m.named("TargetCoord", pose, 0) + 0.5f);
+    int eye_in = int(m.named("CameraCoord", pose, 0) + 0.5f), target_in = int(m.named("TargetCoord", pose, 0) + 0.5f);
+    // Ours: the car is let go in the view over its hood, for the signal that hangs from its gantry (race/pit_gantries.h). The
+    // place is the disc's own, one of the picks for the leaving car at some of the stops (pitcam_fuel_RL_seq, number 20).
+    if (const bool release = c.now.booms && c.now.release && c.camera_number >= 12; release != c.release_shot) c.release_shot = release, ++c.shot.shot;
+    if (c.release_shot) {
+        cam.eye = {0, 2.0f, 1.4f}, cam.target = {-0.1f, 0.9f, -3}, cam.up = {0, 1, 0}, cam.angle = 40 * kPi / 180;
+        eye_in = target_in = 0;
+    }
     if (!camera_point(c, eye_in, cam.eye, false, eye) || !camera_point(c, target_in, cam.target, false, target) || !camera_point(c, eye_in, cam.up, true, up)) return;
+    if (c.camera_hidden && !c.release_shot) return;
     if (c.camera_clock < 1) return; // (the race's own view for the first second: 0x3CBCB0)
     if (!c.shot_before_on) // (the camera taken up: 0x37DBF8)
         for (int a = 0; a < 2; ++a) c.shake[a] = c.shake_to[a] = 0;
@@ -662,7 +743,7 @@ void PitScene::add_hoses(std::vector<render::DrawItem>& items, const Stop& c, co
     };
     for (int k = 0; k < 4; ++k) {
         if (!with[size_t(k)]) continue;
-        const render::Vec3 p0 = stand.transform_point({kTops[k], kHeight, 0}), p3 = guns[size_t(k)];
+        const render::Vec3 p0 = stand.transform_point(c.now.booms ? render::Vec3{k % 2 ? 1.5f : -1.5f, kHeight, k < 2 ? -kGantryBoom : kGantryBoom} : render::Vec3{kTops[k], kHeight, 0}), p3 = guns[size_t(k)];
         const float ground = c.now.box.y + 0.02f;
         render::Vec3 p1{p0.x * 0.6f + p3.x * 0.4f, ground, p0.z * 0.6f + p3.z * 0.4f}, p2{p0.x * 0.4f + p3.x * 0.6f, ground, p0.z * 0.4f + p3.z * 0.6f};
         float a = c.sway[k].x * kSway, b = c.sway[k].z * kSway;
@@ -732,6 +813,8 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
     if (!active(car)) return;
     Stop& c = cars_[car];
     const Mat4 root = render::translate(c.place) * render::rotate_y(c.heading);
+    const int outfit = suits_.empty() ? 0 : std::max(outfits_[car], 0) + (light_kit_ ? kCrewOutfits : 0);
+    const std::vector<std::unique_ptr<render::GpuModel>>* dress = outfit ? &dressed(outfit) : nullptr;
     std::array<render::Vec3, 4> guns;
     std::array<bool, 4> with{};
     for (int k = 0; k < kMen; ++k) {
@@ -745,14 +828,16 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
         }
         // The models named for a node are drawn at it (the helmet, the wheel gun, the nozzle, the sign), the men by their bones.
         const auto figure = [&](const Mat4& to, const std::vector<mdls::Symbol>& symbols, const std::vector<mdls::Bone>& bones, const FigureSkin& skin, int skinned,
-                                const std::vector<std::unique_ptr<render::GpuModel>>& models, std::array<PosedFigure, kMen>& posed) {
+                                const std::vector<std::unique_ptr<render::GpuModel>>& models, std::array<PosedFigure, kMen>& posed,
+                                const std::vector<std::unique_ptr<render::GpuModel>>* in) {
+            const auto worn = [&](size_t i) { return in && i < in->size() && (*in)[i] ? (*in)[i].get() : models[i].get(); };
             for (const mdls::Symbol& s : symbols) {
                 const auto it = nodes.find(s.name);
                 if (it == nodes.end() || s.value >= models.size() || !models[s.value]) continue;
-                items.push_back({models[s.value].get(), to * it->second, 0});
+                items.push_back({worn(s.value), to * it->second, 0});
             }
             if (skinned < 0 || size_t(skinned) >= models.size() || !models[size_t(skinned)]) return;
-            const render::GpuModel* g = posed[size_t(k)].pose(*ctx_, *models[size_t(skinned)], skin, menu::palette(bones, nodes));
+            const render::GpuModel* g = posed[size_t(k)].pose(*ctx_, *worn(size_t(skinned)), skin, menu::palette(bones, nodes));
             if (g) items.push_back({g, to, 0});
         };
         if (shadows_ && shadow_skinned_ >= 0) {
@@ -764,9 +849,9 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
             }
             Mat4 flat;
             flat.m = {1, 0, 0, 0, sx, 0, sz, 0, 0, 0, 1, 0, 0, 0.01f, 0, 1};
-            figure(at * flat, shadow_symbols_, shadow_bones_, shadow_skin_, shadow_skinned_, shadow_models_, shadow_posed_);
+            figure(at * flat, shadow_symbols_, shadow_bones_, shadow_skin_, shadow_skinned_, shadow_models_, shadow_posed_, nullptr);
         }
-        figure(at, symbols_, bones_, skin_, skinned_, models_, posed_);
+        figure(at, symbols_, bones_, outfit >= kCrewOutfits ? light_skin_ : skin_, skinned_, models_, posed_[size_t(outfit)], dress);
     }
     add_hoses(items, c, guns, with);
     for (int k = 0; k < 4; ++k)

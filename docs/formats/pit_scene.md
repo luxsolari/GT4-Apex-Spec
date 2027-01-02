@@ -143,6 +143,38 @@ GT4R_RACE="course=new_fisco,car=gt_one_race_exxon_99,cars=2,start=none,pit=1,rep
 
 Add `--keys "wait34,square,wait120"` to switch to Dive during the work. The crew stays in view.
 
+## Ours
+
+- **Cameras and scenery**: many pits here are longer than the disc's (more boxes), and a picked camera could stand inside a wall:
+  a black picture. From number 8 on (the box and the way to it) the pick is tested against the course's scenery at six moments of
+  its entry; one that does not see the car gives way to the next of its entry, and where none does the race keeps its own view
+  (`PitScene::hidden_share`). The random sequence is drawn from as before.
+- **Helmets**: their second layer is a reflection pass, weighed by the picture's alpha (`weighted_reflection`, as the cars' and
+  drivers'). Drawn as a plain blended layer it hid the goggles, the headset, the face and the GT letters under flat gray.
+- **Outfits** (`race/crew_outfits.*`): five more besides the disc's: red and white, blue and yellow, black and gold, yellow and
+  black, light blue and orange. Made from the disc's picture when a crew is first drawn. A car and its paint always have the same.
+  A texture pack's picture of the suit shows in the disc's outfit only.
+- **Light kit** (`crew_suit(.., light)`, `bare_limb`): outside a race (practice, track meets, Free Qualify, time trials and free
+  runs: `WorldSetup::light_crews`, in the race record as tag 5) the crews wear the outfit's shirt with short sleeves, shorts and
+  socks. The bare parts are painted over the suit's picture, and the skinned model's forearms, knees and calves are drawn in
+  towards their middle, since the cloth is wider. Gloves, boots and helmet stay. `light_crews=1` in GT4R_RACE forces it.
+- **The disc's rigs** (`race/pit_rigs.*`): the bottles and the frame the hoses hang from are part of each course's scenery, at its
+  own six pit stops. They are found by the bar across the box (over 2.8 m wide, 2.0 to 2.6 m up): every piece with a bar's
+  picture, and pieces that stand alike beside half the stops or more (bottles with another picture). Taken out as the course
+  loads, before it is drawn or used to hide anything. All 67 courses with a pit have them, six each: `gt4tool race <disc> pit-rigs`.
+- **Gantries** (`race/pit_gantries.*`): in their place two booms over each box the race has, 2.1 m ahead of its middle and behind,
+  on the side the disc's posts stood, in the colors of the crew's outfit, with bottles, hoses, a light strip and a signal at the
+  tip: red from the car's coming in, green when it is let go, dark when the box is empty. The working hoses hang from them, the
+  front wheels' from the front boom. As bright as a car's body would be at the box, 0.55 of that on a night course. A mod course
+  without the disc's rigs is left as it is.
+- **The signal over the nose**: a panel hung from the front boom on the posts' side, 1.97 m up, red lamps over green, turned to the
+  driver. Every lit lamp of a gantry has a halo and a streak across (`gantry_lamps`, drawn with the track lamps' glows), by day too.
+- **The release**: from 0x5A steps before the car is free (the end of the refuelling) until the pit camera lets go, the camera
+  stands over the car's roof and looks ahead, so that the signal is seen to change (`Stop::release_shot`). The place is the disc's
+  own: one of the picks of `pitcam_fuel_RL_seq`'s number 20 (coordinate 0, eye 0 / 2.0 / 1.4, target -0.1 / 0.9 / -3.0, 40
+  degrees), which the disc shows at some stops only. Not on a course without gantries.
+- **The sign**: red with STOP and an arrow down, yellow with 1ST GEAR and an arrow up, each upright for the driver as the disc's.
+
 ## The sounds
 
 For the car watched, between a man's times before and after a step: `wheel_gun` -> wheelgun, `wheel_nut` -> dropnut,

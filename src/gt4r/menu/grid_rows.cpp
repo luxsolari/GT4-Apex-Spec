@@ -1,5 +1,8 @@
 #include "gt4r/menu/grid_rows.h"
 
+#include "gt4r/menu/game.h"
+#include "gt4r/menu/project.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -72,6 +75,59 @@ void add_grid_rows(LiveWidget& project, QuickWork& work) {
             page->append(row, after.get());
         }
         work.page_rows = cars;
+    }
+}
+
+void add_grid_figures(Runtime& rt, LiveWidget& project, const QuickWork& work) {
+    if (std::none_of(work.rows.begin(), work.rows.end(), [](const QuickRow& r) { return r.race_tire >= 0; })) return;
+    struct Page {
+        const char* name;
+        float at, step, points; // the first column, their width; the points' column (0: none)
+    };
+    static constexpr Page kPages[] = {{"RaceEventRoot", 380, 60, 0}, {"ChampionshipRoot", 353, 51, 506}};
+    static constexpr const char* kColumns[] = {"PS", "KG", "Tire"};
+    static constexpr const char* kTires[] = {"Economy", "Comfort", "Street", "SprortsHard", "SprortsMedium", "SprortsSoft", "RacingSuperHard",
+                                             "RacingHard", "RacingMedium", "RacingSoft", "RacingSuperSoft", "Dirt", "Snow"}; // (the disc's spelling)
+    Project* files = nullptr;
+    const std::shared_ptr<LiveWidget> arcade = rt.borrowed_page("quick-arcade", "ArcadeRoot", files);
+    const std::shared_ptr<LiveWidget> model = arcade ? row_of(*arcade, 1) : nullptr;
+    if (!model || !files) return;
+    const auto word = [&](const std::string& key) {
+        const std::string* t = files->text().find(files->module_name() + "::ArcadeRoot", key);
+        return t ? *t : std::string();
+    };
+    const auto put = [](const std::shared_ptr<LiveWidget>& face, const char* what, float v) { face->set_property(what, script::Value::number(v)); };
+    for (const Page& p : kPages) {
+        const std::shared_ptr<LiveWidget> page = project.child(p.name);
+        if (!page || !page->child("ColumnBack") || page->child("PS")) continue;
+        const std::optional<Rect> back = page->child("ColumnBack")->data.rect("geometry");
+        const auto column = [&](const LiveWidget& from, int k, float x0, const std::string& text) {
+            const std::shared_ptr<LiveWidget> source = from.child(kColumns[k]);
+            if (!source) return std::shared_ptr<LiveWidget>();
+            const std::shared_ptr<LiveWidget> face = source->copy();
+            std::erase_if(face->data.properties, [](const Property& q) { return q.name == "key" || q.name == "key_page"; });
+            put(face, "x", x0 + p.at + p.step * float(k)), put(face, "width", p.step);
+            face->set_property("text", script::Value::string(text));
+            return face;
+        };
+        const std::shared_ptr<LiveWidget> rows = row_of(*page, 1);
+        for (int k = 0; k < 3; ++k) {
+            const std::string title = k == 0 ? rt.game().power_unit().name : word(k == 1 ? "grid_text_weight" : "grid_text_tire");
+            if (const auto face = column(*arcade, k, back ? back->x : 0, title)) page->append(face, rows.get());
+        }
+        if (const auto points = page->child("Point"); points && p.points > 0) put(points, "x", (back ? back->x : 0) + p.points), put(points, "width", 54);
+        for (int i = 1; const std::shared_ptr<LiveWidget> row = row_of(*page, i); ++i) {
+            if (const auto name = row->child("CarName"))
+                if (const auto r = name->data.rect("geometry")) put(name, "width", p.at - r->x - 4);
+            if (const auto points = row->child("Point"); points && p.points > 0) put(points, "x", p.points), put(points, "width", 54);
+            if (size_t(i) > work.rows.size()) continue;
+            const QuickRow& q = work.rows[size_t(i - 1)];
+            const std::string texts[3] = {q.race_ps > 0 ? std::to_string(std::lround(double(q.race_ps) * rt.game().power_unit().factor)) : "--",
+                                          q.race_kg > 0 ? std::to_string(q.race_kg) : "--",
+                                          q.race_tire >= 0 && q.race_tire < 13 ? word(std::string("tire_short_name_") + kTires[q.race_tire]) : "--"};
+            for (int k = 0; k < 3; ++k)
+                if (const auto face = column(*model, k, 0, texts[k])) row->append(face);
+        }
     }
 }
 

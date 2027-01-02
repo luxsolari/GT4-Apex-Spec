@@ -51,6 +51,7 @@
 #include "gt4r/photo/film.h"
 #include "gt4r/race/light_model.h"
 #include "gt4r/race/mod_car_body.h"
+#include "gt4r/race/pit_gantries.h"
 #include "gt4r/race/pit_scene.h"
 #include "gt4r/race/reflection_streaks.h"
 #include "gt4r/race/road_reflection.h"
@@ -255,6 +256,16 @@ struct RaceWorld::Impl {
     std::vector<render::CinemaLight> cinema_lights;
     std::vector<race::TrackLamp> track_lamps; // a time of day's lamps along the course (race/track_lights.h)
     std::unique_ptr<render::GpuModel> track_posts, track_reflector_posts, track_lamp_faces;
+    struct PitBox {
+        render::Mat4 frame;
+        int point = -1;  // of the drivers' stop line
+        int outfit = 0;  // of the crew that stands there or did last
+        int light = 0;   // 0 dark, 1 red, 2 green
+        float level = 1; // how light it is there
+        bool at_work = false;
+    };
+    std::vector<PitBox> pit_boxes;
+    std::array<std::unique_ptr<render::GpuModel>, race::kCrewOutfits> pit_gantries;
     std::vector<race::TrackReflector> track_reflectors;
     std::vector<std::pair<float, size_t>> car_order;
     gt3r::race::Billboards billboards;
@@ -833,6 +844,59 @@ void RaceWorld::add_track_posts(std::vector<render::DrawItem>& items) const {
     }
 }
 
+void RaceWorld::place_pit_gantries() {
+    Impl& m = *impl_;
+    m.pit_boxes.clear();
+    const int side = course_ ? course_->pit_rigs().side : 0;
+    if (!side || !app_.gpu()) return; // (a course without the disc's rigs: nothing was taken out, nothing is put there)
+    const auto add = [&](const RVec& at, float heading, int point) {
+        m.pit_boxes.push_back({render::translate(at) * render::rotate_y(heading), point});
+    };
+    if (field_ && field_->lines().has(sim::ai::CourseLines::kPitStop)) {
+        const auto& stop = field_->lines().line(sim::ai::CourseLines::kPitStop);
+        for (size_t k = 3; k < stop.size() && k < 3 + size_t(field_->lines().pit_boxes()); ++k) add({stop[k].x, stop[k].height, -stop[k].y}, stop[k].heading, int(k));
+    }
+    if (m.pit_boxes.empty())
+        for (const course::Runway::Place& p : course_->road().pit_stops) add({p.pos.x, p.pos.y, p.pos.z}, p.heading + 3.14159265f, -1);
+    for (size_t i = setup_.entries.size(); pits_ && i-- > 0;) // (the first car of a box last)
+        for (Impl::PitBox& b : m.pit_boxes)
+            if (b.point >= 0 && pits_->car(i).box == b.point) b.outfit = race::crew_outfit(setup_.entries[i].label, int(setup_.entries[i].paint));
+    for (size_t k = 0; k < m.pit_boxes.size(); ++k)
+        if (m.pit_boxes[k].point < 0) m.pit_boxes[k].outfit = int(k) % race::kCrewOutfits;
+    // How light the pits are, as a car's body would be there: our shapes have no light of the course painted in.
+    for (Impl::PitBox& b : m.pit_boxes) {
+        const gt3r::race::SunParams& env = course_->env();
+        const RVec at{b.frame.m[12], b.frame.m[13], b.frame.m[14]};
+        const race::CarLight l = race::car_light(course_->road(), env, at, at.y + 1.0f);
+        const auto bright = [](const float* c) { return (c[0] + c[1] + c[2]) / 3; };
+        float sum = bright(env.light_ambient.data()) * l.scale[0] + bright(env.global_ambient.data()) + 0.5f * bright(env.light_diffuse.data()) * l.scale[1];
+        if (l.own) {
+            sum = bright(l.lights.ambient);
+            for (int i = 0; i < l.lights.count; ++i) sum += 0.5f * bright(l.lights.diffuse[i]);
+        }
+        // (0.82: an open pit by day; a night course's pictures are darker than its light on the cars)
+        b.level = std::clamp(sum / 0.82f, 0.3f, 1.0f) * (night_ && !tod_on_ ? 0.55f : 1.0f);
+    }
+    for (int k = 0; k < race::kCrewOutfits; ++k)
+        if (!m.pit_gantries[size_t(k)]) m.pit_gantries[size_t(k)] = std::make_unique<render::GpuModel>(*app_.gpu(), race::pit_gantry(k, side));
+}
+
+void RaceWorld::add_pit_gantries(std::vector<render::DrawItem>& items, const RVec& eye) const {
+    static const std::vector<u16> kFrame[2] = {{race::kGantryFrame, race::kGantryHoses}, {race::kGantryFrame}}, kLights[3] = {{race::kGantryDark}, {race::kGantryRed}, {race::kGantryGreen}};
+    for (const Impl::PitBox& b : impl_->pit_boxes) {
+        const RVec d = RVec{b.frame.m[12], b.frame.m[13], b.frame.m[14]} - eye;
+        const render::GpuModel* model = impl_->pit_gantries[size_t(b.outfit)].get();
+        if (!model || render::dot(d, d) > 400.0f * 400.0f) continue;
+        render::DrawItem it{model, b.frame, 0};
+        it.nodes = &kFrame[b.at_work];
+        it.tint = b.level;
+        items.push_back(it);
+        it.nodes = &kLights[b.light];
+        it.tint = 1;
+        items.push_back(it);
+    }
+}
+
 void RaceWorld::apply_time_look(const race::TimeLook& l) {
     const int level = int(std::lround(night_share(l) * 40)) * 10000 + int(std::lround(l.lamps * 40)) * 100 + int(std::lround(l.shadow * 40));
     if (level == tod_level_) return;
@@ -950,7 +1014,8 @@ void RaceWorld::choose_starts() {
         r.curve = sim::ai::wear_curve(rules);
         r.wear_rate = consumption.tires < 0 ? 1.0f : float(consumption.tires) * 0.5f;
         r.wears = rules.tread_on && r.wear_rate > 0;
-        if (!r.wears) { // (nothing to weigh: the tires they were given)
+        r.reach = setup_.rival_tires;
+        if (!r.wears && !r.reach) { // (nothing to weigh: the tires they were given)
             for (size_t i = size_t(setup_.players); i < given_.size(); ++i) setup_.entries[i].equipment = given_[i];
             return;
         }
@@ -1190,7 +1255,7 @@ void RaceWorld::build_simulation() {
                         sim::ai::add_tire_change(pit_hooks, *session_, *app_.db(), *program_, [vol](const std::string& path) -> std::optional<Bytes> {
                             const gt3r::Volume::Entry* e = vol->find(path);
                             return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-                        }, setup_.fuel_rules >= sim::kFuelRulesTires ? sim::allowed_tires(setup_.event_row.size() > 0x4A ? setup_.event_row[0x4A] : 0) : u16(0));
+                        }, setup_.fuel_rules >= sim::kFuelRulesTires ? sim::allowed_tires(setup_.event_row.size() > 0x4A ? setup_.event_row[0x4A] : 0) : u16(0), setup_.rival_tires);
                     }
                     // (an online race: what the stop does to a car run here outside its state, for the others: net/car_service.h)
                     {
@@ -1252,6 +1317,7 @@ void RaceWorld::build_simulation() {
         sim_ = rail_.get();
     }
     noted_ = true;
+    place_pit_gantries();
     // A rolling start's cars (0x3452F0 gives each its driver kind 1 and the start's driver line).
     pace_kmh_.assign(setup_.entries.size(), 0.0f);
     for (size_t i = 0; i < pace_kmh_.size(); ++i) {
@@ -2273,7 +2339,10 @@ void RaceWorld::open_pit_scene() {
             LOG_WARN("Drive: no pit crew (%s)", e.what());
             return;
         }
+        m.pit_scene->set_scenery([this](const RVec& a, const RVec& b) { return course_->occluder().segment_blocked(a, b); });
         for (size_t i = 0; i < m.pit_sizes.size(); ++i) m.pit_scene->set_car(i, m.pit_sizes[i]);
+        for (size_t i = 0; i < setup_.entries.size(); ++i) m.pit_scene->set_outfit(i, race::crew_outfit(setup_.entries[i].label, int(setup_.entries[i].paint)));
+        m.pit_scene->set_light_kit(setup_.light_crews);
         if (const gt3r::race::SunParams& env = course_->env(); env.has_shadow) m.pit_scene->set_shadow_shear(shadow_shear(env));
     }
     if (m.pit_scene) m.pit_scene->reset();
@@ -2303,14 +2372,27 @@ void RaceWorld::step_pit_scene() {
             c.box = {p.x, p.height, -p.y}, c.box_heading = p.heading;
             // The pit's stand: the course's nearest pit stop, else the box itself (0x3CB070).
             c.gantry = c.box, c.gantry_heading = c.box_heading;
+            c.booms = !m.pit_boxes.empty();
+            c.release = c.stage >= 4 || (c.stage == 3 && pc.hold < 0x5A); // (the refuelling ends at 0x5A, the car is free at 0)
             float best = -1;
             for (const course::Runway::Place& at : course_->road().pit_stops) {
-                if (field_->lines().adaptive_pits()) break; // (boxes of our own: each its stand)
+                if (c.booms || field_->lines().adaptive_pits()) break; // (our gantries, boxes of our own: each at its box)
                 const RVec d{at.pos.x - c.box.x, at.pos.y - c.box.y, at.pos.z - c.box.z};
                 if (best >= 0 && !(render::dot(d, d) < best)) continue;
                 best = render::dot(d, d);
                 c.gantry = {at.pos.x, at.pos.y, at.pos.z}, c.gantry_heading = at.heading + 3.1415f;
             }
+        }
+    }
+    // The gantries: red from the car's coming in until it is let go, then green.
+    for (Impl::PitBox& b : m.pit_boxes) b.light = 0, b.at_work = false;
+    for (size_t i = 0; i < m.pit_cars.size(); ++i) {
+        const int stage = m.pit_cars[i].stage;
+        if (stage <= 0 || i >= setup_.entries.size()) continue;
+        for (Impl::PitBox& b : m.pit_boxes) {
+            if (b.point < 0 || b.point != pits_->car(i).box || b.light == 1) continue;
+            b.light = stage >= 5 ? 2 : 1, b.at_work = b.at_work || stage >= 2;
+            b.outfit = race::crew_outfit(setup_.entries[i].label, int(setup_.entries[i].paint));
         }
     }
     m.pit_scene->step(m.pit_cars, m.pit_shown, setup_.rate.length(), [&](const char* name) { m.pit_sounds.push_back(name); });
@@ -3022,6 +3104,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (tod_on_) course_->set_sky_hour(clock_hour());
     course_->add_items(m.items, pose.eye, lists, &v.fade, unlimited ? solid : nullptr, unlimited ? 15000.0f : 400.0f);
     add_track_posts(m.items);
+    add_pit_gantries(m.items, pose.eye);
     if (m.sun_disc.active() && !(tod_on_ && !time_look()->sun)) {
         // The sun's disc right after the sky (the first item), before the backdrop. GT4 draws it as the shared engine's routine does
         // (fn_00398650 -> 0x4986D8: the sun's RGB x gain / 2, added at As / 128) into the frame that is then multiplied by the
@@ -3535,6 +3618,32 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                                             {l.color[0] * gain, l.color[1] * gain, l.color[2] * gain}, 1.0f);
             };
             disc(0.45f + 0.004f * away, 0.9f * k), disc(1.6f + 0.012f * away, 0.16f * k);
+        }
+    }
+    // The lit lamps of the gantries at the pit boxes, by day too: a halo and a streak across, so that it can be told from afar which
+    // of the two is on.
+    for (const Impl::PitBox& b : m.pit_boxes) {
+        const RVec to = RVec{b.frame.m[12], b.frame.m[13], b.frame.m[14]} - pose.eye;
+        if (!b.light || render::dot(to, to) > 250.0f * 250.0f) continue;
+        m.lit.rect = rect;
+        const bool red = b.light == 1;
+        const RVec back{b.frame.m[8], b.frame.m[9], b.frame.m[10]};
+        for (const race::GantryLamp& l : race::gantry_lamps(course_->pit_rigs().side, red)) {
+            const RVec mid = b.frame.transform_point(l.at);
+            const float way = render::dot(back, pose.eye - mid) > 0 ? 1.0f : -1.0f;
+            const RVec at = mid + back * (way * (l.depth + 0.01f)), d = at - pose.eye;
+            const float away = render::length(d);
+            const float x = pose.view.at(0, 0) * d.x + pose.view.at(0, 1) * d.y + pose.view.at(0, 2) * d.z;
+            const float y = pose.view.at(1, 0) * d.x + pose.view.at(1, 1) * d.y + pose.view.at(1, 2) * d.z;
+            const float z = -(pose.view.at(2, 0) * d.x + pose.view.at(2, 1) * d.y + pose.view.at(2, 2) * d.z);
+            if (z < 0.3f || std::fabs(x) > 2.5f * z || std::fabs(y) > 2.0f * z || hits(pose.eye, at)) continue; // (a tall car's driver is a metre from it)
+            const float facing = std::fabs(render::dot(back, d)) / away, k = std::clamp(facing * 1.6f, 0.0f, 1.0f) * (1.0f - away / 250.0f);
+            const auto disc = [&](float across, float up, float gain) {
+                const std::array<float, 3> color = red ? std::array<float, 3>{1.0f, 0.10f, 0.05f} : std::array<float, 3>{0.10f, 1.0f, 0.32f};
+                gt3r::race::Flare::add_mesh(gt3r::race::Flare::disc_mesh(), m.lit, frustum, rect, x, y, z, across, up, {color[0] * gain, color[1] * gain, color[2] * gain}, 1.0f);
+            };
+            const float grow = 0.006f * away;
+            disc(l.width * 0.75f + grow, l.height * 0.9f + grow, 0.55f * k), disc(0.55f + 2 * grow, 0.5f + 2 * grow, 0.30f * k), disc(1.25f + 4 * grow, 0.035f + 0.3f * grow, 0.55f * k);
         }
     }
     // The reflectors in the car's own beam: as its headlamps, a small bright plate that never falls under a pixel's size.
@@ -4076,6 +4185,7 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
     m.mirror_items.clear();
     course_->add_items(m.mirror_items, pose.eye, half >= 0 ? race::CourseScene::View::HalfMirror : race::CourseScene::View::Mirror);
     add_track_posts(m.mirror_items);
+    add_pit_gantries(m.mirror_items, pose.eye);
     race::scenery_multiply(m.mirror_items, 0, m.mirror_items.size(), course_->scenery_fix()); // (its own second multiply, step 9)
     const size_t n = std::min(cars.size(), car_visuals_.size());
     const auto pit_hidden = hidden_at_boxes(cars, size_t(hidden));

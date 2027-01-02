@@ -69,6 +69,9 @@ Tried and left out, gaining nothing beyond the noise: other tire kinds at a stop
 For opponents only, where the race wears tires (`sim/ai/start_strategy.*`, `plan_start`, `TireChoice`).
 
 - **Kinds:** those of the class the car was given (road 0..2, sports 3..5, racing 6..10), which the event allows and the car has parts of for both axles. Without wear the softest would always win, so nothing is chosen.
+- **The player's classes:** in a Gran Turismo mode event they may also fit the classes the player's garage car has, fitted or owned
+  (`WorldSetup::rival_tires`, `reach`; whole classes, within what the event allows). Where tires do not wear, a car of a lower class
+  then starts on the kind with the most grip. Quick and custom races keep to *Opponents' tires*. Kept in the race record (tag 4).
 - **A kind against another:** lap time goes with its grip (`mu`) to the power -0.22; wear with the record's rate and `mu` to the power -1.1.
 - **The start:** before the session is built, from estimates. Speed: `33.7 (PS / 300)^0.116 (kg / 1200)^-0.02 (mu / 1.3)^0.226` m/s. Tread worn a metre, times the record's rate: front `20 (PS / 300)^-0.157 (kg / 1200)^1.74 (mu / 1.3)^-1.08`, rear `17 (PS / 300)^0.75 (kg / 1200)^0.14 (mu / 1.3)^-0.93`. These are off by about half for one car in three, so every kind is judged by the mean of three races, with the wear 0.7, 1 and 1.45 times as fast. Kinds within a second and 0.1 % of the race are taken by turns, by the car's number.
 - **The load:** the longest first stint of those three races and a lap, with the margin of revision 2; the whole race's when one of them has no stop. More goes in where the stop would else stand longer than its tires take.

@@ -15,6 +15,11 @@ constexpr double kGridTurn = 4, kGridTurnShort = 2.5; // seconds each six places
 // QuickWork::page_rows tells the scripts how many there are. Nothing for a field of six or fewer.
 void add_grid_rows(LiveWidget& project, QuickWork& work);
 
+// An event's and a championship's page before the race gets the columns Arcade's has beside each car (ours): its power, weight
+// and tires (QuickRow's race_ figures), drawn with the widgets and the words of Arcade's own page. After add_grid_rows, before
+// the project's script runs. Nothing for rows without figures.
+void add_grid_figures(Runtime& rt, LiveWidget& project, const QuickWork& work);
+
 // After quick-arcade loads, direct the popup and its grid update to the player's starting place.
 void set_quick_tune_row(script::Vm& vm, const QuickWork& work);
 
