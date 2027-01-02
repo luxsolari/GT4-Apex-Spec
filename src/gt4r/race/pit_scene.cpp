@@ -60,6 +60,12 @@ PitScene::PitScene(render::GpuContext* ctx, ByteSpan file) : ctx_(ctx) {
             if (e.name == "release") release_[0][k] = e.start + kRelease[k], release_[1][k] = release_[0][k] + 0.166666657f;
             if (e.name == "fix") fix_[0][k] = e.start + kFix[k], fix_[1][k] = fix_[0][k] + 0.166666657f;
         }
+        gun_[0][k] = gun_[1][k] = -1;
+        for (float t = 0; t < q.length; t += 1 / 60.0f)
+            if (motions_[size_t(seq_[k].object)].events(seq_[k].sequence, "wheel_gun", t, t + 1 / 60.0f, 1 / 60.0f) > 0) {
+                if (gun_[0][k] < 0) gun_[0][k] = t;
+                gun_[1][k] = t;
+            }
         const auto nodes = motions_[size_t(seq_[k].object)].nodes(motions_[size_t(seq_[k].object)].pose(seq_[k].sequence, 0, 0), Mat4::identity());
         if (const auto it = nodes.find("tire1"); it != nodes.end()) tire1_z_[k] = it->second.m[14];
     }
@@ -428,7 +434,19 @@ void PitScene::step(std::span<const Car> cars, int shown, float dt, const std::f
             if (hose_changed && !m.idle && int(i) == shown && sound) sound("oiltank");
             if (!move || m.idle) continue;
             const float before = m.time;
-            m.time = q.advance(before, dt, want);
+            const float worked = c.stage == 3 && k < 4 ? dt * c.now.pace : dt;
+            m.time = q.advance(before, worked, want);
+            // Ours: a nut in trouble keeps him at it, his gun going on and off it.
+            if (k < 4 && c.stage == 3 && c.now.trouble == k && gun_[c.now.trouble_on][k] >= 0) {
+                const float from = gun_[c.now.trouble_on][k] - 0.02f, to = from + 0.5f;
+                if (before >= from && before <= to + 0.1f) {
+                    if (m.back) m.time = before - worked;
+                    if (m.time > to) m.time = to, m.back = true;
+                    if (m.time < from) m.time = from, m.back = false;
+                }
+            } else {
+                m.back = false;
+            }
             m.time = hold_at_mark(q, before, m.time, want);
             if (k < 4) {
                 // The air hose's swing (0x3CF938), pushed by the motion's own values.
@@ -551,6 +569,153 @@ float PitScene::hidden_share(const Stop& c, const menu::SkeletonMotion::Sequence
     return float(hidden) / float(kMoments);
 }
 
+namespace {
+enum OwnShot { kLaneShot, kArriveShot, kHighShot, kFrontShot, kRearShot, kFillerShot, kTroubleShot, kReleaseShot, kLeaveShot };
+} // namespace
+
+// Ours: the view of the stop's moment. Down the lane with the car, its turning in from ahead of its box, the work from above and
+// at the wheels and the filler in turn, whatever goes wrong as long as it does, the signal over the hood until the car rolls,
+// and the car going.
+int PitScene::own_shot(const Stop& c) const {
+    const Car& n = c.now;
+    const render::Vec3 d = n.position - n.box;
+    const float away = std::sqrt(d.x * d.x + d.z * d.z);
+    if (c.stage >= 5) return away < 1.3f ? kReleaseShot : kLeaveShot;
+    if (c.stage == 1) return n.has_box && away < 30 ? kArriveShot : kLaneShot;
+    if (c.stage == 2) return kArriveShot;
+    if (n.release) return kReleaseShot;
+    if (c.trouble_time < 1.0f) return c.trouble_wheel >= 0 ? kTroubleShot : kFillerShot;
+    const bool front = !c.men[0].idle, rear = !c.men[2].idle;
+    const float t = c.work_time;
+    if (front || rear) {
+        if (t < 2.8f) return front ? kFrontShot : kRearShot;
+        if (t < 5.4f) return kHighShot;
+        if (t < 8.4f) return rear ? kRearShot : kFrontShot;
+    }
+    // The fuel still running: the filler, then the whole of it, in turn.
+    if (!n.refuelling) return kHighShot;
+    return std::fmod((front || rear ? t - 8.4f : t) / 4.5f, 2.0f) < 1 ? kFillerShot : kHighShot;
+}
+
+// Its `pick`th place, `time` seconds after the cut; false past the last.
+bool PitScene::own_view(const Stop& c, int shot, int pick, float time, OwnView& out) const {
+    const Car& n = c.now;
+    const float in = n.side < 0 ? -1.0f : 1.0f, lane = -in; // (towards the garages, towards the lane)
+    const auto about = [&](int kind, const render::Vec3& v) {
+        render::Vec3 p{0, 0, 0};
+        camera_point(c, kind, v, false, p);
+        return p;
+    };
+    const auto at_wheel = [&](int w, float turn) { // a wheel from outside, ahead of it or behind
+        const render::Vec3& hub = c.hubs[w];
+        const float side = w & 1 ? 1.0f : -1.0f;
+        out.target = about(0, hub + render::Vec3{side * 0.15f, 0.12f, 0});
+        out.eye = about(0, hub + render::Vec3{side * (1.5f - time * 0.03f), 0.62f, turn * (2.35f - time * 0.06f)});
+        out.angle = 46 * kPi / 180;
+    };
+    const float drift = std::min(time, 8.0f);
+    switch (shot) {
+    case kLaneShot: {
+        // (a pick each for the lane's stretches, the other side where a wall is in the way)
+        const float ahead = pick % 2 ? 1.0f : -1.0f, side = pick < 2 ? lane : in;
+        if (pick >= 4) return false;
+        out.eye = about(0, {side * 2.3f, ahead < 0 ? 0.35f : 0.9f, ahead * 5.6f});
+        out.target = about(0, {0, 0.2f, ahead < 0 ? -0.6f : -2.5f});
+        out.angle = 44 * kPi / 180;
+        return true;
+    }
+    case kArriveShot: {
+        static constexpr float kEye[4][3] = {{3.1f, 0.85f, -6.6f}, {3.4f, 1.9f, -6.0f}, {0.4f, 1.5f, -8.0f}, {-1.6f, 1.5f, -6.5f}};
+        if (pick >= 4) return false;
+        out.eye = about(1, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2]});
+        out.target = about(0, {0, 0.25f, 0});
+        out.angle = 42 * kPi / 180;
+        return true;
+    }
+    case kHighShot: {
+        static constexpr float kEye[4][3] = {{4.6f, 3.3f, -4.4f}, {4.2f, 3.1f, 4.6f}, {3.2f, 2.9f, -4.6f}, {0.3f, 3.6f, -6.4f}};
+        if (pick >= 4) return false;
+        out.eye = about(1, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2] * (1 - drift * 0.045f)});
+        out.target = about(0, {in * 0.2f, 0.25f, 0});
+        out.angle = 54 * kPi / 180;
+        return true;
+    }
+    case kFrontShot:
+    case kRearShot: {
+        // (the man with the sign stands ahead of the right front wheel, in any pit)
+        if (pick >= 2) return false;
+        if (shot == kRearShot) at_wheel((pick == 0 ? lane : in) > 0 ? 3 : 2, 1.0f);
+        else at_wheel(pick, pick == 0 ? -1.0f : 1.0f);
+        return true;
+    }
+    case kTroubleShot:
+        if (pick >= 2 || c.trouble_wheel < 0) return false;
+        at_wheel(c.trouble_wheel, (c.trouble_wheel >= 1) == (pick == 0) ? 1.0f : -1.0f);
+        return true;
+    case kFillerShot: {
+        if (pick >= 3) return false;
+        // (its axis points into the car; the eye between the car and the gantry's post)
+        const render::Vec3 &f = c.sizes.filler, &a = c.sizes.filler_axis;
+        const float side = std::fabs(a.x) > 0.3f ? (a.x < 0 ? 1.0f : -1.0f) : f.x < 0 ? -1.0f : 1.0f, end = f.z > 0 ? 1.0f : -1.0f;
+        const auto of_body = [&](const render::Vec3& v) { return n.body.transform_point(v); };
+        out.target = of_body({f.x + side * 0.25f, f.y + 0.15f, f.z});
+        out.eye = of_body({f.x + side * (pick == 2 ? 0.9f : 1.45f), f.y + (pick == 2 ? 1.4f : 1.0f), f.z + (pick == 1 ? -end : end) * (2.9f - drift * 0.05f)});
+        out.angle = 46 * kPi / 180;
+        return true;
+    }
+    case kReleaseShot:
+        // Over the hood, the signal that hangs from the gantry ahead (race/pit_gantries.h): the disc's own place, one of its
+        // picks for the leaving car (pitcam_fuel_RL_seq, number 20).
+        if (pick >= 1) return false;
+        out.eye = about(0, {0, 2.0f, 1.4f}), out.target = about(0, {-0.1f, 0.9f, -3});
+        out.angle = 40 * kPi / 180;
+        return true;
+    case kLeaveShot: {
+        static constexpr float kEye[3][3] = {{-0.6f, 1.35f, 5.2f}, {1.8f, 1.6f, 5.0f}, {2.6f, 2.6f, 2.0f}};
+        if (pick >= 3) return false;
+        out.eye = about(1, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2]});
+        out.target = about(0, {0, 0.3f, 0});
+        out.angle = 40 * kPi / 180;
+        return true;
+    }
+    default: return false;
+    }
+}
+
+bool PitScene::own_camera(Stop& c, float dt, OwnView& out) {
+    if (!c.now.booms) return false;
+    if (c.stage == 3) c.work_time += dt;
+    else if (c.stage < 3) c.work_time = 0;
+    if (c.stage == 3 && (c.now.trouble >= 0 || c.now.trouble_fuel)) c.trouble_time = 0, c.trouble_wheel = c.now.trouble;
+    else c.trouble_time = std::min(c.trouble_time + dt, 100.0f);
+    const auto sees = [&](const OwnView& v) {
+        if (!blocked_) return true;
+        const render::Vec3 d = v.target - v.eye;
+        const float l = std::max(render::length(d), 0.01f);
+        const render::Vec3 flat{-d.z / l, 0, d.x / l};
+        for (const float across : {-0.5f, 0.0f, 0.5f})
+            if (blocked_(v.eye, v.target + flat * across + render::Vec3{0, 0.3f, 0})) return false;
+        // (nor against a wall: the near cut would show what is behind it)
+        return !blocked_(v.eye, v.eye + flat * 0.35f) && !blocked_(v.eye, v.eye + flat * -0.35f);
+    };
+    int shot = own_shot(c);
+    c.own_time += dt;
+    // Down a long lane another view every few seconds, and at once where a wall comes between.
+    const bool lane = shot == kLaneShot && c.own_shot == kLaneShot;
+    bool cut = shot != c.own_shot;
+    if (!cut && c.own_pick >= 0) cut = !own_view(c, shot, c.own_pick, c.own_time, out) || (lane && (c.own_time > 5 || (c.own_time > 0.5f && !sees(out))));
+    if (cut) {
+        const int from = lane ? c.own_pick + 1 : 0, count = shot == kLaneShot ? 4 : 1;
+        c.own_shot = shot, c.own_time = 0, c.own_pick = -1;
+        for (int k = 0; k < 4 && c.own_pick < 0; ++k) {
+            const int pick = count > 1 ? (from + k) % count : k;
+            if (own_view(c, shot, pick, 0, out) && sees(out)) c.own_pick = pick;
+        }
+        ++c.shot.shot;
+    }
+    return c.own_pick >= 0 && own_view(c, shot, c.own_pick, c.own_time, out);
+}
+
 void PitScene::step_camera(Stop& c, float dt) {
     c.shot_before = c.shot, c.shot_before_on = c.shot_on;
     c.shot_on = false;
@@ -586,7 +751,7 @@ void PitScene::step_camera(Stop& c, float dt) {
     c.camera_number = camera_number(c, cut);
     if (c.camera_number < 0) {
         c.camera_time = 0, c.camera_entry = -1, c.camera_clip = -1, c.camera_clock = 0;
-        c.release_shot = false;
+        c.own_shot = -1, c.own_time = 0;
         c.stopping = false;
         return;
     }
@@ -624,15 +789,12 @@ void PitScene::step_camera(Stop& c, float dt) {
     render::Vec3 eye, target, up;
     if (!m.camera(pose, cam)) return;
     int eye_in = int(m.named("CameraCoord", pose, 0) + 0.5f), target_in = int(m.named("TargetCoord", pose, 0) + 0.5f);
-    // Ours: the car is let go in the view over its hood, for the signal that hangs from its gantry (race/pit_gantries.h). The
-    // place is the disc's own, one of the picks for the leaving car at some of the stops (pitcam_fuel_RL_seq, number 20).
-    if (const bool release = c.now.booms && c.now.release && c.camera_number >= 12; release != c.release_shot) c.release_shot = release, ++c.shot.shot;
-    if (c.release_shot) {
-        cam.eye = {0, 2.0f, 1.4f}, cam.target = {-0.1f, 0.9f, -3}, cam.up = {0, 1, 0}, cam.angle = 40 * kPi / 180;
-        eye_in = target_in = 0;
-    }
     if (!camera_point(c, eye_in, cam.eye, false, eye) || !camera_point(c, target_in, cam.target, false, target) || !camera_point(c, eye_in, cam.up, true, up)) return;
-    if (c.camera_hidden && !c.release_shot) return;
+    // Ours, in our pits: the planned views in the disc's place, where one of them sees the car.
+    OwnView own;
+    const bool planned = own_camera(c, dt, own);
+    if (planned) eye = own.eye, target = own.target, up = {0, 1, 0}, cam.angle = own.angle;
+    else if (c.camera_hidden) return;
     if (c.camera_clock < 1) return; // (the race's own view for the first second: 0x3CBCB0)
     if (!c.shot_before_on) // (the camera taken up: 0x37DBF8)
         for (int a = 0; a < 2; ++a) c.shake[a] = c.shake_to[a] = 0;

@@ -263,6 +263,7 @@ struct RaceWorld::Impl {
         int light = 0;   // 0 dark, 1 red, 2 green
         float level = 1; // how light it is there
         bool at_work = false;
+        std::vector<u16> nodes, nodes_idle; // what of the gantry fits there, and with the hoses hung up (found as it is first drawn)
     };
     std::vector<PitBox> pit_boxes;
     std::array<std::unique_ptr<render::GpuModel>, race::kCrewOutfits> pit_gantries;
@@ -882,13 +883,17 @@ void RaceWorld::place_pit_gantries() {
 }
 
 void RaceWorld::add_pit_gantries(std::vector<render::DrawItem>& items, const RVec& eye) const {
-    static const std::vector<u16> kFrame[2] = {{race::kGantryFrame, race::kGantryHoses}, {race::kGantryFrame}}, kLights[3] = {{race::kGantryDark}, {race::kGantryRed}, {race::kGantryGreen}};
-    for (const Impl::PitBox& b : impl_->pit_boxes) {
+    static const std::vector<u16> kLights[3] = {{race::kGantryDark}, {race::kGantryRed}, {race::kGantryGreen}};
+    for (Impl::PitBox& b : impl_->pit_boxes) {
         const RVec d = RVec{b.frame.m[12], b.frame.m[13], b.frame.m[14]} - eye;
         const render::GpuModel* model = impl_->pit_gantries[size_t(b.outfit)].get();
         if (!model || render::dot(d, d) > 400.0f * 400.0f) continue;
+        if (b.nodes.empty()) {
+            b.nodes = race::gantry_fit(b.frame, course_->pit_rigs().side, [&](const RVec& from, const RVec& to) { return course_->occluder().segment_blocked(from, to); });
+            b.nodes_idle = b.nodes, b.nodes_idle.push_back(race::kGantryHoses);
+        }
         render::DrawItem it{model, b.frame, 0};
-        it.nodes = &kFrame[b.at_work];
+        it.nodes = b.at_work ? &b.nodes : &b.nodes_idle;
         it.tint = b.level;
         items.push_back(it);
         it.nodes = &kLights[b.light];
@@ -1228,6 +1233,7 @@ void RaceWorld::build_simulation() {
                     sim::ai::Pace pace = setup_.pace;
                     const WorldEntry& first = !overrides_.empty() && overrides_[0] ? *overrides_[0] : setup_.entries[0];
                     for (const WorldEntry& e : setup_.entries) pace.own.push_back(e.driver_pace);
+                    pace.close_boxes = own_pits();
                     pace.start_speed = u8(std::lround(std::clamp(first.start_speed * 3.6f, 0.0f, 255.0f)));
                     const race::CourseStart cs = race::course_start(*app_.db(), setup_.course);
                     pace.strip = cs.strip, pace.way = u8(cs.way), pace.start_look = u8(std::max(0, race::start_code_digit(cs.code, 3)));
@@ -1283,6 +1289,7 @@ void RaceWorld::build_simulation() {
                     pr.laps = setup_.laps;
                     pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
                     pr.strategy = pr.saving = setup_.fuel_rules >= sim::kFuelRulesStrategy;
+                    pr.crews = own_pits(), pr.force_mishap = setup_.force_mishap;
                     pr.own_tires = setup_.fuel_rules >= sim::kFuelRulesTires;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
                     pr.limit_minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000); // (the conductor's +0xF850)
@@ -1340,7 +1347,7 @@ void RaceWorld::plan_starts(const sim::Program& program, std::vector<sim::Entry>
         if (program.known() && !road.gtrw && grid_place >= int(road.grid.size())) on_line = true;
     }
     if (on_line && !start_course_->has_lines() && app_.disc())
-        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program), entries.size());
+        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program), entries.size(), own_pits());
     starts_.clear();
     for (size_t i = 0; i < entries.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
@@ -2289,6 +2296,19 @@ std::shared_ptr<const gt3r::overlay::CourseSheet> RaceWorld::course_sheet(std::s
     return race::course_sheet(sim::RoadGround(course_->road()), r);
 }
 
+bool RaceWorld::own_pits() const {
+    return setup_.fuel_rules >= sim::kFuelRulesCrews && setup_.conductor == race::Conductor::Other && !setup_.rail &&
+           std::none_of(setup_.entries.begin(), setup_.entries.end(), [](const WorldEntry& e) { return e.remote; });
+}
+
+const sim::ai::StopWork* RaceWorld::stop_work(size_t car) const { return pits_ && car < setup_.entries.size() ? &pits_->work(car) : nullptr; }
+
+bool RaceWorld::stop_trouble(size_t car) const {
+    const sim::ai::StopWork* w = stop_work(car);
+    if (!w || !w->troubled()) return false;
+    return w->at ? pits_->car(car).hold == w->at && !(w->mishap == sim::ai::Mishap::HeldBack && refuelling(car)) : refuelling(car);
+}
+
 int RaceWorld::pit_stage(size_t car) const {
     if (!pits_ || !field_ || car >= pit_asked_.size()) return 0;
     const sim::ai::PitCar& c = pits_->car(car);
@@ -2373,6 +2393,13 @@ void RaceWorld::step_pit_scene() {
             // The pit's stand: the course's nearest pit stop, else the box itself (0x3CB070).
             c.gantry = c.box, c.gantry_heading = c.box_heading;
             c.booms = !m.pit_boxes.empty();
+            c.side = course_->pit_rigs().side;
+            const sim::ai::StopWork& w = pits_->work(i);
+            using sim::ai::Mishap;
+            const bool wrong = stop_trouble(i), nut = wrong && (w.mishap == Mishap::NutStuck || w.mishap == Mishap::NutCrossed);
+            c.pace = w.on ? 1.0f + float(w.pace) * 0.001f : 1.0f;
+            c.trouble = nut ? int(w.wheel) : -1, c.trouble_on = w.mishap == Mishap::NutCrossed;
+            c.trouble_fuel = wrong && w.mishap == Mishap::FuelHose;
             c.release = c.stage >= 4 || (c.stage == 3 && pc.hold < 0x5A); // (the refuelling ends at 0x5A, the car is free at 0)
             float best = -1;
             for (const course::Runway::Place& at : course_->road().pit_stops) {

@@ -23,7 +23,7 @@ using gt3r::ee::F;
 
 } // namespace
 
-CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables, size_t field_size) : ground_(&ground), fallback_(tables.fallback), japan_(tables.japan), online_test_(tables.online_test) {
+CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, const Tables& tables, size_t field_size, bool close_boxes) : ground_(&ground), fallback_(tables.fallback), japan_(tables.japan), online_test_(tables.online_test) {
     lap_ = ground.road().length;
     if (ground.road().gtrw) { // Prologue's road: its own preparation (0x4292C8)
         prologue::DriverTables t;
@@ -58,13 +58,24 @@ CourseLines::CourseLines(const course::AiData& data, const RoadGround& ground, c
     // In the program's order (0x46A510).
     for (u8 k : tables.order) prepare(k);
     pit_boxes_ = std::clamp(int(lines_[kPitStop].size()) - 6, 0, 6);
-    fit_pit_boxes(field_size);
+    fit_pit_boxes(field_size, close_boxes);
 }
 
 // Ours: a field larger than six has a box for every second car, as far apart as the lane has room for; where it has none for
 // so many, the most it has room for, no fewer than the course's own.
-void CourseLines::fit_pit_boxes(size_t field_size) {
-    if (field_size <= 6 || pit_boxes_ == 0 || !ground_) return;
+// `close`: 12 m apart at most, and a small field's too.
+void CourseLines::fit_pit_boxes(size_t field_size, bool close) {
+    if (pit_boxes_ == 0 || !ground_) return;
+    if (close) {
+        for (int wanted = std::max(std::min(int((field_size + 1) / 2), 32), pit_boxes_); wanted >= std::max(pit_boxes_, 2); --wanted)
+            for (float spacing : {12.0f, 10.5f, 9.0f, 7.75f})
+                if (fit_pit_boxes(wanted, spacing)) {
+                    close_boxes_ = true;
+                    return;
+                }
+        return;
+    }
+    if (field_size <= 6) return;
     for (int wanted = std::min(int((field_size + 1) / 2), 32); wanted > pit_boxes_; --wanted)
         for (float spacing : {16.0f, 13.0f, 10.5f, 7.75f}) // (the courses' own stand 16 m apart; 7.75: clear of each other, even on a bend)
             if (fit_pit_boxes(wanted, spacing)) return;

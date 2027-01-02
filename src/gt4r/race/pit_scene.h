@@ -45,6 +45,10 @@ public:
         render::Vec3 gantry{0, 0, 0}; // the pit's stand the air hoses hang from (the course's pit stop nearest the box)
         float gantry_heading = 0;
         bool release = false;   // the work is over: about to be let go (the last second and a half), or it has been
+        int side = 0;           // ours: the pit's garages, +1 on the car's right, -1 on its left (0: not known)
+        float pace = 1;         // ours (sim/ai/stop_work.h): the crew's speed; the wheel whose nut gives trouble now (-1 none),
+        int trouble = -1;       // coming off or going on; the fuel that does not flow
+        bool trouble_on = false, trouble_fuel = false;
         bool booms = false;     // ours (race/pit_gantries.h): the front wheels' hoses hang ahead of it, the rear ones' behind
     };
     // What it knows of a car for the whole race.
@@ -130,6 +134,7 @@ public:
         render::Vec3 pos{0, 0, 0};
         float heading = 0;
         bool idle_next = false, idle = false; // +0x16C, +0x170: no work for him at this stop
+        bool back = false;                    // ours: at a nut in trouble, his gun's turn run back
         bool done = false;                    // the tires' men: past their "tire_end"
     };
     const Man& man(size_t car, int k) const { return cars_[car].men[size_t(k)]; }
@@ -157,7 +162,11 @@ private:
         bool came_in = false;          // down the lane since the car was last off the stretch (+0x9290)
         int leaving_view = -1;
         bool stopping = false;         // on the stop line while on the lane
-        bool release_shot = false; // ours: the view of the signal (step_camera)
+        // Ours: the planned view (own_camera), its place among its kind's, seconds since its cut; seconds of the work so far and
+        // since the last trouble.
+        int own_shot = -1, own_pick = 0;
+        float own_time = 0, work_time = 0, trouble_time = 100;
+        int trouble_wheel = -1;
         bool camera_set = false, camera_hidden = false; // (hidden: none of the entry's cameras sees the car)
         float cut_yaw = 0;             // the car's heading and place at the last cut
         render::Vec3 cut_at{0, 0, 0};
@@ -195,6 +204,13 @@ private:
     std::function<bool(const render::Vec3&, const render::Vec3&)> blocked_;
     void step_leaving(Stop& c);
     int camera_number(const Stop& c, bool& cut) const;
+    struct OwnView {
+        render::Vec3 eye{0, 0, 0}, target{0, 0, 0};
+        float angle = 0.7f;
+    };
+    int own_shot(const Stop& c) const;
+    bool own_view(const Stop& c, int shot, int pick, float time, OwnView& out) const;
+    bool own_camera(Stop& c, float dt, OwnView& out);
     bool camera_point(const Stop& c, int kind, const render::Vec3& v, bool direction, render::Vec3& out) const;
     menu::SkeletonMotion::Pose pose_of(const Stop& c, int k) const;
 
@@ -205,6 +221,7 @@ private:
         int object = 0, sequence = -1;
     };
     Seq seq_[kMen];
+    float gun_[2][4] = {};                      // ours: when a man's gun turns, taking the wheel off and putting one on
     float release_[2][4] = {}, fix_[2][4] = {}; // when a wheel comes off and goes on (0x3CEB90)
     float tire1_z_[4] = {1, 1, 1, 1};           // the new wheel's place along its axis at a motion's start
     std::vector<mdls::Bone> bones_;

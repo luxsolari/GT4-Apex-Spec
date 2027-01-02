@@ -872,6 +872,21 @@ void RaceHud::Impl::draw_refuel(const HudState& s) {
         std::snprintf(b, sizeof b, "%d/%d", int(s.refuel_fuel + 0.5f), int(s.refuel_tank + 0.5f));
         draw_text(font("hn_20R"), at.x + 14 + 227, at.y + 18, kEndsAtPen, kRefuelTint, o, b);
     }
+    // Ours: the pit stop's clock under it and the race's, white while it runs and the meters' blue once the car is let go; what goes wrong below.
+    if (s.stop_seconds >= 0 && s.stop_opacity > 0 && !s.split) {
+        const float shown = o * s.stop_opacity;
+        char b[32];
+        std::snprintf(b, sizeof b, "%.1f", double(s.stop_seconds));
+        const FontSpec word = font("hm_16", 80, 1), digits = font("FC_26", 80);
+        fill({320 - 78, 114, 156, 27}, 0, 0, 0, 0.45f * shown);
+        draw_text(word, 320 - 70, 133, 0, kTextGray, shown, "PIT STOP");
+        draw_text(digits, 320 + 70, 135, kEndsAtPen, s.stop_over ? kMeterBlue : kNeutral, shown, b);
+        if (!s.stop_note.empty()) {
+            const float width = text_width(word, s.stop_note);
+            fill({320 - width / 2 - 8, 143, width + 16, 20}, 0, 0, 0, 0.45f * shown);
+            draw_text(word, 320, 158, kCentered, 0x804070F0u, shown, s.stop_note);
+        }
+    }
 }
 
 void RaceHud::draw_pit_controls(const HudState& s) {

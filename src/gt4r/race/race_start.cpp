@@ -39,10 +39,10 @@ bool StartCourse::may_need_lines(size_t cars) const {
     return false;
 }
 
-void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size) {
+void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size, bool close_boxes) {
     if (lines_) return;
     ground_ = std::make_unique<sim::RoadGround>(*road_);
-    lines_ = std::make_unique<sim::ai::CourseLines>(data, *ground_, tables, field_size);
+    lines_ = std::make_unique<sim::ai::CourseLines>(data, *ground_, tables, field_size, close_boxes);
     race_.lines = lines_.get();
 }
 

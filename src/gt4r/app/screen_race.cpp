@@ -275,6 +275,7 @@ struct Setup {
     // behind the line), its best laps the grid after it.
     bool qualify = false;
     bool light_crews = false; // (a check's: the crews as in a practice)
+    sim::ai::Mishap force_mishap = sim::ai::Mishap::None; // (a check's: `mishap=1..4` at every stop)
     // A machine test's kind (its RACE row's laps: 1 the 0-400 m, 2 the 0-1000 m, 3 the top speed; 0 not one).
     int machine_test = 0;
     // A license test, pace car test or mission: its conductor, its rules (its row's) and its target times.
@@ -386,6 +387,7 @@ Setup setup_from_env() {
         else if (k == "laps") s.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
         else if (k == "limit") s.limit_seconds = std::max(0, std::atoi(v.c_str()));
         else if (k == "qualify") s.qualify = v != "0", s.laps = 0, s.start = race::StartType::None, s.start_given = true;
+        else if (k == "mishap") s.force_mishap = sim::ai::Mishap(std::clamp(std::atoi(v.c_str()), 0, 4));
         else if (k == "light_crews") s.light_crews = v != "0";
         else if (k == "menus") s.sequence = v;
         else if (k == "auto_after") s.auto_after = std::max(0, std::atoi(v.c_str()));
@@ -1128,6 +1130,7 @@ public:
             for (size_t i = 1; i < ws.pace.skill_corner.size() && i < size_t(setup.cars); ++i)
                 ws.pace.skill_corner[i] = setup.skill[0], ws.pace.skill_brake[i] = setup.skill[1], ws.pace.skill_throttle[i] = setup.skill[2];
         if (setup.online) ws.fuel_rules = setup.online->rules.fuel_rules, ws.read_start_fuel = false, ws.pit_ghosting = true;
+        else if (setup.demo_run) ws.fuel_rules = sim::kFuelRulesTires; // (recorded in the game's own pits)
         if (setup.online) ws.lan_wear = setup.online->rules.tire_wear ? 1 : 0, ws.lan_boost = setup.online->rules.boost;
         else ws.lan_wear = setup.lan_wear, ws.lan_boost = setup.boost;
         ws.tod_hour = setup.tod_hour, ws.tod_speed = setup.tod_speed, ws.fuel_load = setup.fuel_load;
@@ -1135,6 +1138,7 @@ public:
         ws.bspec_info = setup.bspec_info;
         ws.event_row = setup.event_row;
         ws.rival_tires = setup.online ? u16(0) : setup.rival_tires;
+        ws.force_mishap = setup.force_mishap;
         ws.light_crews = setup.light_crews || free_practice(setup) || free_run(setup.sequence);
         ws.tire_wear = setup.tire_wear;
         ws.fuel_usage = setup.fuel_usage;
@@ -4259,6 +4263,19 @@ public:
         if (const int left = replaying_ || demo ? 0 : world_->penalty_seconds(shown_car); left > 0) {
             h.status = hud.word("Penalty"), h.status_opacity = 1, h.status_red = true, h.status_shadow = true;
             if (const size_t at = h.status.find("%d"); at != std::string::npos) h.status.replace(at, 2, std::to_string(left));
+        }
+        // Ours: the pit stop's clock from the work's begin to the car's release, and the whole of it a few seconds on.
+        h.stop_seconds = -1, h.stop_opacity = 0, h.stop_over = false, h.stop_note.clear();
+        if (const sim::ai::StopWork* w = demo ? nullptr : world_->stop_work(shown_car); w && world_->own_pits()) {
+            const float step = world_->step_rate().length(), since = float(w->since) * step;
+            if (w->on || (w->since != sim::ai::StopWork::kLong && since < 5)) {
+                h.stop_seconds = float(w->stood) * step, h.stop_over = !w->on;
+                h.stop_opacity = w->on ? 1.0f : std::min(1.0f, (5 - since) * 2);
+                if (world_->stop_trouble(shown_car)) {
+                    static constexpr const char* kNotes[] = {"", "WHEEL NUT STUCK", "WHEEL NUT CROSSED", "NO FUEL FLOW", "HELD IN THE BOX"};
+                    h.stop_note = kNotes[size_t(w->mishap)];
+                }
+            }
         }
         // The pit messages (RaceDisplay::vf28: F +0x5FA's codes 4 .. 12 of the car shown; 4 and 5 as the car driven out of the
         // pit lane nears its end, 0x35B060).

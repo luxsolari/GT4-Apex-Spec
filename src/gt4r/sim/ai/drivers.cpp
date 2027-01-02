@@ -195,7 +195,7 @@ static Params params_from(const std::array<u8, 0x80>& s, int cls, const Tuning& 
 }
 
 Field::Field(const Session& session, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_, session.cars().size()),
+    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_, session.cars().size(), pace.close_boxes),
       pace_(pace) {
     // The drivers' copy of phase 14 obeys the same contact switch as the car records.
     if (session.rule_kind() == 6) pace_.contact = false;
@@ -203,7 +203,7 @@ Field::Field(const Session& session, const course::AiData& data, const Program& 
 }
 
 Field::Field(const Cars& cars, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_, cars.size()), pace_(pace) {
+    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_, cars.size(), pace.close_boxes), pace_(pace) {
     init(data, program, computer);
 }
 

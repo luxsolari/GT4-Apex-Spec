@@ -102,6 +102,7 @@ struct WorldSetup {
     // event leaves 0 is 20 (a single race's and the free run's: 0x353570).
     bool event_grips = false;
     std::vector<u8> event_row; // the event's RACE row: the race's tire wear (sim::rules::event_wear_bytes); empty: no wear
+    sim::ai::Mishap force_mishap = sim::ai::Mishap::None; // (a check's, not kept in the race's record)
     bool light_crews = false; // the pit crews in shirts and shorts: practice, qualifying, time trials (race/crew_outfits.h)
     u16 rival_tires = 0; // the kinds past their cars' own class the opponents may fit as the player can (a mask; sim/ai/start_strategy.h)
     TireWearSetting tire_wear = TireWearSetting::Default; // forced wear rate (tire_wear.h); Default: the row's own rule
@@ -433,6 +434,10 @@ public:
     // Where the car is in a pit visit (0x35BBD8): 0 none, 1 down the lane or waiting for the choice, 2 the stop's start, 3 its work,
     // 4 its end, 5 out of the box to the lane's end.
     int pit_stage(size_t car) const;
+    // Ours: whether this race's pits are ours, closer boxes and stops that vary (sim::kFuelRulesCrews); how a car's stop goes.
+    bool own_pits() const;
+    const sim::ai::StopWork* stop_work(size_t car) const;
+    bool stop_trouble(size_t car) const; // something is wrong at it now
     // The car triggered START at the pit exit in the last step (A-spec, race display event 6, 0x35ADF0).
     bool left_pits(size_t car) const { return car < left_pits_.size() && left_pits_[car] != 0; }
     // The race counted the car's stop in the last step (the race display's event 1, 0x35AD10).

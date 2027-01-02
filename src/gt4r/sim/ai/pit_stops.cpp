@@ -50,7 +50,7 @@ PitHooks session_pit_hooks(Session& session) {
 }
 
 PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitHooks hooks, PitRace race)
-    : flow_(program), hooks_(std::move(hooks)), race_(race), cars_(cars), last_d_(cars), last_lap_(cars, 0), stops_(cars, 0), lap_state_(cars, 0), records_(cars), default_choice_(cars, false), pending_(cars), took_default_(cars, false), recorded_(cars, false) {
+    : flow_(program), hooks_(std::move(hooks)), race_(race), cars_(cars), work_(cars), last_d_(cars), last_lap_(cars, 0), stops_(cars, 0), lap_state_(cars, 0), records_(cars), default_choice_(cars, false), pending_(cars), took_default_(cars, false), recorded_(cars, false) {
     if (program.known()) race_.refuel_rate = program.b(0x620E25);
     japan_ = program.known() && program.release() == Release::Japan;
     online_test_ = program.known() && program.release() == Release::OnlineTest;
@@ -59,10 +59,38 @@ PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitH
     for (size_t i = 0; i < cars; ++i) cars_[i].box = line_.dist.empty() ? 0 : gt3r::s8(field.lines().box_for_place(i < race_.box_places.size() ? race_.box_places[i] : int(i)));
     // (an online race's cars keep theirs: every machine has to name the same box)
     boxes_ = field.lines().pit_boxes();
-    traffic_ = cars > 6 && race_.box_places.empty() && boxes_ > 1;
+    traffic_ = (cars > 6 || field.lines().close_boxes()) && race_.box_places.empty() && boxes_ > 1;
     // (a pit start's hold, F +0x4BA = 120 from the set-up 0x363B10: counted down by the stop's routine 0x35C0B8 as any hold)
     if (hooks_.start_hold)
         for (size_t i = 0; i < cars; ++i) cars_[i].hold = hooks_.start_hold(i);
+}
+
+HoldEvents PitStops::hold_step(size_t i) {
+    PitCar& c = cars_[i];
+    StopWork& w = work_[i];
+    const std::vector<gt3r::s8> axle(axle_);
+    const u16 chosen = rate_.steps(0x285, 0x21A), end = rate_.steps(0x5A, 0x4B);
+    if (!w.on && c.hold >= chosen && !(c.service & 0x10) && (c.service & 0x1C0)) { // (not while the player chooses)
+        if (w.seed && race_.crews) w = draw_stop(w.seed, c.service & 0x40, c.service & 0x80, c.service & 0x100, rate_.fifty() ? 50 : 60, race_.force_mishap);
+        else w = {};
+        w.seed = 0, w.on = true;
+    }
+    if (w.on && w.stood < 0xFFFE) ++w.stood;
+    if (w.on && w.at && w.wait && c.hold == w.at && !(c.hold == end && (c.service & 0x100))) {
+        --w.wait;
+        return {};
+    }
+    // The crew's own speed between the tires' fitting and the last second and a half: a step gained or lost now and then.
+    if (w.on && w.pace && c.hold < chosen - 2 && c.hold > end + 4) {
+        w.carry = u16(w.carry + std::abs(int(w.pace)));
+        if (w.carry >= 1000) {
+            w.carry = u16(w.carry - 1000);
+            if (w.pace < 0) return {};
+            if (c.hold - 1 != w.at) --c.hold;
+        }
+    }
+    HoldEvents e = pit_hold_step(c, axle);
+    return e;
 }
 
 void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
@@ -75,7 +103,10 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         const bool held = c.hold != 0;
         // The stop's own timing (0x35C0B8, phase 4, while the hold counter runs): the counter, the tires.
         const bool waits = traffic_ && c.hold == 2 && field.control(i) == 2 && !lane_clear(i, field);
-        if (held && !waits) e = pit_hold_step(c, std::vector<gt3r::s8>(axle_));
+        if (held && !waits) e = hold_step(i);
+        else if (held && work_[i].on && work_[i].stood < 0xFFFE) ++work_[i].stood;
+        if (c.hold == 0 && work_[i].on) work_[i].on = false, work_[i].wait = 0, work_[i].since = 0;
+        else if (!work_[i].on && work_[i].since < StopWork::kLong) ++work_[i].since;
         if (hooks_.hold) hooks_.hold(i, c.hold); // (the session holds the car while the counter runs)
         // The input phase after it (0x349FD0 → 0x35BFE8): the choice made for a B-spec car whose wait ran out (0x35BF08), or
         // the player's from the pit menu (choose()).
@@ -409,6 +440,11 @@ void PitStops::after(const Session& session, Field& field) {
         const auto count_stop = [&] { // 0x35AD10
             if (hooks_.display_event) hooks_.display_event(i, 1);
             ++stops_[i];
+            // (how it goes, by when and how fast the car comes: never the same in two races, always in a race run again)
+            u32 seed = 0x9E3779B9u * u32(i + 1) ^ u32(session.time() * 1000.0) * 0x85EBCA6Bu ^ d.bits * 0xC2B2AE35u ^ u32(stops_[i]) << 24;
+            seed ^= session.record(i).speed.bits * 0x27D4EB2Fu;
+            seed ^= seed >> 15;
+            work_[i].seed = seed ? seed : 1;
             auto& rec = records_[i];
             for (size_t k = 3; k > 0; --k) rec[k] = rec[k - 1];
             // 0x343B50: the car's lap (less one when F +0x4B2), at least 1
@@ -449,7 +485,9 @@ void PitStops::after(const Session& session, Field& field) {
                 if (control != 1 && control != 2 && hooks_.display_event) hooks_.display_event(i, 6);
                 break;
             case PitAction::Refuel:
-                if (hooks_.fuel && hooks_.set_fuel && hooks_.tank) {
+                if (work_[i].mishap == Mishap::FuelHose && work_[i].troubled()) {
+                    --work_[i].wait;
+                } else if (hooks_.fuel && hooks_.set_fuel && hooks_.tank) {
                     F fuel = hooks_.fuel(i);
                     F target = hooks_.tank(i);
                     if (strategy && c.x64C > 0) {

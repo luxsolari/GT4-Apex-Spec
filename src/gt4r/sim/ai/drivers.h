@@ -97,6 +97,7 @@ struct Pace {
     // conductors) by their grid index (0x467148). SCPS-17001 v1.05's: by their grid index always, and by draws too where its
     // conductor's virtual 27 sets the switches (the single race's 0x341F60; not the free run's).
     bool random_spread = true;
+    bool close_boxes = false; // ours: the pit's boxes closer together (CourseLines)
     bool standing_start = true; // the long look ahead off the grid of a standing start
     // The race's rolling start's speed (km/h; 0 a standing start): Prologue's drivers look far ahead at a start under 30 km/h.
     u8 start_speed = 0;

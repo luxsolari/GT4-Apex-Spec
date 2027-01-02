@@ -37,10 +37,15 @@
 #include "gt4r/race/start_camera.h"
 #include "gt4r/race/start_rule.h"
 #include "gt4r/race/strobe.h"
+#include "gt4r/race/pit_gantries.h"
 #include "gt4r/race/pit_rigs.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/sim/ai/run.h"
+#include "gt4r/sim/ai/course_lines.h"
+#include "gt4r/sim/ai/tables.h"
+#include "gt4r/sim/program.h"
+#include "race/occluder.h"
 
 #include <algorithm>
 #include <cmath>
@@ -582,9 +587,61 @@ int race_driver(Disc& disc, const Args& a) {
 }
 
 // The rigs at the pit stops as found in each course's scenery (race/pit_rigs.h).
+// Our gantries at the boxes of races of several sizes, against the course's scenery: how much of each part cannot be seen from the
+// box it stands over (inside a wall or behind one), in percent at the worst box.
+void gantry_survey(Disc& disc, const sim::Program& program, const std::string& name, const course::Runway& road, const gt3r::scene::Model& scenery, int side) {
+    const auto lines_of = sim::ai::Field::read(disc, name);
+    if (!lines_of || !side) return;
+    gt3r::race::Occluder walls;
+    walls.add(scenery);
+    walls.build();
+    const sim::RoadGround ground(road);
+    const sim::ai::Tables tables = sim::ai::Tables::load(program);
+    const gt3r::scene::Model gantry = race::pit_gantry(0, side);
+    size_t last = 0;
+    for (const size_t cars : {6, 12, 16, 20, 24, 32}) {
+        const sim::ai::CourseLines lines(*lines_of, ground, tables, cars, true);
+        if (size_t(lines.pit_boxes()) == last) continue;
+        last = size_t(lines.pit_boxes());
+        const auto& stop = lines.line(sim::ai::CourseLines::kPitStop);
+        static constexpr const char* kParts[] = {"post", "beam", "tip", "signal", "bottles"};
+        float worst[5] = {};
+        int bad = 0, carried = 0;
+        std::string which;
+        for (size_t k = 3; k < 3 + last && k < stop.size(); ++k) {
+            const gt3r::render::Mat4 frame = gt3r::render::translate({stop[k].x, stop[k].height, -stop[k].y}) * gt3r::render::rotate_y(stop[k].heading);
+            int hid[5] = {}, all[5] = {};
+            const std::vector<u16> nodes = race::gantry_fit(frame, side, [&](const auto& from, const auto& to) { return walls.segment_blocked(from, to); });
+            const auto with = [&](int node) { return std::find(nodes.begin(), nodes.end(), u16(node)) != nodes.end(); };
+            carried += with(race::kGantryWall) + with(race::kGantryWall + 1);
+            for (const auto& mesh : gantry.meshes) {
+                if (mesh.node == race::kGantryHoses || mesh.node >= race::kGantryWall || (mesh.node >= race::kGantryPost && !with(mesh.node))) continue;
+                for (size_t v = 0; v < mesh.vertices.size(); v += 2) {
+                    const float *q = mesh.vertices[v].pos, x = q[0] * float(side);
+                    if (q[1] < 0.15f) continue;
+                    const int part = x > 2.2f ? (q[1] < 1.5f && std::fabs(std::fabs(q[2]) - 2.1f) > 0.2f ? 4 : 0) : x < -1.95f ? 2 : q[1] < 2.3f && x > 0.85f && x < 1.3f && q[2] < 0 ? 3 : 1;
+                    const gt3r::render::Vec3 eye = frame.transform_point({0, 1.3f, q[2] * 0.8f}), at = frame.transform_point({q[0], q[1], q[2]}), d = at - eye;
+                    ++all[part], hid[part] += walls.segment_blocked(eye, eye + d * 0.985f);
+                }
+            }
+            bool any = false;
+            for (int p = 0; p < 5; ++p)
+                if (all[p]) {
+                    const float share = 100.0f * float(hid[p]) / float(all[p]);
+                    worst[p] = std::max(worst[p], share), any = any || share > 8;
+                }
+            if (any) ++bad, which += " " + std::to_string(k - 3);
+        }
+        std::printf("  %-24s %2zu cars %2zu boxes: %2d hidden in part, %2d booms on walls", name.c_str(), cars, last, bad, carried);
+        for (int p = 0; p < 5; ++p) std::printf("  %s %3.0f", kParts[p], double(worst[p]));
+        std::printf("  %s\n", which.c_str());
+    }
+}
+
 int pit_rigs(Disc& disc, const std::vector<std::string>& a) {
+    const sim::Program program = sim::Program::load(disc);
     for (const gt3r::Volume::Entry& e : disc.volume().entries()) {
-        if (e.path.rfind("crs/", 0) != 0 || e.path.ends_with(".ad") || (a.size() > 1 && e.path != "crs/" + a[1])) continue;
+        if (e.path.rfind("crs/", 0) != 0 || e.path.ends_with(".ad") || (a.size() > 1 && a[1] != "all" && e.path != "crs/" + a[1])) continue;
         const Bytes data = disc.volume().read(e);
         if (!course::CourseFile::looks_like_course(data)) continue;
         try {
@@ -598,6 +655,7 @@ int pit_rigs(Disc& disc, const std::vector<std::string>& a) {
             const race::PitRigs r = race::take_pit_rigs(m, road->pit_stops);
             const race::PitRigs left = race::take_pit_rigs(m, road->pit_stops);
             std::printf("%-26s pits %zu, rigs %d, %d triangles, posts at %cx, left after %d\n", e.path.c_str(), road->pit_stops.size(), r.found, r.triangles, r.side > 0 ? '+' : r.side < 0 ? '-' : '?', left.found);
+            gantry_survey(disc, program, e.path.substr(4), *road, m, r.side);
             std::fflush(stdout);
         } catch (const std::exception& ex) {
             std::printf("%-26s %s\n", e.path.c_str(), ex.what());

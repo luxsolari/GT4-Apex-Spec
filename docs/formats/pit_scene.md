@@ -169,10 +169,17 @@ Add `--keys "wait34,square,wait120"` to switch to Dive during the work. The crew
   without the disc's rigs is left as it is.
 - **The signal over the nose**: a panel hung from the front boom on the posts' side, 1.97 m up, red lamps over green, turned to the
   driver. Every lit lamp of a gantry has a halo and a streak across (`gantry_lamps`, drawn with the track lamps' glows), by day too.
-- **The release**: from 0x5A steps before the car is free (the end of the refuelling) until the pit camera lets go, the camera
-  stands over the car's roof and looks ahead, so that the signal is seen to change (`Stop::release_shot`). The place is the disc's
-  own: one of the picks of `pitcam_fuel_RL_seq`'s number 20 (coordinate 0, eye 0 / 2.0 / 1.4, target -0.1 / 0.9 / -3.0, 40
-  degrees), which the disc shows at some stops only. Not on a course without gantries.
+- **Gantries and walls** (`gantry_fit`): tested against the course's scenery when a box is first drawn. A boom whose post would
+  stand in a wall is carried by the wall (a longer beam, no post); bottles in a wall are left out.
+  `gt4tool race <disc> pit-rigs all` measures every course with fields of 6 to 32 cars.
+- **The filming** (`PitScene::own_camera`), where there are gantries: the disc's places give way to views of ours. The lane: from
+  beside the car, ahead and behind in turn. The box: waiting for the car as it comes in. The work: a front wheel, the whole box
+  from above, a rear wheel, then the filler and the whole box in turn while fuel still flows. Something gone wrong: that wheel,
+  or the filler, a second long at least. The release: from 0x5A steps before the car is free, over the roof and ahead, so that
+  the signal is seen to change (a pick of the disc's own, `pitcam_fuel_RL_seq`'s number 20). Away: from the box, the car driving
+  off. Each view has several places; the first that sees the car past the scenery is taken, and where none does the disc's stands.
+- **The crew's pace and trouble** ([stops that vary](../specs/ai.md)): the four wheel men work at the crew's pace; at a stuck or
+  crossed nut the man at that wheel goes back and forth over half a second of his work with the gun.
 - **The sign**: red with STOP and an arrow down, yellow with 1ST GEAR and an arrow up, each upright for the driver as the disc's.
 
 ## The sounds

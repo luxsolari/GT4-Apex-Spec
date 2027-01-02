@@ -41,7 +41,7 @@ public:
     // Whether a car of index below `cars` may start on a driving line by the row.
     bool may_need_lines(size_t cars) const;
     // The driving lines (once): from the course's driver file.
-    void add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size = 6); // (the field: its pit boxes)
+    void add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size = 6, bool close_boxes = false); // (the field: its pit boxes)
     bool has_lines() const { return lines_ != nullptr; }
     const StartRace& race() const { return race_; }
 

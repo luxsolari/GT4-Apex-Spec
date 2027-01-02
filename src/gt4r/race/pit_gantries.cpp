@@ -279,29 +279,44 @@ scene::Model pit_gantry(int outfit, int side) {
         mesh.primitives.push_back(prim);
         m.meshes.push_back(std::move(mesh));
     };
-    add(kGantryFrame, 5, [&](Builder& b, float z) {
+    for (const int rear : {0, 1}) {
+        const auto boom = [&](int node, const auto& fill) {
+            add(node + rear, 5, [&](Builder& b, float z) {
+                if ((z > 0) == (rear != 0)) fill(b, z, z > 0 ? -1.0f : 1.0f); // (`in`: towards the box's middle, a car's length is between the two)
+            });
+        };
+        boom(kGantryPost, [&](Builder& b, float z, float) {
         // The post, leaning out from its foot and bending into the beam.
         b.loft({{{3.22f, -0.15f, z}, 0.15f, 0.21f}, {{3.24f, 0.35f, z}, 0.13f, 0.19f}, {{3.20f, 1.0f, z}, 0.11f, 0.16f}, {{3.06f, 1.65f, z}, 0.10f, 0.14f},
                 {{2.80f, 2.15f, z}, 0.10f, 0.13f}, {{2.48f, 2.40f, z}, 0.10f, 0.125f}, {{2.10f, 2.46f, z}, 0.10f, 0.12f}}, p.beam);
+        b.box({2.72f, -0.12f, z - 0.34f}, {3.52f, 0.05f, z + 0.34f}, kDark);
+        });
+        boom(kGantryWall, [&](Builder& b, float z, float) {
+            b.loft({{{2.10f, 2.46f, z}, 0.10f, 0.12f}, {{3.60f, 2.46f, z}, 0.10f, 0.12f}}, p.beam);
+            b.hose({{2.0f, 2.62f, z}, {2.8f, 2.61f, z}, {3.60f, 2.60f, z}}, 0.018f, kRubber, kRubber);
+        });
+        // The cabinet with the air bottles beside the post.
+        boom(kGantryBottles, [&](Builder& b, float z, float in) {
+            const float from = z + in * 0.36f, to = z + in * 0.98f;
+            b.box({2.98f, -0.12f, std::min(from, to)}, {3.50f, 0.30f, std::max(from, to)}, p.beam);
+            b.box({2.98f, 0.30f, std::min(from, to)}, {3.50f, 0.34f, std::max(from, to)}, kDark);
+            for (const float k : {0.52f, 0.82f}) b.bottle({3.24f, 0.34f, z + in * k}, 0.125f, 1.0f, kSteel, kDark);
+            b.box({2.99f, 0.86f, std::min(from, to)}, {3.03f, 0.91f, std::max(from, to)}, kDark);
+            b.box({2.99f, 0.30f, z + in * 0.38f - 0.02f}, {3.03f, 0.91f, z + in * 0.38f + 0.02f}, kDark);
+            b.box({2.99f, 0.30f, z + in * 0.96f - 0.02f}, {3.03f, 0.91f, z + in * 0.96f + 0.02f}, kDark);
+            b.hose({{3.20f, 1.38f, z + in * 0.52f}, {3.02f, 1.72f, z + in * 0.36f}, {2.86f, 2.16f, z + in * 0.16f}, {2.52f, 2.60f, z + in * 0.05f}, {2.0f, 2.62f, z}}, 0.018f, kRubber, kRubber);
+        });
+    }
+    add(kGantryFrame, 5, [&](Builder& b, float z) {
         // The beam's core between its two painted sides, and its tip.
         b.loft({{{2.14f, 2.46f, z}, 0.095f, 0.115f}, {{kTip + 0.02f, 2.46f, z}, 0.095f, 0.115f}}, p.beam);
         b.loft({{{kTip + 0.03f, 2.46f, z}, 0.115f, 0.135f}, {{kTip - 0.34f, 2.46f, z}, 0.115f, 0.125f}}, p.accent);
-        // The foot, and the cabinet with the air bottles beside it.
-        b.box({2.72f, -0.12f, z - 0.34f}, {3.52f, 0.05f, z + 0.34f}, kDark);
-        const float in = z > 0 ? -1.0f : 1.0f; // (towards the box's middle: a car's length is between the two)
-        const float from = z + in * 0.36f, to = z + in * 0.98f;
-        b.box({2.98f, -0.12f, std::min(from, to)}, {3.50f, 0.30f, std::max(from, to)}, p.beam);
-        b.box({2.98f, 0.30f, std::min(from, to)}, {3.50f, 0.34f, std::max(from, to)}, kDark);
-        for (const float k : {0.52f, 0.82f}) b.bottle({3.24f, 0.34f, z + in * k}, 0.125f, 1.0f, kSteel, kDark);
-        b.box({2.99f, 0.86f, std::min(from, to)}, {3.03f, 0.91f, std::max(from, to)}, kDark);
-        b.box({2.99f, 0.30f, z + in * 0.38f - 0.02f}, {3.03f, 0.91f, z + in * 0.38f + 0.02f}, kDark);
-        b.box({2.99f, 0.30f, z + in * 0.96f - 0.02f}, {3.03f, 0.91f, z + in * 0.96f + 0.02f}, kDark);
         // What the hoses hang from, and the line that feeds them along the beam.
         for (const float x : {-1.5f, 1.5f}) {
             b.box({x - 0.05f, kBeamLow - 0.08f, z - 0.05f}, {x + 0.05f, kBeamLow + 0.02f, z + 0.05f}, kDark);
             b.box({x - 0.02f, 2.10f, z - 0.02f}, {x + 0.02f, kBeamLow - 0.06f, z + 0.02f}, kSteel);
         }
-        std::vector<Vec3> feed{{3.20f, 1.38f, z + in * 0.52f}, {3.02f, 1.72f, z + in * 0.36f}, {2.86f, 2.16f, z + in * 0.16f}, {2.52f, 2.60f, z + in * 0.05f}, {2.0f, 2.62f, z}};
+        std::vector<Vec3> feed{{2.0f, 2.62f, z}};
         for (float x = 1.5f; x > -1.6f; x -= 0.5f) feed.push_back({x, 2.60f, z});
         b.hose(feed, 0.018f, kRubber, kRubber);
     });
@@ -358,6 +373,30 @@ scene::Model pit_gantry(int outfit, int side) {
     });
     m.compute_bounds();
     return m;
+}
+
+std::vector<u16> gantry_fit(const gt3r::render::Mat4& frame, int side, const std::function<bool(const Vec3&, const Vec3&)>& blocked) {
+    std::vector<u16> nodes{kGantryFrame};
+    for (const int rear : {0, 1}) {
+        const float z = rear ? kGantryBoom : -kGantryBoom, in = rear ? -1.0f : 1.0f;
+        const auto at = [&](float x, float y, float along) { return frame.transform_point({x * float(side), y, along}); };
+        // What share of some of its points the box does not see.
+        const auto hidden = [&](std::span<const Vec3> points) {
+            int n = 0;
+            for (const Vec3& p : points) n += blocked(at(0, 1.3f, z * 0.8f), at(p.x, p.y, p.z));
+            return float(n) / float(points.size());
+        };
+        std::vector<Vec3> post, bottles;
+        for (const float side_of : {-0.13f, 0.13f})
+            for (const auto& p : {std::array{3.12f, 0.4f}, {3.12f, 0.8f}, {3.06f, 1.2f}, {2.94f, 1.65f}, {2.70f, 2.12f}}) post.push_back({p[0], p[1], z + side_of});
+        for (const float along : {0.38f, 0.67f, 0.96f})
+            for (const float y : {0.2f, 0.6f, 1.1f})
+                for (const float x : {3.0f, 3.36f}) bottles.push_back({x, y, z + in * along});
+        const bool wall = hidden(post) >= 0.4f && blocked(at(1.3f, 2.46f, z), at(3.5f, 2.46f, z));
+        nodes.push_back(u16((wall ? kGantryWall : kGantryPost) + rear));
+        if (!wall && hidden(bottles) < 0.35f) nodes.push_back(u16(kGantryBottles + rear));
+    }
+    return nodes;
 }
 
 std::array<GantryLamp, 3> gantry_lamps(int side, bool red) {

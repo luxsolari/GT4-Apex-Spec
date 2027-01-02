@@ -178,6 +178,7 @@ struct PitCarSnapshot {
     u8 pending_valid = 0;
     std::array<u8, 4> pending{}; // command, front, rear, fuel
     u8 took_default = 0, recorded = 0;
+    ai::StopWork work; // (after all the cars; none in a file from before it)
 };
 
 struct PitSnapshot {

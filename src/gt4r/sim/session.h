@@ -49,8 +49,10 @@ class KeptStartGrid; // (sim/start_grid.h)
 // computer drivers' pit strategy as well (sim/ai/pit_strategy.h) and their start load from the measured fuel use.
 // A change to the tank table takes a new revision: online machines each read their own.
 // 3 their own choice of tires and fuel to start on, and of tires at a stop (sim/ai/start_strategy.h).
-inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1, kFuelRulesStrategy = 2, kFuelRulesTires = 3;
-inline constexpr u8 kFuelRulesCurrent = kFuelRulesTires;
+// 4 pit stops that take a little more or less and go wrong at times (sim/ai/stop_work.h), and boxes closer together
+// (CourseLines::fit_pit_boxes); both outside online races only.
+inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1, kFuelRulesStrategy = 2, kFuelRulesTires = 3, kFuelRulesCrews = 4;
+inline constexpr u8 kFuelRulesCurrent = kFuelRulesCrews;
 
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)

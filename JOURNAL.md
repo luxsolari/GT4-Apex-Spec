@@ -1,5 +1,18 @@
 # Journal
 
+## 2027-01-02 — Pit stops: closer boxes, new filming, a live clock, stops that go wrong
+
+- Asked for: the gantries checked on the other circuits, better camera angles through the whole pit sequence, a live pit stop timer, small variations and mishaps, and the boxes closer together.
+- Gantries: measured on all 67 circuits with a pit, for 6 to 32 cars (`gt4tool race <disc> pit-rigs all`). Where a post would stand in a wall the wall carries the beam. Left: a few boxes at Monaco, Hong Kong and Trial Mountain with 32 cars, where a wall hides part of one; at Monaco one signal too.
+- Boxes: 12 m apart at most (16 before), small fields too. Under a new rules number (`kFuelRulesCrews`), so older replays keep their boxes. Online races are unchanged.
+- Filming: our own views from the lane to the exit, each tested against the scenery (`docs/formats/pit_scene.md`, "Ours"). The disc's remain where none of ours sees the car.
+- Clock: on the race display, from the work's begin to the release, with what has gone wrong under it.
+- Variations: up to 9 % either way, and trouble at about one stop in seven (`docs/specs/ai.md`). For every car, computer drivers too; their strategy does not foresee it.
+- Failures on the way: the clock lay on the race time; the man with the sign filled a front wheel view on right-hand pits; the filler was filmed from the wrong side, its axis pointing into the car; being held back came after the light was green.
+- Verified: 20 and 6 cars sent in together at Deep Forest, Monaco, Hong Kong and Tsukuba, and 20 at Trial Mountain: all served, no contact in the lane. Stills of whole stops at Deep Forest, Monaco and Hong Kong (21:00), each mishap forced once. New tests `pit_stop_work_drawn`, `pit_gantry_fits_a_wall`, `ai_pits_close_boxes_*`; `suspend_snapshot_roundtrip` extended. All suites: 741 run without a disc (13 failed checks), 1240 with the Spec II disc (22): the four tests known before. After them only the filler's view and the snapshot test changed; the pit and snapshot tests were run again.
+- Open: nothing driven by hand. Stills only, so the cuts and the work at a stuck nut were not seen moving. B-spec, split screen and a replay with a mishap not watched. How often things go wrong is a guess, to be tuned by play.
+- Files: `src/gt4r/sim/ai/{stop_work,pit_stops,course_lines,drivers}.*`, `src/gt4r/race/{pit_scene,pit_gantries}.*`, `src/gt4r/app/{race_world,race_hud,screen_race}.*`, `src/gt4r/sim/{session.h,suspend_snapshot.*}`, `tools/gt4tool/cmd_race.cpp`, tests.
+
 ## 2027-01-02 — A signal over the car's nose at the pit box, seen changing from red to green
 
 - Asked for, with a picture from Monaco: a light hung from the gantry in the view over the hood, changing live, as in Formula 1; then flares, so that the lit one is plain by day and night.

@@ -10,13 +10,20 @@
 #include "scene/model.h"
 
 #include <array>
+#include <functional>
+#include <vector>
 
 namespace gt4r::race {
 
 // A box's gantry in the box's frame (the car's nose to -z), its posts at `side`, in an outfit's colors (crew_outfits.h). Its
-// meshes' nodes: what is always drawn, the lights dark, red and green, and the hoses hung up while no crew is at work.
-enum PitGantryNode : u16 { kGantryFrame = 0, kGantryDark = 1, kGantryRed = 2, kGantryGreen = 3, kGantryHoses = 4 };
+// meshes' nodes: what is always drawn, the lights dark, red and green, and the hoses hung up while no crew is at work; then, for
+// the boom ahead and the one behind (+ 1), its post, its bottles, and the piece that carries it into a wall in place of the post.
+enum PitGantryNode : u16 { kGantryFrame = 0, kGantryDark = 1, kGantryRed = 2, kGantryGreen = 3, kGantryHoses = 4, kGantryPost = 5, kGantryBottles = 7, kGantryWall = 9 };
 gt3r::scene::Model pit_gantry(int outfit, int side);
+
+// The nodes that fit where a gantry stands (its box's frame), the lights and hung hoses not among them: a boom whose post would
+// stand in a wall is carried by the wall, and bottles that would are left out. `blocked`: whether scenery stands between two points.
+std::vector<u16> gantry_fit(const gt3r::render::Mat4& frame, int side, const std::function<bool(const gt3r::render::Vec3&, const gt3r::render::Vec3&)>& blocked);
 
 // Where the working hoses hang from it: ahead of the box's middle and behind it.
 constexpr float kGantryBoom = 2.1f;

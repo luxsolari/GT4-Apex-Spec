@@ -12,6 +12,7 @@
 
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/ai/drivers.h"
+#include "gt4r/sim/ai/stop_work.h"
 #include "gt4r/sim/ai/pit_flow.h"
 #include "gt4r/sim/ai/pit_strategy.h"
 #include "gt4r/sim/step_rate.h"
@@ -97,6 +98,8 @@ struct PitRace {
     // Ours (from kFuelRulesStrategy on): the computer drivers weigh their stops by the race left (pit_strategy.h). Off: the
     // program's own rule. `saving`: one may lift off to save fuel and tires where that spares it a stop.
     bool strategy = false, saving = false;
+    bool crews = false; // from kFuelRulesCrews on: stops vary and go wrong (stop_work.h)
+    Mishap force_mishap = Mishap::None; // (a check's: at every stop)
     bool own_tires = false; // from kFuelRulesTires on: they choose the tires a stop fits
 };
 
@@ -148,6 +151,8 @@ public:
     void restore_tires();
 
     const PitCar& car(size_t i) const { return cars_[i]; }
+    // How the car's stop goes, or its last one went.
+    const StopWork& work(size_t i) const { return work_[i]; }
     PitCar& car(size_t i) { return cars_[i]; }
     // The pit message (F +0x5FA) for the race display: 0x35ACD8's codes.
     int message(size_t i) const { return flow_.shown(cars_[i]); }
@@ -192,6 +197,8 @@ private:
     bool japan_ = false; // SCPS-17001 v1.05's program
     bool online_test_ = false; // SCUS-97436 v1.00's (its lines' count, 0x20F188, answers 0 in a race without pit stops)
     std::vector<PitCar> cars_;
+    std::vector<StopWork> work_;
+    HoldEvents hold_step(size_t car); // pit_hold_step at the crew's speed, past its trouble
     std::vector<F> last_d_;
     std::vector<int> last_lap_, stops_, lap_state_;
     std::vector<std::array<StopRecord, 4>> records_;

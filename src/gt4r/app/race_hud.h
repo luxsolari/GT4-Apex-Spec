@@ -60,6 +60,10 @@ struct HudState {
     std::string points_title, points_line; // the A-spec points' two lines (0x39C570, 0x39C6D0)
     float points_opacity = 0;
     bool fuel_on = true; // the race counts fuel (its gauge over the chase views)
+    float stop_seconds = -1; // ours: the pit stop's time so far, or the last one's just over (negative: none)
+    float stop_opacity = 0;
+    bool stop_over = false;
+    std::string stop_note; // what has gone wrong at it
     bool refuel = false; // the refuel bar (0x2D78), with the fuel and the tank (liters)
     float refuel_fuel = 0, refuel_tank = 0;
     std::string tooltip; // the help strip's line in place of B-spec's (the pit menu's, the refuel bar's); UTF-8

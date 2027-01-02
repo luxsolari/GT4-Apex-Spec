@@ -773,6 +773,15 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
   while the lane is full. An online race keeps one box a place, the same on every machine: cars may share one there,
   so there alone upstream's rule runs (`Session::in_ghost_zone`): cars in the pits touch nobody, and the
   [pit scene](../formats/pit_scene.md) hides those that overlap in a shared box.
+- **Boxes closer together** (ours, `Pace::close_boxes`, from `sim::kFuelRulesCrews` on; older replays keep the above): 12, 10.5, 9
+  or 7.75 m apart, the widest that fits, and for six cars and fewer too, with six boxes. Nearer the middle of the pits the lane
+  is straight and the garages are there, so fewer gantries meet a wall. Not in an online race.
+- **Stops that vary** (ours, `sim/ai/stop_work.*`, the same rules; player's and computer's cars alike, not online): each stop's
+  work runs up to 9 % faster or slower than the program's. About one in seven with tires and fuel has trouble: a wheel nut stuck
+  (1 to 4.5 s) or crossed (1 to 5.5 s), no fuel through the hose (1 to 4 s), or the car held in the box (0.6 to 2.5 s), short ones
+  more often. Drawn from the session's time and the car's place and speed as it comes to its box, so a race run again from its
+  record has the same stops. `pit_strategy` counts on a usual stop. `mishap=1` .. `4` in GT4R_RACE forces one. The race display
+  shows the watched car's time from the work's begin to its release, and five seconds on.
 - **The request** (0x353218, the wear phase, every step, with the race's pit stops on, the car not asked yet, F +0x4B2
   0 and racing, 0x343C20 = 0): fuel counted and over 500 m since the last fill, before the stop line's point 1: the fuel
   to reach it a lap later ((point 1 − d) + lap) / (metres per unit since the fill) x 1.05 more than the fuel left; or the

@@ -280,18 +280,20 @@ TEST(ai_pits_big_field_boxes) {
 
 // A field larger than the lane's boxes sent in on one lap: every car gets its service, no two cars share a box, and none runs
 // into another on the way in, standing or on the way out.
-static void full_field_pits(Disc* disc, const std::string& course) {
+// `ours`: the boxes closer together and stops that vary, in a field of `kCars` (sim::kFuelRulesCrews).
+static void full_field_pits(Disc* disc, const std::string& course, bool ours = false, size_t kCars = 20) {
     {
-        constexpr size_t kCars = 20;
+        sim::ai::Pace pace;
+        pace.close_boxes = ours;
         const std::vector<std::string> kinds{"lancer_evo8_gsr_03", "nsx_r_02", "ka_01", "s500_63"};
         std::vector<std::string> labels;
         std::vector<size_t> computer;
         for (size_t i = 0; i < kCars; ++i) labels.push_back(kinds[i % 2]), computer.push_back(i);
         auto session = sim::Session::open(*disc, course, labels);
-        auto field = sim::ai::Field::open(*disc, course, *session, computer);
+        auto field = sim::ai::Field::open(*disc, course, *session, computer, pace);
         const sim::Program program = sim::Program::load(*disc);
         sim::ai::PitRace race;
-        race.pit_menu = false;
+        race.pit_menu = false, race.crews = ours;
         sim::ai::PitStops pits(*field, program, kCars, sim::ai::session_pit_hooks(*session), race);
         std::vector<race::CarInput> in(kCars);
         for (int k = 0; k < sim::Session::kHoldSteps; ++k) field->hold(in), session->hold_once(in);
@@ -360,7 +362,8 @@ static void full_field_pits(Disc* disc, const std::string& course) {
         std::printf("  %s: %d of %zu served, %d back out by %.0f s, longest visit %.0f s; %d contacts (%d more turning off the track), %d steps reversing, %d steps sharing a box\n", course.c_str(), served, kCars, out,
                     step / 60.0, longest / 60.0, touches, at_entry, back, shared);
         CHECK(resumed && served == int(kCars) && out == int(kCars));
-        CHECK(field->lines().pit_boxes() == int(kCars / 2));
+        CHECK(field->lines().pit_boxes() == std::max(int(kCars / 2), ours ? 6 : 0));
+        if (ours) CHECK(stop[4].dist - stop[3].dist < 13.0f);
         CHECK(touches == 0 && back == 0 && shared == 0);
     }
 }
@@ -378,6 +381,22 @@ TEST(ai_pits_full_field_deepforest_disc) {
     if (!disc) disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     full_field_pits(disc, "deepforest");
+}
+
+TEST(ai_pits_close_boxes_trialmt_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const char* course = std::getenv("GT4R_PIT_COURSE"); // (any other by hand)
+    full_field_pits(disc, course ? course : "trialmt", true);
+}
+
+TEST(ai_pits_close_boxes_six_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const char* course = std::getenv("GT4R_PIT_COURSE");
+    full_field_pits(disc, course ? course : "deepforest", true, 6);
 }
 
 // Half as many boxes as cars on every circuit whose lane has room for them, apart from each other and clear of the lane.

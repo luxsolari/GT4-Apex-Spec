@@ -148,6 +148,16 @@ TEST(suspend_snapshot_roundtrip) {
     changed = s;
     changed.cars[0].published.course_v += 1.0f;
     CHECK(sim::suspend::snapshot_hash(changed) != sim::suspend::snapshot_hash(s));
+    // A stop under way, with its crew's pace and what has gone wrong.
+    changed = s;
+    changed.pits.emplace();
+    changed.pits->cars.resize(2);
+    sim::ai::StopWork& work = changed.pits->cars[1].work;
+    work.seed = 77, work.on = true, work.mishap = sim::ai::Mishap::NutCrossed, work.wheel = 2, work.pace = -45;
+    work.at = 300, work.wait = 120, work.carry = 999, work.stood = 400;
+    check_roundtrip(changed);
+    const Bytes stop = sim::suspend::encode_snapshot(changed, 1, sim::suspend::snapshot_hash(changed), 0);
+    CHECK(sim::suspend::parse_snapshot(ByteSpan(stop.data(), stop.size())).state.pits->cars[1].work == work);
 
     // Offline event state survives once per entry, including a contact in
     // progress. A missing first entry must not drop the rest of the field.

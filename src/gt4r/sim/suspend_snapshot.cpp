@@ -667,6 +667,11 @@ void write_pits(xs::Writer& w, const PitSnapshot& p) {
             for (u8 v : c.pending) w.u8v(v);
         w.u8v(c.took_default), w.u8v(c.recorded);
     }
+    for (const PitCarSnapshot& c : p.cars) {
+        const ai::StopWork& k = c.work;
+        w.u32v(k.seed), w.u8v(k.on), w.u8v(u8(k.mishap)), w.u8v(k.wheel), w.u16v(u32(u16(k.pace)));
+        w.u16v(k.at), w.u16v(k.wait), w.u16v(k.carry), w.u16v(k.stood), w.u16v(k.since);
+    }
 }
 PitSnapshot read_pits(xs::Reader& r) {
     PitSnapshot p;
@@ -688,6 +693,16 @@ PitSnapshot read_pits(xs::Reader& r) {
             for (u8& v : c.pending) v = r.u8v();
         c.took_default = r.u8v(), c.recorded = r.u8v();
         need(c.took_default <= 1 && c.recorded <= 1, "pit flags out of range");
+    }
+    if (r.done()) return p;
+    for (PitCarSnapshot& c : p.cars) {
+        ai::StopWork& k = c.work;
+        k.seed = r.u32v();
+        const u8 on = u8(r.u8v()), mishap = u8(r.u8v());
+        k.wheel = u8(r.u8v()), k.pace = s16(r.u16v());
+        k.at = u16(r.u16v()), k.wait = u16(r.u16v()), k.carry = u16(r.u16v()), k.stood = u16(r.u16v()), k.since = u16(r.u16v());
+        need(on <= 1 && mishap <= u8(ai::Mishap::HeldBack) && k.wheel < 4, "pit work out of range");
+        k.on = on != 0, k.mishap = ai::Mishap(mishap);
     }
     return p;
 }
@@ -1239,6 +1254,7 @@ struct PitsAccess {
                 c.pending = {p.pending_[i]->command, p.pending_[i]->front, p.pending_[i]->rear, p.pending_[i]->fuel};
             }
             c.took_default = p.took_default_[i] ? 1 : 0, c.recorded = p.recorded_[i] ? 1 : 0;
+            c.work = p.work_[i];
         }
         return out;
     }
@@ -1261,6 +1277,7 @@ struct PitsAccess {
                 p.pending_[i] = choice;
             } else p.pending_[i].reset();
             p.took_default_[i] = c.took_default != 0, p.recorded_[i] = c.recorded != 0;
+            p.work_[i] = c.work;
         }
     }
 };

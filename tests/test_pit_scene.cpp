@@ -425,12 +425,12 @@ TEST(pit_gantry_shapes) {
     for (const int side : {-1, 1})
         for (int o = 0; o < race::kCrewOutfits; ++o) {
             const gt3r::scene::Model m = race::pit_gantry(o, side);
-            std::array<int, 5> nodes{};
+            std::array<int, 11> nodes{};
             for (const gt3r::scene::Mesh& mesh : m.meshes) {
                 ++nodes[size_t(mesh.node)];
                 for (const gt3r::scene::Vertex& v : mesh.vertices) {
                     const float x = v.pos[0] * float(side);
-                    CHECK(x < 3.6f && x > -2.5f && v.pos[1] < 3 && std::fabs(v.pos[2]) < 2.6f);
+                    CHECK(x < (mesh.node >= race::kGantryWall ? 3.61f : 3.6f) && x > -2.5f && v.pos[1] < 3 && std::fabs(v.pos[2]) < 2.6f);
                     CHECK(x > 2.6f || v.pos[1] > 1.0f);
                 }
                 for (const gt3r::scene::Primitive& p : mesh.primitives) CHECK(p.texture >= 0 && size_t(p.texture) < m.textures.size());
@@ -456,6 +456,28 @@ TEST(pit_gantry_shapes) {
 }
 
 // The disc's rigs come out of the scenery whole, at every pit stop: one picture for all, one each (Hong Kong), bottles apart (New York).
+// A boom whose post would stand in a wall is carried by it; with a low wall there, or none, it keeps its post.
+TEST(pit_gantry_fits_a_wall) {
+    using gt3r::render::Vec3;
+    const auto has = [](const std::vector<u16>& n, int node) { return std::find(n.begin(), n.end(), u16(node)) != n.end(); };
+    for (const int side : {-1, 1}) {
+        // A wall along the box at `x` from its middle, `high`, ahead of z = `until`.
+        const auto fit = [&](float x, float high, float until) {
+            return race::gantry_fit(gt3r::render::Mat4{}, side, [=](const Vec3& a, const Vec3& b) {
+                const float p = a.x * float(side), q = b.x * float(side);
+                if ((p < x) == (q < x)) return false;
+                const Vec3 at = a + (b - a) * ((x - p) / (q - p));
+                return at.y < high && at.z < until;
+            });
+        };
+        const auto open = fit(9, 9, 9), low = fit(2.5f, 1.2f, 9), all = fit(2.5f, 9, 9), ahead = fit(2.5f, 9, 0);
+        CHECK(has(open, race::kGantryPost) && has(open, race::kGantryPost + 1) && has(open, race::kGantryBottles) && has(open, race::kGantryBottles + 1) && !has(open, race::kGantryWall));
+        CHECK(has(low, race::kGantryPost) && !has(low, race::kGantryBottles) && !has(low, race::kGantryWall));
+        CHECK(has(all, race::kGantryWall) && has(all, race::kGantryWall + 1) && !has(all, race::kGantryPost) && !has(all, race::kGantryBottles));
+        CHECK(has(ahead, race::kGantryWall) && has(ahead, race::kGantryPost + 1) && has(ahead, race::kGantryBottles + 1));
+    }
+}
+
 TEST(pit_rigs_taken_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     size_t ran = 0;
