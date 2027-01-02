@@ -21,4 +21,14 @@ float fuel_distance_left(int laps, u32 minutes, int crossings, float d, float la
 // The litres for `metres` at `per_metre`, with `margin` (1.1: a tenth over) and a litre in hand.
 float fuel_for(float metres, float per_metre, float margin);
 
+// A player's start load where none was chosen, and what the car's settings show of it: the whole race by the computer
+// drivers' own start estimate (fuel_per_metre_measured, a third over), half a lap and a litre in hand.
+struct StartLoad {
+    float lap_litres = 0; // a lap's, as the estimate has it (the margin is the load's alone); 0: unknown
+    int laps = 0;         // the race's (a time limit's: what 70 m/s covers)
+    int litres = 0;       // the load for the race; the tank where it takes more, or has no end
+    float laps_on(int l) const { return lap_litres > 0 && l > 0 ? float(l) / lap_litres : 0.0f; } // the laps `l` litres last
+};
+StartLoad start_load(float ps, float kg, u8 rate_byte, float multiplier, float lap, int laps, u32 minutes, int tank);
+
 } // namespace gt4r::sim

@@ -143,6 +143,18 @@ The log says how many and how long ("surface maps for N of M textures").
 
 A texture glows wherever the course uses it. These glows light nothing around them.
 
+Courses the disc draws at night have their lights painted in. One key makes them shine, without a section a texture:
+
+    [lights]
+    baked = 1
+    except = set0_0 set2_30
+
+What is as bright as a light there, picture times painted light, glows by how bright it is (`scene::mark_baked_lights`,
+`kBakedGlow`). Roads, the sky and what is only blended are left out; `except` leaves out more textures: crowds and vehicles in pale
+colors. Built in for Hong Kong, Las Vegas, Paris (`paris_rally`), Route 5 and its club course, reversed ones too; not in races with a time of
+day, and only under full lighting. Seven night photo locations (`ss_...`) have it as well, for a race run there: Photo Travel itself
+draws without full lighting and looks as before. Seattle, Motegi and Sarthe carry the disc's night mark but are drawn by day.
+
 Start signals need no section: a lamp the game recolors glows by itself. In a time of day or not, their red lamps are lit until the start,
 dark during the race and lit again when the player finishes; the green ones stay lit. (The game's own animation lights the red ones one by one and
 puts them out before a long hold ends.) Licence tests end without them.

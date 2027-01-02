@@ -16,15 +16,17 @@ Keep 0.74 kg/L: petrol is about 0.72 to 0.77. A racing car swings more because i
 
 `race/fuel_tanks.cpp` lists tank sizes from published figures, each with its source. Every other car gets an **estimate by class**, which is not a figure of the real car: racing category 100 L; road, tuned and concept cars by catalog weight (under 800 kg 35 L, 900: 40, 1100: 45, 1250: 50, 1400: 60, 1600: 65, 1800: 75, else 85). Against the 17 sourced cars the weight bands are 6.1 L off on average, 23 L at worst (SLR). The estimate is coarse for rally cars, which count as racing. The four cars without a tank keep none. A sourced figure replaces the estimate by adding a row.
 
-Consequence: a full tank stays the default, but weight and range differ from today for any car whose capacity changes.
+Consequence: weight and range differ from today for any car whose capacity changes.
 
 ## 2. Starting fuel
 
 - A "Fuel" row under Weight Balance in the car's settings, opening its own dialog (`app/fuel_setup.h`): both are copies of the game's widgets. The column's icons and bands are one picture, a row short of the other columns'; ours (`menu/fuel_column.h`) is that picture with the sixth row of the column before it and a pump for its icon, made from the disc's or a texture pack's pictures.
-- The dialog: a litres bar (1 L to the tank) and the car's weight with that fuel. OK saves, Cancel does not. Default full, remembered per car in `config.ini [start_fuel]`.
+- The dialog: a litres bar (1 L to the tank) and the car's weight with that fuel. OK saves, Cancel does not. Remembered per car in `config.ini [start_fuel]`, for all its races.
+- The row and the dialog say how many laps of the race ahead the litres last ("5 L, about 3 laps"). It is an estimate (`sim/fuel_plan.h` `StartLoad`) from the car's power and weight, the course's lap and the fuel rate.
+- Default, where no load was chosen: what the race takes by that estimate and a third more, half a lap and a litre in hand, at most the tank; a race by time counts at 70 m/s. Longer races start full, and so do free runs. Choosing the default saves nothing, so each race keeps its own; a full tank is saved as its litres. In the garage's page, which knows no race, the default reads full.
 - Carried as `sim::Entry::start_litres` (0: full) in the world record (tag 3), the online lobby (tag `U`) and so in suspended races.
 - A race that counts no fuel runs every car with an empty tank and no fuel weight (`rules::fuel_start`), whatever load is set. The row is then out of use ("Not used in this race"), by the chosen rate or else the race's own rules (`RaceWorld::rules_count_fuel`), and so is "Starting fuel" wherever the rate beside it is Off. The saved load stays. The garage's page knows no race and keeps the row.
-- Only garage cars have the row; Arcade and quick races start full.
+- Only garage cars have the row; Arcade and quick races start on the default. Online the host's record says, and no chosen load is a full tank.
 - No front/rear split is shown in the dialog, though the sim now moves it (section 3).
 
 ## 3. Balance shift

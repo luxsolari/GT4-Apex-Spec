@@ -32,6 +32,7 @@
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
+#include "gt4r/sim/fuel_plan.h"
 #include "gt4r/sim/phases_prologue.h"
 #include "gt4r/sim/start_grid.h"
 #include "gt4r/sim/step_rate.h"
@@ -487,6 +488,8 @@ public:
     bool counts_fuel() const { return counts_fuel_; }
     // Whether the race's own rules count fuel, whatever rate the player chose.
     bool rules_count_fuel() const;
+    // A player's start load for a race of `laps` in this car (sim/fuel_plan.h), at the chosen rate (`options`), else the race's own.
+    sim::StartLoad start_load(const std::string& car, const sim::Equipment& eq, int laps, const std::map<std::string, menu::OptionValue>& options, FuelUsageSetting usage) const;
     float fuel(size_t car) const { return session_ && car < car_visuals_.size() ? session_->fuel(car) : 0; }
     float tank(size_t car) const { return session_ && car < car_visuals_.size() ? session_->tank(car) : 0; }
     // What goes with the cars shown in a step, live (the simulation's) or recorded: smoke and dust

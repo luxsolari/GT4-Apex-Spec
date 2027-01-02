@@ -184,3 +184,22 @@ TEST(car_lamps_round_trip_disc) {
     std::printf("  %zu cars, %zu lamps (%zu flashing, %zu on a spoiler)\n", cars, lamps, flashing, spoiler);
     CHECK(cars > 500 && lamps > 0);
 }
+
+TEST(bare_lamp_lenses) {
+    namespace scene = gt3r::scene;
+    scene::Model m;
+    add_square(m, 0.5f, 0.5f, 2.0f, 0.2f, scene::kUnlit | scene::kAdditive, 0);        // 0 the lit picture laid over the lamp
+    add_square(m, 0.5f, 0.5f, 2.0f, 0.2f, 0, 0);                                       // 1 a painted lens
+    add_square(m, 0.5f, 0.5f, 2.0f, 0.2f, 0, 1.0f);                                    // 2 one that is lit itself
+    add_square(m, 0.5f, 0.5f, 2.0f, 2.0f, 0, 0);                                       // 3 the body's tail
+    add_square(m, -0.5f, 0.5f, 2.0f, 0.2f, 0, 0);                                      // 4 elsewhere
+    add_square(m, 0.5f, 0.5f, 2.0f, 0.2f, scene::kEnvironmentMap, 0);                  // 5 a reflection
+    gt3r::race::LampDefs lamps;
+    gt3r::race::LampDef d;
+    d.rec.pos = {0.5f, 0.5f, 2.05f};
+    lamps[0].push_back(d);
+    CHECK(race::mark_bare_lenses(m, lamps) == 0); // (headlamps are not looked at)
+    lamps[1].push_back(d);
+    CHECK(race::mark_bare_lenses(m, lamps) == 2);
+    for (size_t i = 0; i < m.meshes.size(); ++i) CHECK(((m.meshes[i].primitives[0].flags & scene::kBareLens) != 0) == (i < 2));
+}

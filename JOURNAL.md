@@ -1,5 +1,19 @@
 # Journal
 
+## 2027-01-01 — Painted lights shine on night tracks, bare tail lenses lit, fuel for the race by default
+
+- Asked for: every "light" texture emissive; then laps beside the fuel load in the car's settings, and a careful default instead of a full tank.
+- Night tracks (Hong Kong, Las Vegas, Paris, Route 5 and its club course): the disc paints their lights into pictures and vertex colors. What is that bright glows by how bright it is (`mark_baked_lights`, `[lights] baked = 1`): signs, windows, tubes, strings of lights. Strength 1.5. Under full lighting only, with or without ray tracing; not in races with a time of day.
+- Seven night photo locations (`ss_...`) have it too, but only a race run there shows it: Photo Travel draws without full lighting, and looks as before.
+- Left out by rule: roads, sky, beams that are only blended, cut-out paint on the road. By name (`except`): crowds and vehicles in pale colors.
+- Bare tail and brake lenses: about three quarters have a lit picture at the lamp after all, laid over it unlit, which full lighting passed over. Its red shines now up to 14 cm around the lamp, brighter while braking; where there is only a painted lens, that. Shapes over 0.5 m2 are the body's paint and stay out. The glow over them is unchanged.
+- Fuel: with no load chosen the player's car starts on what the race takes by the estimate plus a third, half a lap and a litre, or a full tank where that is not enough (`docs/specs/fuel.md` section 2). Arcade and quick races too; online unchanged. The row and its window say how many laps the litres last.
+- Failure on the way: `compile_shaders.py` is not part of the build. Editing a `.frag` alone leaves the old shader in the program and reports success. The first strength (6) was chosen from pictures of the old one. After editing a shader, regenerate its header and look for it in `git status`.
+- Also found: back faces were culled in the emissive shader with ray tracing on only, so with it off the signs' backs shone through buildings.
+- Verified: stills of Hong Kong, Shibuya, Times Square, Las Vegas and Paris at three strengths, of Route 5, its club course, Hong Kong reversed and the other photo locations at the final one; seven locations in Photo Travel against the installed build; ray tracing off at Shibuya and Hong Kong; Tsukuba by day as before (0.01 % of the picture differs); eleven cars with bare lamps, three of them before and after, brakes forced on for the pictures. Fuel: two races of 2 and 3 laps started on 16 and 15 L and were followed into the last lap with about half left; the window's laps follow the slider, OK on the default saves none. New tests `surface_maps_baked_lights` (engine), `track_lights_baked_text`, `bare_lamp_lenses`, `fuel_start_load_of_a_player`. All suites on the final code: 703 run without a disc (11 failed checks), 1174 with the Spec II disc (22): the two and the six tests known before.
+- Open: judged from stills, not driven. Mirror and split screen not looked at. These glows light nothing around them. Races with a time of day have glowing windows on three tracks only, and lamps lit by day in tunnels do not glow. A load chosen for a car stays for its next races, whatever their length.
+- Files: `src/gt4r/race/{track_lights,course_scene,car_lamps,car_visual}.*`, `src/gt4r/sim/fuel_plan.*`, `src/gt4r/app/{race_world,screen_race,fuel_setup}.*`, tests, `docs/specs/{fuel,track_lights}.md`, `docs/PLAYING.md`; engine: `src/scene/surface_maps.*`, `src/render/{cinema_pass,gpu_model}.*`, `cinema_emissive.frag`.
+
 ## 2027-01-01 — Head and tail lamps that went dark under full lighting
 
 - Reported, with pictures of a B-Spec race at Hong Kong: the player's head and tail lamps vanish at some points. It was the car (the 1983 Civic 25i), not the player's place in the race: any car built like it did so.
@@ -160,231 +174,35 @@
 - Open: cars still touch side by side at racing speed where they turn off for the pits. Seven circuits hold 13 to 15 boxes for 32 cars; at 7.75 m apart (32 cars on short lanes) nothing was raced. Online races share boxes. Judged from stills, not driven; the wheels in the pit cameras stood behind the crew, so their change was compared at set distances instead. Mirror and split screen not looked at.
 - Files: `src/gt4r/sim/ai/{course_lines,drivers,pit_flow,pit_stops}.{h,cpp}`, `src/gt4r/race/{race_start,car_visual,track_lights,course_scene}.*`, `src/gt4r/app/race_world.cpp`, `tests/test_ai_pits.cpp`.
 
-## 2026-12-31 — Relief maps for every course, glowing signals and windows, reflectors on the Nürburgring
+## Historical summary (2026-12-23 to 2026-12-31)
 
-- Relief and gloss maps: every course's textures (or the texture pack's) get them as it loads, nothing stored and no list per course (engine: `scene/surface_maps.h`). Only with ray tracing on.
-- Glow: `[glow ...]` sections of a layout name the textures and areas that shine (windows on all three tracks, Deep Forest's strip lights). Start signals glow by themselves, in the live colors of the game's palette animation.
-- Start signals, asked for: red lit until the start, dark during the race, lit again when the player finishes; green lit throughout. In every race, not only with a time of day. The game's own animation lights the red ones one by one and puts them out before a long hold ends; that is gone. These are the start gantry's lamps: the tracks' models have none at the pit exit.
-- Reflectors: `[reflectors]` in a layout, on for the Nürburgring: 675 on the outside of its bends, 409 on the guardrail and 266 on short posts; white on the way in, amber through the bend, red in tight ones. They answer the followed car's headlamps only, and take no light of the 64.
-- Fixed: with the HD texture pack on, Trial Mountain's tunnel lamps never lit. The search for them skipped large pictures; it now looks at a reduced copy. Earlier stills had all been taken without the pack.
-- Pitfalls: the pack's solid pictures have alpha 230 to 255, so alpha does not tell a solid texture. A reflector on a rail counts as hidden when the line of sight ends at the rail itself: it ends just off it (`TrackReflector::open`). The road's material 0 is its tarmac, which gives the real edge where the checkpoint lines do not. Positions in `gt4tool course-glb` files are the world's with x and z negated.
-- Ruled out: studs on the Nürburgring (they belong to public roads: a later Sarthe); telling a signal's lit lamps from a still texture (it lit the dark red lenses).
-- Verified: stills at 22:00 of the three tracks with and without the pack, the signals before the start, in the race and after the finish on both short tracks, the Nürburgring at noon, at 19:00 and with ray tracing off, Seoul, wet Tsukuba; frame time with 20 cars, two runs each at four places, alike within the spread between runs (medians before / after: Nürburgring 8.6 / 8.9 and 7.7-8.8 / 7.6-8.6 ms, Trial Mountain's tunnel 6.4-6.9 / 6.4-7.2, Deep Forest's pits 10.0-11.3 / 10.4-11.1). Making the maps takes under 0.1 s a course, 0.2 to 0.6 s with the pack, while it loads. New tests for glow sections, reflectors and a pack's large lamp picture. Both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
-- Open: judged from stills, not driven; video memory with the pack, mirror and split screen not looked at. Reflectors do not answer other cars' lamps. The unlit corners of Trial Mountain and Deep Forest have none yet.
-- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `src/gt4r/app/screen_split.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`.
+Compacted 2026-12-30 (102 entries; full text `git show 7a160e8e:JOURNAL.md`) and 2027-01-01 (25 entries; `git show 4993ea3f:JOURNAL.md`), one line each, in their old order.
 
-## 2026-12-31 — Pit lanes and garages lit; no more grey roads and tunnels under lamps
-
-- Pits: two new mounts for a layout, `garage` (a lamp over each bay's front and one in the bay) and `lane` (posts along the lane elsewhere). They follow the drivers' pit stop line, so a layout still holds no coordinates. Trial Mountain 26 garage lamps and 9 posts, Deep Forest 24 and 10; reversed courses too. 28 of the 64 lights are kept for the course, was 24.
-- Grey washout (reported from play): most of it was the lamps' highlight on the dry road, not bloom nor the brightness ceiling, which was suspected first. Fixed in the engine's lighting shader, together with highlights that follow the texture's relief and gloss; windows grey without ray tracing fixed there too. Lamps a third stronger to make up.
-- Tunnels were a second cause: the course bakes their darkness into the vertex colors, and the record the lamps read fell to its least value, one flat grey without any masonry. Lifted in the engine (`cinema_aux.frag`); dark walls shine less. The lamps painted on tunnel walls shine all around now, not only at the road.
-- Measured on Deep Forest's pit straight, mean brightness of the road on screen: 103 before, 46 with no highlight at all, 55 after the fix (before the stronger lamps).
-- Pitfalls: the driver file's lines are the world turned half round (x negated, y is z). A garage is told from a bridge or a stand only by its metres in the layout.
-- Verified: stills at 22:00 of both pits, both reversed pits, tunnels of both tracks, the Nurburgring, Hong Kong, Seoul, wet Tsukuba, ray tracing off, and Deep Forest at noon; frame time with 20 cars at Deep Forest's pits alike before and after (medians 10.8-11.0 and 10.8-10.9 ms) and in Trial Mountain's tunnel (6.3-6.9 and 6.3-7.0 ms, five runs each); test `track_lights_at_the_pits`; both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
-- Open: judged from stills, not driven; mirror and split screen not looked at. Normal and specular maps made from the texture packs were asked about: possible, not started.
-- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/app/race_world.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`, engine `cinema_lighting.frag`, `cinema_aux.frag`.
-
-## 2026-12-31 — Trial Mountain and Deep Forest lit as race circuits; 64 lights
-
-- After a playtest (20 laps, time x60): too many lamps, too even, and some floating on Trial Mountain's back straight. The floating ones hung from trees: branches that meet over the road passed for a tunnel's roof, and every roof got lamps. Now a roof gets lamps only where a layout asks (`mount = roof`).
-- Layouts by section: pits and line white from both sides, the corners that matter in pools, long stretches dark for the headlamps. Trial Mountain 48 posts (was 116 lamps), Deep Forest 37 posts and 12 under tunnel roofs (was 97).
-- Trial Mountain's two tunnels light up from the lamps painted on their walls (`painted_lamps()` finds them in the textures).
-- Full lighting takes 64 lights (engine), 24 kept for the course: 13 cars keep all theirs, was 10.
-- Pitfall: `gt4tool course-glb` numbers the textures of several scenes in one list; the brighter copy of the tunnel lamps' texture there belongs to the scene for reflections, not to the scenery.
-- Verified: stills at 22:00 around both laps, both reversed, at 19:30 with 20 cars, and at noon; frame time with 20 cars alike before and after (medians 8.4-12.0 and 8.5-9.1 ms at the pits, 6.7-7.0 and 6.5-6.8 in the tunnel); `tests/test_track_lights.cpp`; both suites show only the six tests that failed before (11 failed checks without a disc, 22 with).
-- Open: not driven yet; mirror, split screen and wet races not looked at; the lighting shaders are without `spirv-opt` (engine journal).
-- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.cpp`, `tests/test_track_lights.cpp`, `docs/specs/track_lights.md`.
-
-## 2026-12-31 — Trial Mountain and Deep Forest at night: skies, trackside lamps, road paint
-
-- Skies: both tracks' skies are a dome without a separate skyline, which the hour's skies refused; they now paint it, each dome texture sized by the part of the sky it shows. Without installed skies the hour's color goes on each item, not over the finished picture, which had blacked out the headlamps' light.
-- Lamps along the course (`docs/specs/track_lights.md`, the recipe for further tracks): a layout names stretches by the distance along the lap; positions follow from the road, walls and scenery. 116 lamps on Trial Mountain, 97 on Deep Forest, tunnels included. Both use one line so far: every 55 m, outside of the bends.
-- Full lighting takes 48 lights, three a car: 16 are kept for the course, and the cars farthest from the followed one give theirs up.
-- Lane lines and kerbs were gone at night (reported from stills): full lighting's record of surface colors left out blended layers. Fixed in the engine (`cinema_aux_decal.frag`).
-- Pitfalls: the course's checkpoints start mid-lap and reach 26 m a side, so they are not the road's edges. `IniDocument` joins sections of one name: stretches need names of their own (`[run pits]`). A new test file needs two builds with Visual Studio; the first only regenerates the project and reports success.
-- Verified: stills of both tracks at 22:00, 19:00, 06:00 and 12:00, reversed, with 20 cars, without skies; two loads with other cars and hours put every lamp in the same place; frame time with and without lamps alike (about 4.4 ms median); `tests/test_track_lights.cpp`.
-- Open: judged from stills, not driven; mirror, split screen and wet races not looked at; pit straights have no lighting of their own; other courses have no layout.
-- Files: `src/gt4r/race/track_lights.{h,cpp}`, `src/gt4r/race/time_sky.cpp`, `src/gt4r/race/course_scene.{h,cpp}`, `src/gt4r/app/race_world.{h,cpp}`, engine `cinema_pass.{h,cpp}`.
-
-## 2026-12-31 — Tire wear percent counted from new
-
-- What: the percent beside each wheel read 0 % for as long as the wheel was blue. It is now the way from a new tire to the wear's greatest: 0 % new, 11 % where blue turns green on the usual curve, 100 % at the greatest wear.
-- Why it was so: a new tire's wear starts under 0 (grip 95 %, full at 0), and the figure took everything under 0 as not yet worn. Grip and pit decisions are untouched.
-- Pitfall: on Spec II (the online public test's program) the network battle's curve has no blue part, and a race started by `GT4R_RACE` without an event row takes it. Check wear figures with a custom race's own curve (`race::put_tire_damage`).
-- Verified: a computer driver on Trial Mountain with a custom race's curve, test `telemetry_wear_from_new_disc`: after laps 1, 2, 3 the front tires read 2-3 %, 5 %, 8-9 %, all still blue; then on past blue.
-- Open: not seen on screen in a Quick race; not installed.
-- Files: `src/gt4r/race/telemetry.{h,cpp}`, `tests/test_telemetry.cpp`.
-
-## 2026-12-31 — Time speed: real time and slower rates
-
-- What: Time speed offers Off, Real time (x1), x2, x5, x10, x20, x30, x60, x120, x240, x480 wherever it is set: Quick race, Arcade, Options → Race (all GT races, or one event from its pre-race page), the event and campaign creators, online. One table, `race/time_of_day.cpp`; stored by value, so saved settings keep their meaning.
-- Online: the lobby's record sent the choice's number, and an older build drops the whole record on one it does not know. The record keeps the first builds' numbers (0 for a new rate); the speed itself follows in a new field 'V'. A race at a new rate waits for every player's build to know it.
-- Verified: stills of the lists in Quick race, Options → Race and Options → Arcade; a race from 17:54 in real time shows 17:55 after 1:41; tests for every rate through config and lobby record, and an event's own page keeping real time.
-- Open: not installed yet (the game was running); Arcade's own Driving Options window, the creators' and the lobby's rows not looked at with the longer list; two machines online untried.
-- Files: `src/gt4r/race/time_of_day.{h,cpp}`, `src/gt4r/net/lobby.{h,cpp}`, `src/gt4r/app/campaign_creator_events.cpp`, `tests/test_net_lobby.cpp`, `tests/test_consumption_options.cpp`, `docs/PLAYING.md`.
-
-## 2026-12-31 — Tire and fuel figures moved beside their gauges
-
-- What: the telemetry strip is gone. Each tire's own wear stands beside its box of the diagram; liters/tank, liters a lap and laps left stand by the fuel gauge; in the chase and driver's views, B-spec's display and the Race Monitor's panel. Small text in the display's own outlined font, on the monitor the plain one of its rows.
-- Wear was wrong, not only averaged: it mixed in the second wear, which falls again off load, and divided by the whole race's distance after a tire change (a car on fresh tires read 0.5 %/lap). Now the tread's wear over its greatest, a wheel at a time; the second only where a race counts it alone.
-- The diagram, the gauge and (chase view) the warning signs stand 6 to 21 units further right while the figures show, to clear the pedals and the panel's edge.
-- Verified: stills of the chase, in-car, B-spec, monitor and hybrid views at 16:9; the test suites below; `tests/test_telemetry.cpp` rewritten.
-- Open: 4:3, nitrous cars and split screen not looked at (split screen shows no figures, as before). In B-spec's live view another car's figures show only on the monitor, as its gauges do.
-- Ruled out: restyling the strip in place (done first, then replaced: the figures belong by the gauges).
-- Files: `src/gt4r/race/telemetry.{h,cpp}`, `src/gt4r/app/race_hud.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `docs/PLAYING.md`.
-
-## 2026-12-31 — AI pit strategy: plans by the race left
-
-- What: fuel rules revision 2 (`kFuelRulesStrategy`), opponents only. Stops weighed once a lap against the laps left; fuel and tire stops combined; good tires kept at a fuel-only stop; start load from a new estimate; saving (95 % corner speed, 85 % throttle) where it spares a stop; a car stuck on the pit lane takes a stop if it gains by one; tires recorded at AI stops, so the monitor's F and R columns fill.
-- Rule agreed beforehand for the extras: kept only if they lower race time by more than twice the error.
-  - Saving: kept, about -1.1 s a car's race (error 0.4). On fuel-only races alone the two sets disagree (-3.7 and +1.3 s).
-  - Compound choice: built, measured, removed. -0.35 s (0.4); it did cut stops by about a fifth.
-  - Undercut: built, measured, removed. 0.2 to 0.5 s slower.
-- Measured with the new `gt4tool strategy` against revision 1: -6.2 s (error 2.2) over 50 races on ten courses and 120 cars not used for tuning, better in 36, worse in 13; -15.1 s (3.9) over 24 races on four other courses, better in 23. Cars run dry: 5 against 6 of some 440.
-- Old behaviour: 36 car results under revision 1 the same as those recorded before the change.
-- Suspend: a race put back at 18 points ran on bit for bit (`pit_strategy_resumed_disc`).
-- Tests: no disc 681 run / 11 failed checks, Spec II disc 1136 / 22, the same six failing tests as before. New: `tests/test_pit_strategy.cpp`.
-- Found: a rear axle much more worn than the front makes the AI spin and can cost half a lap's time or more; the AI also laps no slower with corner speeds cut 3-7 % (fewer spins). Not used beyond saving.
-- Pitfall: margins stacked into the plan made it commit to an extra stop early; they now apply only to the next entry and to the fill.
-- Open: not raced by hand; online with an older build covered by the record's test only, not two machines; no replay file from before the change was played.
-- Files: `src/gt4r/sim/ai/pit_strategy.{h,cpp}`, `pit_stops.{h,cpp}`, `drivers.{h,cpp}`, `sim/fuel_plan.*`, `sim/session.*`, `sim/suspend_snapshot.cpp`, `net/lobby.cpp`, `app/race_world.cpp`, `tools/gt4tool/cmd_strategy.cpp`, `docs/specs/fuel.md`.
-
-## 2026-12-30 — AI tyre and fuel strategy reviewed (no code changes)
-
-- Rules in code (`pit_flow.cpp` `pit_need`, `pit_stops.cpp`, `fuel_plan.cpp`): a stop is asked for when the fuel left will not cover the way to the next pit entry plus a lap (or the race's end), or when a wheel's wear grip is under the limit. Every AI stop changes all four tyres on the same compound; fuel is topped up to what the race needs + 10 %.
-- Observed, headless Tsukuba, 8 cars, 15 laps. Fuel 5x: only the two cars whose tank could not last stopped (laps 13, 14). Tyres 3x: stops every 4-6 laps. All at 1x: tyre stops on laps 11 and 13. All at 10x: one car stopped on lap 14.
-- Weak points: the wear request ignores the laps left; a fuel-only stop changes tyres even with wear off; no pace saving, compound choice or undercut.
-- Measured with temporary logging (removed): 8 cars, Tsukuba at 1x, 3x and fuel 5x, High Speed Ring at 3x. A stop costs about 20-30 s at Tsukuba, 30-40 s at High Speed Ring. The AI asks to stop when a wheel's grip is under 0.88; laps get clearly slower (about 10 % and up) only near 0.8 and below. Noisy: traffic is in the lap times.
-- The starting-fuel estimate is 0.78 to 3.1 times the real use: too low for the weakest car (55 PS), about 2.4 times for the strongest (928 PS). Our fixed 0.025 full-power seconds a metre is the cause.
-- The pit-lane drive-through is not strategy: the Caterham runs onto Tsukuba's pit lane past the entry, touches the wall, and the original's recovery rule (`PitFlow::pass`, contact on the lane) sends it out through the lane. It is past the point that counts a stop, so no service is given.
-- Open: the monitor's F and R tyre columns stay "-" for AI stops (`PitStops::before` records a kind only when one is chosen).
-
-## 2026-12-30 — Race Monitor: map numbers back, tire and fuel panel for every car, strip moved
-
-- Map: fields over six again show dots, with the followed car's `#n` number. The first upstream merge that day (74a85181) had taken upstream's letters A-F plus dots; the loss was not recorded then. Six cars or fewer keep the letters.
-- Panel: a rival's wheels were black and its gauge empty because `RaceScreen::fill` shows wear and fuel for car 0 only (the original's rule, kept on the live view; not caused by the merge). `fill_monitor_panel` now fills it for the followed car. Black wheels / a dim gauge still mean wear or fuel is off.
-- Strip (fuel, range, tyre): moved from the right edge, where it covered that panel, to over the car's picture. Ruled out: the side margin (narrower than the strip, none at 4:3, used by the touch buttons); flush with the rows' left edge (covers the grid letter in six-car fields).
-- Verified: Release build; headless B-spec stills at 16:9 with 6 and 12 cars, wear and fuel at 10x (AI tires green to red, gauge falling). Tests: no disc 11 failed checks, Spec II disc 22, the same six tests as before.
-- Open: 4:3, a tall car under the strip and a real race not looked at. No test covers the monitor's drawing.
-- Files: `src/gt4r/app/race_hud.{h,cpp}`, `src/gt4r/app/screen_race.cpp`, `docs/PLAYING.md`.
-
-## 2026-12-30 — Synced with upstream again; playable copy placed on E:
-
-- Merged `upstream/master` (618cd1ac, 7 commits) and the engine's (8ccf6dec, 7 commits). Brings stock figures and Filter / Sort to the Event and Campaign creators' car picker, and online course pictures that hash the same on every zlib.
-- Conflict: `car_picker.cpp`, both sides kept. Quick race keeps the fork's classes-and-makers picker, which has no filters; the creators use upstream's.
-- Verified: Windows Release build; no-disc 675 run / 11 failed checks, Spec II disc 1129 run / 22 failed (counts as before the merge); engine tests without a disc 0 failures. Headless stills from the installed copy: a Nurburgring race, both car pickers, the filter window.
-- Installed (`cmake --install build --config Release --prefix <folder>`) beside the ISO in `E:\Console games\GT4-Apex`. No `portable.ini`: it uses the usual data folder. No ANGLE DLLs (Vulkan GPU).
-- Open: not driven by hand; online course sharing not tried between two machines.
-- Files: `src/gt4r/app/car_picker.{h,cpp}`, `engine/gt3r`.
-
-## 2026-12-30 — Handoff: session closed, state for the next one
-
-- Changed: `master` pushed through 008b1d72 (engine 984846be) on both forks; main checkout pulled, `gt4r.exe` rebuilt at 21:32; old worktrees removed.
-- Verified: remote hashes matched after the push; the build log had no errors. The rebuilt exe has not been launched or driven.
-- Open: drive the new race options; very angled headlamp shadows (jagged on walls and banks) still not reproduced (start at `engine/gt3r/src/render/shaders/cinema_rt_shadow.comp`, headlamp rays); online untried between two machines.
-- Test pitfalls: `GT4R_NET_LOOPBACK=1` did not keep `--host` off the relay; a scratch data dir with a linked `mods` folder writes into the real one.
-- Left alone: an older stash (`sky-cycle work, before fuel-load merge`); this journal is past its compaction size.
-- Files: `JOURNAL.md`.
-
-## 2026-12-30 — Closing the gaps in the race options; menus seen on screen
-
-- Added the three rows of conditions to Arcade's Driving Options window; full rates, time of day, clock speed and starting fuel in the campaign creator's All races (`[races]` keys); a chosen starting fuel now applies to computer drivers too.
-- Seen on screen: Arcade window, Options Arcade and Race pages, Quick race event setup, custom page and Tires, event creator race page, campaign All races, online Race rules.
-- Verified: disc and no-disc suites after updating `arcade_driving_options_disc` for the new rows; new `campaign_race_rates_and_conditions_for_every_event` passes on Spec II. Engine unchanged, suite not rerun.
-- Open: not driven; online untried between two machines. Angled headlamp shadows still not reproduced (AI-driven night stills at Nürburgring did not show them), nothing changed.
-- Test note: `--host` with `GT4R_NET_LOOPBACK=1` still opened a session through the configured relay.
-
-## 2026-12-30 — Headlamp flares seen from the side; menu check
-
-- Own headlamps looked dim because the original's directional falloff leaves a lamp seen off its axis with only its halo. With lit lamps on full lighting the glow now has a floor (`kSideGlow`, ours). Applies to every car.
-- Verified: stills head-on, side before and after; Options Race page seen on screen with all five rows fitting; no-disc 675 run / 11 failed checks (same as before), engine 0 failures. Disc suite not rerun.
-- Ruled out: the car's own body hiding the lamp (more ray clearance changed nothing).
-- Unlit tail-lamp shots were from 17:04, before that day's running-lamp fix; a Lancer EX lights its lamps now.
-- Open: very angled headlamp shadows (jagged on walls, banks) not reproduced, nothing changed. Arcade page, quick race, creator and lobby rows not seen on screen.
-- Files: `engine/gt3r/src/race/lamp_glows.{h,cpp}`.
-
-## 2026-12-30 — Fuel, tyre, time-of-day and starting-fuel options across Arcade, GT events, quick race, creator, online
-
-- Asked as "restore the multipliers": the upstream merge had removed none of them. Arcade and Online had the full rate list; the event creator and Quick race's event setups had upstream's Default/1x/2x/4x.
-- Added: full list in Quick race and created events; time of day, clock speed and starting fuel on the Options Arcade/Race pages, Quick race, created events and the online lobby; per-event GT settings from the pre-race Options button.
-- Engine: event files carry the host game's keys through (`ModEventRace::host`).
-- Verified: disc 1127 run / 22 failed checks, no-disc 675 / 11 (same failures as before), engine 0 failures. New tests: page fit and per-event save, layering, lobby record.
-- Open: `gt4r.exe` not relinked (the game was running), so nothing has been seen on screen or driven. Lobby now has three more rows, layout unchecked; online untried between two machines. Campaign creator's all-races options still 1x/2x/4x.
-- Files: `race/conditions.h`, `app/{consumption_options.h,screen_race,screen_quick_race,screen_event_creator,screen_online_lobby,race_world}`, `net/lobby.*`, `formats/db/mod_events.*`.
-
-## 2026-12-30 — Fixes from Lux's 14 screenshots
-
-- Running tail lamps after dark (full lighting only), brighter nearby cars, dim night dust, softer red glint on the bonnet.
-- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (same as before), engine 0 failures.
-- Open: not driven, not pushed.
-
-## 2026-12-30 — Second playtest round: close-range tail-lights, shadow grain
-
-- Mirror flares and dusk/dawn confirmed good by Lux's drive.
-- Fixed: headlamp glint hiding tail-lights up close; stippled ends on headlamp shadows.
-- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (same as before), engine tests 0 failures.
-- Open: not driven. Spray pass costs 0.5 ms on a dry track (cause not checked).
-
-## 2026-12-30 — Playtest fixes for night and dusk
-
-- Fixed: white tyres lit from behind; tail-lights lost under a following car's headlamps; car reflections jumping at dusk and dawn. Added: lamp flares in the rear-view mirror (3x size); shorter shadows from headlamps behind.
-- Cars up close at night are now darker under headlamps, on purpose.
-- Verified: stills; no-disc 673 run / 11 failed checks, disc 1125 run / 22 failed (counts and disc failure names as before); engine tests 1 timing failure that passes alone.
-- Open: not driven. Lighting full with RT off and mirror flares on a static night course not seen. The dusk fix removes the one hard switch found; confirm the flicker is gone by driving through dusk.
-
-## 2026-12-30 — Synced with upstream (0.5.0, engine 0.12.0); extra branches removed
-
-- Merged `upstream/master` in both repositories (3 commits each). Conflicts: README (kept the fork's text, added upstream's mod links) and the engine pointer. Engine now has an `upstream` remote (`matt-pulsipher/GT3-revisited`).
-- Removed every branch but `master`, local and on the forks, after checking each one's commits were in the fork's or upstream's `master` (`pr-818` was upstream PR 818, merged there). Other worktrees are left on detached HEADs, files untouched.
-- Verified: build; no-disc 673 run / 11 failed, disc 1125 run / 22 failed (same tests as before); engine tests 0 failures.
-- Open: the merged build has not been driven.
-
-## 2026-12-30 — Performance and shadow work merged and pushed
-
-- Engine `master` (388c9938) to `luxsolari/GT3-lux`, game `master` to `luxsolari/GT4-Apex-Spec`, both fast-forward. The working branches are pushed too. Nothing sent upstream.
-- Open: Lux asked for the push before driving the build. If flicker or a crash shows up, try `GT3R_AUX_THREAD=0` first.
-
-## 2026-12-30 — Day races faster: G-buffer recorded on a second thread (engine submodule)
-
-- Visible window, no frame cap, 16 cars at the Nurburgring: day 6.55 -> 5.43 ms a frame, night 6.89 -> 5.93 ms. `GT3R_AUX_THREAD=0` turns it off.
-- Verified: stills, no-disc 672 run / 11 failed and disc 1124 run / 22 failed (same as before), engine tests 0 failures.
-- Open: not driven by hand; Metal, split screen, VR and resizing mid-race not checked.
-
-## 2026-12-30 — Day-race CPU cost measured; no cheap fix, nothing changed
-
-- Early scene pass, 16 cars at the Nurburgring: about 2.7 ms for 2,359 draw calls from 268 meshes. Visibility, gathering and sorting are under 0.07 ms together.
-- With per-call timers (which add overhead: 3.0 ms total), about 1.8 ms was inside SDL_GPU (draw 1.07, sampler binds 0.34, pipeline binds 0.19), about 1 ms in the game's per-draw work.
-- Ruled out: SDL debug mode (off unless `[video] gpu_debug = 1`); sort cost; visibility cost.
-- Not done, both larger changes: record the G-buffer pass (about 0.9 ms) on a worker thread; batch the cars' draws, which change pipeline on most draws and are held to the game's own order.
-
-## 2026-12-30 — Baked car shadows off under realtime shadows; open performance items
-
-- With full lighting, neither of the game's car shadows (thrown shape, patch underneath) is drawn, on any course, day or night. Lux reported double shadows under cars. The mirror keeps them (no realtime shadows there).
-- Verified: Nurburgring stills at 12:00, 17:30, 22:00 (the soft patch is gone, the sun shadow still grounds the car by day); Hong Kong at night shows no visible shadow under cars. Lux accepts that for now: this is the base for dynamic day/night tracks, each to be reworked for it.
-- Hitches: 16-car Nurburgring, windowed, 20000 frames each, day and night: no slowdown reproduced (99% 17.4 ms; worst after startup 53 ms night, 26 ms day). Scripted runs pace at 60 fps, so an unlimited frame rate is not covered.
-- Earlier playtest logs (`game-rebuild-playtest` worktree): race 99th percentile up to 25 ms at sunset with CPU work under 7 ms, so GPU-side.
-- Suites: no-disc 672 run, 11 failed; disc 1124 run, 22 failed (same counts as before); engine `gt3r_tests` (standalone build, no disc) 0 failures, 394 skipped.
-- Open: day CPU cost (scene draw recording); New York forced to 22:00 renders nearly black with no headlamp throw, same on the unchanged engine; rain, moving cameras, Full ray tracing not looked at.
-
-## 2026-12-30 — Night races cheaper on the GPU; day races unchanged (engine submodule)
-
-- Engine: headlamp shadow rays shared per car beyond 40 m, rays kept inside the beam, per-pass GPU timer (`GT3R_GPU_PASS_TIMING`). Details in the engine journal.
-- Nurburgring, 16 cars, 1920x1080, headless: night GPU wait 12.7 -> 8.65 ms. Day CPU + GPU about 9.2 -> 9.4 ms, within run-to-run noise.
-- Verified: day and night stills against the old build; no-disc suite 672 run, 11 failed (the simulated-input tests, as before); disc suite 1124 run, 22 failed with the same six failing tests on the unchanged engine. The engine's own `gt3r_tests` were not built or run.
-- Open: no windowed playtest, so frame pacing and the earlier unexplained slowdown are not addressed. `GT4R_HITCH=<ms>` logs long frames. Day races are CPU bound, mostly scene draw recording.
-- Stills: kept outside the repo, in the session group's shared notes folder (`perf-stills/`).
-
-## 2026-12-30 — Launch update check off by default, brought into `master`
-
-- `Updates::enabled` defaults to off: upstream's relay answers with upstream's releases. A saved `[online] update_check` still wins, and *Check now* is unchanged.
-- The change and its docs were written on 2026-12-26 and left uncommitted in the rename worktree; applied here unchanged.
-- Verified: Release build of `gt4r` and `gt4r_tests`; no-disc 672 run, 11 failed checks (the simulated-input tests, as before). The default itself has no test and was not checked in the running game.
-- Open: the fork has no update notices of its own.
-
-## Historical summary (2026-12-23 to 2026-12-30)
-
-Compacted 2026-12-30: 102 older entries, one line each, in their old order. Full text: `git show 7a160e8e:JOURNAL.md`.
-
+- 2026-12-31, relief and gloss maps for every course, made as it loads; `[glow]` windows, start signals red until the start and again after the finish; 675 reflectors on the Nürburgring. Ruled out: studs there; telling a lit lamp from a still texture. Pitfalls: a pack's solid pictures have alpha 230 to 255; `course-glb` positions have x and z negated. Open: reflectors answer only the followed car's lamps.
+- 2026-12-31, pit lanes and garages lit (`garage`, `lane` mounts). The grey washout was the lamps' highlight on the dry road and, in tunnels, darkness baked into vertex colors; not bloom. Pitfall: a garage is told from a bridge only by its metres in the layout.
+- 2026-12-31, Trial Mountain and Deep Forest lit as race circuits, 64 lights. Failure: trees over the road passed for a tunnel's roof, so lamps floated; a roof gets lamps only where a layout asks. Pitfall: `course-glb` numbers several scenes' textures in one list.
+- 2026-12-31, first night layouts for both tracks, skies on a dome without a skyline, lane paint back at night (`cinema_aux_decal.frag`). Pitfalls: checkpoints start mid-lap and are not the road's edges; `IniDocument` joins sections of one name; a new test file needs two builds.
+- 2026-12-31, tire wear percent counted from new: 11 % where blue turns green, 100 % at the greatest. Pitfall: on Spec II a `GT4R_RACE` race without an event row takes the network battle's curve.
+- 2026-12-31, time speeds from real time to x480, stored by value. Online an unknown number drops the whole record, so new rates travel in field 'V' and wait for every build to know them.
+- 2026-12-31, tire and fuel figures moved beside their gauges. Wear had been wrong too: it mixed in the second wear and divided by the whole race after a change. Ruled out: restyling the strip in place. Open: 4:3, nitrous cars, split screen.
+- 2026-12-31, AI pit strategy, fuel rules revision 2: -6.2 s (error 2.2) over 50 races. Rule: extras stay only if they gain over twice the error. Built and removed: compound choice (-0.35 s), undercut (slower). Pitfall: margins stacked into the plan brought early extra stops. Found: a rear axle far more worn than the front spins the AI.
+- 2026-12-30, AI strategy reviewed: wear stops ignored the laps left, fuel stops changed tires even without wear, the starting-fuel estimate was 0.78 to 3.1 times the real use. The Caterham's drive-through at Tsukuba is the original's recovery rule, not strategy.
+- 2026-12-30, Race Monitor: map numbers back after a merge took upstream's letters; tire and fuel panel for every car (the original fills it for car 0 only). Six cars or fewer keep the letters. No test covers the drawing.
+- 2026-12-30, synced with upstream again (7 and 7 commits); `car_picker.cpp` keeps both sides. First playable copy on E:, no `portable.ini`, usual data folder.
+- 2026-12-30, handoff. Pitfalls: `GT4R_NET_LOOPBACK=1` does not keep `--host` off the relay; a scratch data folder with a linked `mods` writes into the real one. Open: very angled headlamp shadows, jagged on walls and banks (start at `cinema_rt_shadow.comp`). An older stash was left alone (`sky-cycle work`).
+- 2026-12-30, race options closed in Arcade's window and the campaign creator; a chosen starting fuel applies to computer drivers too.
+- 2026-12-30, headlamp flares have a floor seen from the side (`kSideGlow`, ours). Ruled out: the car's own body hiding the lamp.
+- 2026-12-30, rates, time of day, clock speed and starting fuel offered everywhere; event files carry the host game's keys (`ModEventRace::host`). The merge had removed none of them. Online untried between two machines.
+- 2026-12-30, from Lux's 14 screenshots: running tail lamps after dark (full lighting only), brighter near cars, dim night dust, softer red glint on the bonnet.
+- 2026-12-30, second playtest round: headlamp glint hid tail lights up close; stippled shadow ends fixed. Open: the spray pass costs 0.5 ms on a dry track, cause not checked.
+- 2026-12-30, night and dusk fixes: white tires lit from behind, tail lights lost under following headlamps, reflections jumping at dusk; mirror flares at 3x. Cars up close at night are darker on purpose.
+- 2026-12-30, synced with upstream 0.5.0 / engine 0.12.0; every branch but `master` removed after checking each was merged.
+- 2026-12-30, performance and shadow work pushed to both forks, nothing upstream. On flicker or a crash try `GT3R_AUX_THREAD=0` first.
+- 2026-12-30, G-buffer recorded on a second thread: day 6.55 to 5.43 ms, night 6.89 to 5.93. Open: Metal, split screen, VR, resizing mid-race.
+- 2026-12-30, day-race CPU cost measured: about 1.8 of 2.7 ms is inside SDL_GPU. Ruled out: debug mode, sorting, visibility. Not done: batching the cars' draws.
+- 2026-12-30, baked car shadows off under realtime shadows, on every course; the mirror keeps them. Lux accepts no visible car shadow at Hong Kong at night for now. Open: New York forced to 22:00 is nearly black.
+- 2026-12-30, night races cheaper on the GPU (12.7 to 8.65 ms wait): headlamp rays shared per car beyond 40 m. `GT4R_HITCH=<ms>` logs long frames.
+- 2026-12-30, launch update check off by default: upstream's relay answers with upstream's releases. The default has no test; the fork has no update notices of its own.
 - 2026-12-30, forks pushed, merged branches closed: after Lux's playtest. Performance left as its own task.
 - 2026-12-30, mods, skies and beams "lost" after the merge: not code; the rename moved the data folder from `GT4Revisited` to `GT4ApexSpec`. Data copied by hand; the code has no migration, so anyone upgrading meets the same empty folder.
 - 2026-12-30, first big upstream merge (503 game commits): rule set: upstream's version where features match, a blend otherwise, fork features kept. Dropped for upstream's: field-sized pit boxes and queue, two-column custom race page, per-course opponent cap, manual field pager. Upstream's championship sidecar writes, ours is still read. Failure: a first pass lost the expanded solo-event fields (restored). Open: `campaign_disc_opening_matches_original`, `campaign_disc_presets_choose_separate_rules`, `mod_car_native_equipment` fail with the disc, never compared against plain upstream.

@@ -302,3 +302,16 @@ TEST(fuel_balance_disc) {
         CHECK(c.pitch_tire[0].bits == a.pitch_tire[0].bits && c.pitch_lever[1].bits == a.pitch_lever[1].bits && c.body_front.bits == a.body_front.bits);
     }
 }
+
+// A player's load where none was chosen: the race and a margin, never past the tank, the whole tank without an end.
+TEST(fuel_start_load_of_a_player) {
+    const sim::StartLoad five = sim::start_load(300, 1200, 120, 1, 4000, 5, 0, 60), ten = sim::start_load(300, 1200, 120, 1, 4000, 10, 0, 60);
+    CHECK(five.laps == 5 && five.litres > 0 && five.litres < ten.litres && ten.litres < 60);
+    CHECK(five.laps_on(five.litres) >= 5.5f * 1.33f && five.litres <= five.lap_litres * 5.5f * 1.33f + 2); // (the margin is in the load)
+    CHECK(five.laps_on(0) == 0);
+    CHECK(sim::start_load(300, 1200, 120, 1, 4000, 99, 0, 60).litres == 60); // (a stop is due)
+    CHECK(sim::start_load(300, 1200, 120, 1, 4000, 0, 0, 60).litres == 60);  // (a run without an end)
+    CHECK(sim::start_load(300, 1200, 120, 2, 4000, 5, 0, 60).litres > five.litres);
+    CHECK(sim::start_load(300, 1200, 120, 1, 4000, 0, 10, 60).laps == 11);   // (a time limit: 42 km)
+    CHECK(sim::start_load(300, 1200, 120, 1, 4000, 5, 0, 0).litres == 0);    // (a car without a tank)
+}

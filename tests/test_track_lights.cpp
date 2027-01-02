@@ -383,3 +383,11 @@ TEST(time_sky_paints_a_dome_in_parts) {
     CHECK(!race::paint_sky(dome, (dir / "none").string(), race::kTimeSkies[0]));
     std::filesystem::remove_all(dir);
 }
+
+TEST(track_lights_baked_text) {
+    const auto shibuya = race::baked_lights("ss_shibuya", "");
+    CHECK(shibuya && shibuya->size() == 3 && shibuya->front() == "set0_0");
+    CHECK(race::baked_lights("ss_gion", "") && race::baked_lights("ss_gion", "")->empty());
+    CHECK(race::baked_lights("r_hongkong", "") == race::baked_lights("hongkong", "")); // (reversed: its forward course's)
+    CHECK(!race::baked_lights("trialmt", "") && !race::baked_lights("tsukuba", ""));   // (day courses)
+}

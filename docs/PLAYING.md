@@ -314,7 +314,9 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
 - **Time of day** and **Time speed** on daytime courses (a moving clock from the course's own light starts at midday).
   Time speed goes from Real time (x1) up to x480. Online, Real time, x2, x5 and x20 need a build that knows them for every player.
 - **Starting fuel**: Car setting (the car's own Fuel row), or 100%, 75%, 50%, 25% or 10% of the tank. A percentage applies to
-  every car, computer drivers included. On Car setting, computer drivers plan their own loads.
+  every car, computer drivers included. On Car setting, computer drivers plan their own loads, and a car you chose none for
+  starts on enough for the race with some in hand, or on a full tank where the race is too long for one. The car's Fuel row and its
+  window show about how many laps of the race ahead the fuel lasts. A load you choose stays with the car for its next races.
   With fuel consumption off, or in a race whose own rules count none, every car runs with an empty tank and no fuel weight;
   this setting and the car's Fuel row are then grayed out.
 

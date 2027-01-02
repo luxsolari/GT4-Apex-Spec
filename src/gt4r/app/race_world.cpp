@@ -258,6 +258,7 @@ struct RaceWorld::Impl {
     gt3r::race::CarLampGlows car_lamps;
     gt3r::race::CarLampGlows car_lamps_lit; // a daytime race's: the cars lit whatever the course (CarVisual::lamp_level)
     std::vector<gt3r::race::CarLampGlows::Car> glow_cars;
+    std::vector<std::vector<std::array<float, 4>>> bare_lamps; // each car's (render::DrawItem::bare_lamps)
     std::vector<gt3r::race::CarLampSet> glow_sets; // under full lighting: each car's lamps without a lit lens
     std::vector<std::pair<const gt3r::race::Occluder*, gt3r::render::Mat4>> glow_bodies; // the drawn cars' bodies, world to body
     // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
@@ -804,10 +805,12 @@ constexpr float kTodGlow = 1.8f;
 // glows are that much stronger again.
 float night_share(const race::TimeLook& l) { return std::clamp((0.8f - l.gamma[0]) / 0.35f, 0.0f, 1.0f); }
 constexpr float kNightGlow = 2.0f; // times, in full dark
+constexpr float kBareTailLens = 0.45f; // ... and how lit its picture is around it, of a brake lamp's
 constexpr float kBareTailGlow = 3.0f; // a running tail lamp's glow where the body has no lit lens under it, of the others'
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
+constexpr float kBakedGlow = 1.5f;   // ... of a night course's painted lights, over their picture
 constexpr float kSceneryGlow = 1.6f; // of the scenery's signals and lit windows, over full white
 constexpr size_t kTrackLights = 28; // of full lighting's 64 (render::kMaxCinemaLights), kept for the lamps along the course
 constexpr float kNightSky = 0.6f;                     // taken off the course's sky in full dark
@@ -872,6 +875,26 @@ bool RaceWorld::rules_count_fuel() const {
     const bool row_fuel = setup_.event_row.size() > 0x43 && (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0);
     return (row_fuel || fuel_usage_forced(setup_.fuel_usage)) && setup_.conductor == race::Conductor::Other && !setup_.pace.solo && app_.db() &&
            race::course_start(*app_.db(), setup_.course).fuel;
+}
+
+sim::StartLoad RaceWorld::start_load(const std::string& car, const sim::Equipment& eq, int laps, const std::map<std::string, menu::OptionValue>& options, FuelUsageSetting usage) const {
+    sim::StartLoad none;
+    if (!app_.db() || !app_.disc()) return none;
+    const int tank = race::fuel_tank_for(*app_.db(), car), rate = race::Consumption::from(options).fuel;
+    none.litres = tank;
+    try {
+        const sim::Program program = sim::Program::load(*app_.disc());
+        if (!program.known() || app_.db()->prologue()) return none;
+        const std::optional<sim::CourseRow> course = sim::course_row(*app_.db(), setup_.course);
+        sim::Spec spec;
+        sim::build_spec(*app_.db(), program, eq, course ? course->kind : 0, spec);
+        const float multiplier = rate >= 0 ? float(rate) * 0.5f : fuel_usage_forced(usage) ? fuel_usage_multiplier(usage) : 1.0f;
+        return sim::start_load(sim::spec_figures(spec).ps, float(spec.weight_kg()), spec.b(0x112), multiplier, course_->road().length, laps,
+                               u32(race::row_time_limit_ms(setup_.event_row) / 60000), tank);
+    } catch (const std::exception& e) {
+        LOG_WARN("Drive: the fuel for the race: %s", e.what());
+        return none;
+    }
 }
 
 std::optional<RaceWorld::RaceWear> RaceWorld::race_wear(const sim::Program& program, bool loose) const {
@@ -986,6 +1009,16 @@ void RaceWorld::build_simulation() {
             // (a chosen load is every car's, computer drivers' too; else a player's own car setting)
             const int load = chosen.litres(e.tank_litres);
             e.start_litres = u8(load ? load : i < size_t(setup_.players) ? FuelSetup::saved(app_.config(), e.label) : 0);
+            // (nothing chosen: what the race takes, as its opponents have it; a full tank where that is less or the race has no end)
+            if (!e.start_litres && i < size_t(setup_.players) && !setup_.rail && setup_.conductor == race::Conductor::Other && setup_.fuel_rules >= sim::kFuelRulesTanks &&
+                app_.db() && app_.disc()) {
+                sim::Equipment eq;
+                if (e.equipment) eq = *e.equipment;
+                if (e.equipment || sim::stock_car(*app_.db(), sim::Program::load(*app_.disc()), e.label, eq)) {
+                    const sim::StartLoad plan = start_load(e.label, eq, setup_.laps, setup_.options, setup_.fuel_usage);
+                    if (plan.litres < e.tank_litres) e.start_litres = u8(plan.litres);
+                }
+            }
             if (e.start_litres) LOG_INFO("Drive: %s: %d L of fuel chosen for the start", e.label.c_str(), e.start_litres);
         }
     // (online, the host's start fuel: every car's, worked out alike on each machine from the shared tanks)
@@ -3093,6 +3126,9 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         body_items.mark_for_lighting(m.items, first, body, m.prev_ghost_body ? &*m.prev_ghost_body : nullptr, false);
         m.prev_ghost_body = body;
     };
+    m.bare_lamps.resize(n);
+    const std::optional<race::TimeLook> lit_now = time_look();
+    const bool running_lamps = lit_now ? lit_now->lamps > kLampsOn : night_;
     for (const size_t i : far_to_near(cars, n, ahead)) {
         if (ghost_due && render::dot(RVec{cars[i].position.x, cars[i].position.y, cars[i].position.z}, ahead) < ghost_at) add_ghost();
         if (int(i) == hidden) continue;
@@ -3107,6 +3143,20 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         const auto body_items = car_visuals_[i]->add_items(m.items, cars[i], pose.eye, dt, &lod_view_of, wheels, m.motion(i));
         m.detail.add_items(i, first, m.items.size());
         set_lamp(m.items, first, m.brake_ramp(i, cars[i]));
+        // (its lamps without a lit lens, for full lighting: the tail lamps while the lights are on, the brakes' at any hour)
+        if (i < m.bare_lamps.size()) {
+            std::vector<std::array<float, 4>>& bare = m.bare_lamps[i];
+            bare.clear();
+            const gt3r::race::CarLampSet set = car_visuals_[i]->lamps_without_lens();
+            const render::Mat4 body = car_visuals_[i]->body_matrix(cars[i]);
+            const auto put = [&](const std::vector<gt3r::race::CarLampRecord>& list, float strength) {
+                for (const gt3r::race::CarLampRecord& l : list)
+                    if (const RVec at = body.transform_point(l.pos); strength > 0) bare.push_back({at.x, at.y, at.z, strength});
+            };
+            put(set.brake, m.brake_ramp(i, cars[i]));
+            put(set.tail, running_lamps ? kBareTailLens : 0.0f);
+            for (size_t k = first; k < m.items.size(); ++k) m.items[k].bare_lamps = &bare;
+        }
         if (const float a = car_alpha(i); a < 1)
             for (size_t k = first; k < m.items.size(); ++k) m.items[k].alpha = a;
         if (pit) m.add_pit_crew(m.items, i, *car_visuals_[i], [this, i](Worn wheels) { wear_tires(i, wheels); });
@@ -3481,6 +3531,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         const float t = std::clamp((night_share(*l) - 0.2f) / 0.6f, 0.0f, 1.0f);
         o.cinema.night = t * t * (3 - 2 * t); // (blended: a switch changed the cars' reflections in one picture)
     }
+    if (night_ && !tod_on_) o.cinema.baked_glow = kBakedGlow; // (only the courses with painted lights have any)
+    if (night_ && !tod_on_) o.cinema.scenery_glow = kSceneryGlow; // (their signals and the signs the game recolors)
     // Lamps light the scenery's own colour in every race. A night course's vertex colours hold its baked night lighting,
     // so there the texture alone stands for the surface (until those courses are reworked).
     o.cinema.albedo_vertex_color = !night_;

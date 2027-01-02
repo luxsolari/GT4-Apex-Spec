@@ -26,7 +26,21 @@ struct BuiltIn {
 };
 // As a circuit that races at night is lit: the pits and the line bright, the corners that matter in pools, the rest left to the
 // cars' own lamps.
+constexpr const char* kBaked = "[lights]\nbaked = 1\n";
 constexpr BuiltIn kLayouts[] = {
+    // (the courses the game draws at night; its own mark is on some it draws by day too: Seattle, Motegi, the Sarthe)
+    {"hongkong", "[lights]\nbaked = 1\nexcept = set10_16 set10_17 set10_18 set10_19 set10_20 set10_43 set10_66 set10_81 set10_82 set10_93 set13_0 set13_1 set9_0 set9_1 set9_17\n"},
+    {"lasvegas", "[lights]\nbaked = 1\nexcept = set5_81\n"},
+    {"paris_rally", "[lights]\nbaked = 1\nexcept = set11_31\n"},
+    {"route5", "[lights]\nbaked = 1\nexcept = set3_62 set6_10 set6_12 set6_14 set6_16 set6_17 set6_26 set6_32\n"},
+    {"route5_club", "[lights]\nbaked = 1\nexcept = set3_57 set6_10 set6_11 set6_20 set6_28 set6_4 set6_6 set6_8\n"},
+    {"ss_brooklyn", kBaked},
+    {"ss_fremont", kBaked},
+    {"ss_gion", kBaked},
+    {"ss_sanmarco", kBaked},
+    {"ss_shibuya", "[lights]\nbaked = 1\nexcept = set0_0 set2_30 set4_100\n"},
+    {"ss_times", "[lights]\nbaked = 1\nexcept = set3_38\n"},
+    {"ss_tsukiji", kBaked},
     // (no lamps along the Nordschleife: the headlamps have it to themselves)
     {"nurburgring", R"(
 [reflectors]
@@ -410,6 +424,24 @@ std::vector<GlowRun> glow_runs(const std::string& course, const std::string& fol
     return layout ? parse_glow_runs(*layout) : std::vector<GlowRun>{};
 }
 
+std::optional<std::vector<std::string>> baked_lights(const std::string& course, const std::string& folder) {
+    std::optional<gt3r::IniDocument> layout = layout_of(course, folder);
+    if (!layout && course.rfind("r_", 0) == 0) layout = layout_of(course.substr(2), folder);
+    if (!layout) return std::nullopt;
+    bool on = false;
+    std::vector<std::string> except;
+    for (const gt3r::IniDocument::Section& s : layout->sections())
+        if (s.name == "lights")
+            for (const auto& [key, raw] : s.entries) {
+                const std::string value = gt3r::ini_value(raw);
+                if (key == "baked") on = value == "1";
+                if (key != "except") continue;
+                std::istringstream in(value);
+                for (std::string w; in >> w;) except.push_back(w);
+            }
+    return on ? std::optional(except) : std::nullopt;
+}
+
 static std::string& own_layouts() {
     static std::string folder;
     return folder;
@@ -417,7 +449,7 @@ static std::string& own_layouts() {
 void set_layout_folder(std::string folder) { own_layouts() = std::move(folder); }
 const std::string& layout_folder() { return own_layouts(); }
 
-void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow) {
+void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow, float baked, const std::vector<std::string>& except) {
     const auto start = std::chrono::steady_clock::now();
     gt3r::scene::make_relief_maps(m);
     size_t relief = 0, lit = 0;
@@ -426,7 +458,8 @@ void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow) {
         for (const GlowRun& g : glow)
             if (std::find(g.textures.begin(), g.textures.end(), t.name) != g.textures.end()) lit += gt3r::scene::add_glow(t, g.rule);
     }
-    LOG_INFO("%s: surface maps for %zu of %zu textures, %zu glow, in %.0f ms", m.name.c_str(), relief, m.textures.size(), lit,
+    const int painted = baked > 0 ? gt3r::scene::mark_baked_lights(m, baked, except) : 0;
+    LOG_INFO("%s: surface maps for %zu of %zu textures, %zu glow, %d shapes with painted light, in %.0f ms", m.name.c_str(), relief, m.textures.size(), lit, painted,
              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
 

@@ -1364,6 +1364,13 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
         // The band: a model of its own (the body's pictures it draws with), drawn at rest without a Motion.
         if (const int covers = mark_lamp_covers(m); covers && brake == 0) LOG_INFO("Car %s: %d clear covers over its lamps", name.c_str(), covers);
+        if (!own) { // (the file's lamps, moved as build_lamps moves them)
+            gt3r::race::LampDefs lamps = read_car_lamps(file, c.info);
+            if (mod && mod->fit)
+                for (auto& list : lamps)
+                    for (gt3r::race::LampDef& d : list) d.rec.pos = fit_point(*mod->fit, d.rec.pos);
+            mark_bare_lenses(m, lamps);
+        }
         lenses[size_t(brake)] = lit_lenses(m, 0);
         if (own) lenses[1] = lenses[0]; // (one body: its brake lamps light by shader)
         if (moving_ && !moving_->band[size_t(brake)].meshes.empty()) {

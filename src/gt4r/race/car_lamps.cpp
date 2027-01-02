@@ -14,6 +14,7 @@ namespace scene = gt3r::scene;
 constexpr float kLensEmission = 0.25f; // (car_emission's least with ray tracing on)
 constexpr int kLensTexel = 56;         // the least brightness of a lens's picture that gives light (cinema_emissive.frag's gates)
 constexpr double kCoverGap = 0.09;     // a cover's distance from its lens, at most (m)
+constexpr double kLensArea = 0.5;      // a bare lamp's lens picture, all the car's in one shape, at most (m2)
 constexpr double kLampGap = 0.15;      // a lamp's distance from its lens, at most (m)
 
 bool emits(const scene::Primitive& p) {
@@ -48,6 +49,12 @@ bool bright(const scene::Model& m, const scene::Primitive& p, const scene::Mesh&
             if (int(std::max({x & 255, (x >> 8) & 255, (x >> 16) & 255})) >= kLensTexel) return true;
         }
     return false;
+}
+
+double triangle_area(const LensTriangle& t) {
+    std::array<double, 3> a{}, b{};
+    for (size_t c = 0; c < 3; ++c) a[c] = double(t[1][c]) - t[0][c], b[c] = double(t[2][c]) - t[0][c];
+    return 0.5 * std::hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
 }
 
 bool near_lens(const std::array<float, 3>& p, const std::vector<LensTriangle>& lenses, double gap) {
@@ -85,15 +92,37 @@ int mark_lamp_covers(scene::Model& m) {
             double all = 0, over = 0;
             for (gt3r::u32 k = 0; k + 2 < p.index_count; k += 3) {
                 const LensTriangle t = corners(mesh, &mesh.indices[p.first_index + k]);
-                std::array<float, 3> mid{}, a{}, b{};
-                for (size_t c = 0; c < 3; ++c) mid[c] = (t[0][c] + t[1][c] + t[2][c]) / 3, a[c] = t[1][c] - t[0][c], b[c] = t[2][c] - t[0][c];
-                const double area = std::hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+                std::array<float, 3> mid{};
+                for (size_t c = 0; c < 3; ++c) mid[c] = (t[0][c] + t[1][c] + t[2][c]) / 3;
+                const double area = triangle_area(t);
                 all += area;
                 if (near_lens(mid, lenses, kCoverGap)) over += area;
             }
             if (all > 0 && over >= 0.5 * all) p.flags |= scene::kLampCover, ++marked;
         }
     }
+    return marked;
+}
+
+int mark_bare_lenses(scene::Model& m, const gt3r::race::LampDefs& lamps) {
+    // (most bare lamps have their lit picture laid over the lens, unlit and often added; the others a painted one)
+    constexpr gt3r::u32 kNot = scene::kEnvironmentMap | scene::kDestAlphaAdd | scene::kDepthOnly | scene::kAlphaOnly | scene::kMultiplyDest | scene::kGlass;
+    int marked = 0;
+    for (scene::Mesh& mesh : m.meshes)
+        for (scene::Primitive& p : mesh.primitives) {
+            if ((p.flags & kNot) || p.env_kind != 0 || emits(p)) continue;
+            if (!p.material.valid && !(p.flags & scene::kUnlit)) continue;
+            bool near = false;
+            double area = 0; // (the body's own paint may be as red: a lens is a small shape)
+            for (gt3r::u32 k = 0; k + 2 < p.index_count; k += 3) {
+                const LensTriangle t = corners(mesh, &mesh.indices[p.first_index + k]);
+                area += triangle_area(t);
+                for (size_t l = 1; l < 3 && !near; ++l)
+                    for (const gt3r::race::LampDef& d : lamps[l])
+                        if (gt3r::course::point_triangle_distance2({d.rec.pos.x, d.rec.pos.y, d.rec.pos.z}, t[0], t[1], t[2]) <= kLampGap * kLampGap) near = true;
+            }
+            if (near && area < kLensArea) p.flags |= scene::kBareLens, ++marked;
+        }
     return marked;
 }
 

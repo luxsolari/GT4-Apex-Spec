@@ -1299,6 +1299,7 @@ public:
     }
     const WorldSetup& world_setup() const { return world_->setup(); }
     bool rules_count_fuel() const { return world_->rules_count_fuel(); }
+    const RaceWorld& race_world() const { return *world_; }
     int laps() const { return setup_.laps; }
     // Keep the previous run's rules for its replay until the player starts another run.
     void set_run_options(int laps, const Setup& next, TireWearSetting tire_wear, FuelUsageSetting fuel_usage) {
@@ -9017,6 +9018,18 @@ private:
         for (int steps = take_sixtieths(menus_time_); steps > 0 && !menus_->finished(); --steps) menus_->set_pad(pad), menus_->update();
     }
 
+    // The garage car's start load for the next run, worked out again as the car, the laps or the rates change.
+    sim::StartLoad start_load() {
+        const int slot = menus_->game().race.garage_slot;
+        const std::optional<sim::Equipment> eq = menu::race_equipment(menus_->game(), slot);
+        if (!race_ || !eq) return {};
+        const int rate = race::Consumption::from(setup_.options).fuel, laps = run_laps();
+        std::string key(reinterpret_cast<const char*>(eq->bytes.data()), eq->bytes.size());
+        key += '/' + std::to_string(laps) + '/' + std::to_string(rate) + '/' + std::to_string(int(run_fuel_usage_));
+        if (key != load_key_) load_key_ = key, load_ = race_->race_world().start_load(menus_->game().garage[size_t(slot)].car, *eq, laps, setup_.options, run_fuel_usage_);
+        return load_;
+    }
+
     // Whether the next run counts fuel: the chosen rate, else the race's own rules.
     bool race_burns_fuel() const {
         const int rate = race::Consumption::from(setup_.options).fuel;
@@ -9037,7 +9050,7 @@ private:
             options_tiles_.tidy(*menus_);
             consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online), event_section(), authored_conditions(app));
             send_menu_keys(*menus_, m);
-            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot, race_burns_fuel());
+            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot, race_burns_fuel(), [this] { return start_load(); });
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
@@ -10470,6 +10483,8 @@ private:
     OptionsTiles options_tiles_;        // the Options' Screen and Settings tiles there
     ConsumptionOptions consumption_options_;
     FuelSetup fuel_setup_;
+    std::string load_key_; // what load_ was worked out from
+    sim::StartLoad load_;
     double grid_time_ = 0;              // since the race's page opened: a bigger field's rows shown in turn (menu/grid_rows.h)
     std::unique_ptr<menu::Runtime> own_menus_; // a scripted run's
     std::string sequence_;              // the race sequence ("single_race")

@@ -26,6 +26,9 @@ std::vector<LensTriangle> lit_lenses(const gt3r::scene::Model& m, int lod);
 // with scene::kLampCover, each level against its own lenses; how many it marked.
 int mark_lamp_covers(gt3r::scene::Model& m);
 
+// Marks the shapes within reach of a tail or brake lamp that emit nothing themselves with scene::kBareLens; how many.
+int mark_bare_lenses(gt3r::scene::Model& m, const gt3r::race::LampDefs& lamps);
+
 // Whether the body has a lit lens at the lamp. Many cars' tail lamps have none: the original draws their glow alone.
 bool lamp_has_lens(const gt3r::race::CarLampRecord& lamp, const std::vector<LensTriangle>& lenses);
 

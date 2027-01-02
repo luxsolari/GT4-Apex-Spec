@@ -59,11 +59,15 @@ struct GlowRun {
 std::vector<GlowRun> parse_glow_runs(const gt3r::IniDocument& layout);
 // The course's, from the layout lamp_runs() reads; a reversed course's textures are its forward course's.
 std::vector<GlowRun> glow_runs(const std::string& course, const std::string& folder);
+// Whether the course is drawn at night with its lights painted in (`[lights]` with `baked = 1`): the surfaces as bright as a
+// light there give it (scene::mark_baked_lights), but for the textures after `except` (people, vehicles). None: nullopt.
+std::optional<std::vector<std::string>> baked_lights(const std::string& course, const std::string& folder);
 // The folder of the layouts of the player's own, for a course built before its race is known (set once, as the game starts).
 void set_layout_folder(std::string folder);
 const std::string& layout_folder();
-// The maps full lighting reads (scene/surface_maps.h) for a model of the course: relief and `glow`.
-void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow);
+// The maps full lighting reads (scene/surface_maps.h) for a model of the course: relief, `glow` and the lights
+// painted in (`baked`: the picture's scale the course is drawn at, 0: none).
+void add_surface_maps(gt3r::scene::Model& m, const std::vector<GlowRun>& glow, float baked = 0, const std::vector<std::string>& except = {});
 
 // Where the scenery's textures show lamps: small bright warm spots on a dark picture, each at its place in the world. Rows of
 // them only; place_lamps() keeps those on a tunnel's walls.

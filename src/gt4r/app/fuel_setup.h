@@ -2,13 +2,15 @@
 
 // The start fuel in the car's settings (docs/specs/fuel.md): ours, a "Fuel" row under Weight Balance with a dialog of its
 // own, both copies of the game's widgets (the Weight Balance row and its dialog), so that they look and behave as the
-// rest. The litres are kept per car in the configuration ([start_fuel], by the car's label; 0 or nothing: full).
+// rest. The litres are kept per car in the configuration ([start_fuel], by the car's label; 0 or nothing: what
+// the race takes, sim/fuel_plan.h start_load, and a full tank where no race is at hand).
 
 #include "gt4r/app/app.h"
 #include "gt4r/menu/fuel_column.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/race/fuel_tanks.h"
+#include "gt4r/sim/fuel_plan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,14 +25,15 @@ class FuelSetup {
 public:
     static constexpr const char* kSection = "start_fuel";
 
-    // The litres chosen for a car (0: full).
+    // The litres chosen for a car (0: none chosen).
     static int saved(const gt3r::IniDocument& config, const std::string& car) {
         return std::clamp(std::atoi(config.get(kSection, car).value_or("0").c_str()), 0, 255);
     }
 
     // Each picture the menus show: `slot` is the garage car they set up; `burns`: whether the race at hand counts fuel. Where it
-    // does not, every car runs with none in its tank and the row is out of use.
-    void tidy(App& app, menu::Runtime& rt, int slot, bool burns = true) {
+    // does not, every car runs with none in its tank and the row is out of use. `plan`: the
+    // garage car's load for that race and how far a litre goes (none: no race at hand, the garage's page).
+    void tidy(App& app, menu::Runtime& rt, int slot, bool burns = true, const std::function<sim::StartLoad()>& plan = {}) {
         menu::LiveWidget* page = rt.current_page();
         if (rt.is_prologue() || !rt.project() || rt.project()->name() != "setting" || !page) return;
         if (const W dialog = dialog_.lock()) {
@@ -38,7 +41,8 @@ public:
                 if (std::exchange(fresh_, false)) fill(*dialog);
                 show(*dialog);
                 if (const int answer = std::exchange(answer_, 0)) {
-                    if (answer > 0) save(app, litres_ == tank_ ? 0 : litres_);
+                    // (left at the race's own load: nothing chosen, so that the next race has its own too)
+                    if (answer > 0) save(app, litres_ == usual_ ? 0 : litres_);
                     rt.close_page(dialog);
                     dialog_.reset();
                 }
@@ -58,7 +62,17 @@ public:
             const W wrench = row->child("Wrench"), note = row->child("Note");
             wrench->set_state(menu::kInsensitive, !burns);
             wrench->set_property("opacity", V::number(burns ? 1.0f : 0.35f));
-            note->set_property("visible", V::integer(!burns));
+            if (burns && garage && plan) {
+                plan_ = plan();
+                const std::string& car = g.garage[size_t(slot)].car;
+                measure(app, car);
+                const int chosen = saved(app.config(), car), litres = chosen > 0 ? std::min(chosen, tank_) : plan_.litres;
+                text(note, std::to_string(litres) + " L" + (plan_.lap_litres > 0 ? ", " + laps_text(plan_.laps_on(litres)) : ""));
+            } else {
+                plan_ = {};
+                text(note, "Not used in this race");
+            }
+            note->set_property("visible", V::integer(!burns || (garage && plan)));
         }
         // (the picture behind the column: ours, a row longer, while the row shows)
         if (const W bg = column->child("bg")) {
@@ -111,13 +125,22 @@ private:
         text(note, "Not used in this race");
     }
 
+    void measure(App& app, const std::string& car) {
+        if (car == car_ || !app.db()) return;
+        car_ = car, tank_ = race::fuel_tank_for(*app.db(), car, &estimated_);
+    }
+    // "about 7 laps", to the half below 10.
+    static std::string laps_text(float laps) {
+        const int halves = int(laps * 2);
+        if (halves >= 20) return "about " + std::to_string(halves / 2) + " laps";
+        return halves < 1 ? "under half a lap" : "about " + std::to_string(halves / 2) + (halves % 2 ? ".5" : "") + (halves == 2 ? " lap" : " laps");
+    }
+
     void open(App& app, menu::Runtime& rt, int slot) {
         const menu::GameState& g = rt.game();
         const std::string car = g.garage[size_t(slot)].car;
-        if (car != car_) {
-            if (!app.db()) return;
-            car_ = car, tank_ = race::fuel_tank_for(*app.db(), car, &estimated_);
-        }
+        measure(app, car);
+        if (car != car_) return;
         const menu::LiveWidget* project = rt.current_page()->project();
         const W source = project ? project->child("BallastRoot") : nullptr;
         if (!source || tank_ <= 0) return;
@@ -134,13 +157,14 @@ private:
         text(find(pane, {"Position", "Name", "label"}), "Weight with fuel");
 
         const int chosen = saved(app.config(), car);
-        litres_ = chosen > 0 ? std::min(chosen, tank_) : tank_;
+        usual_ = plan_.litres > 0 ? std::min(plan_.litres, tank_) : tank_;
+        litres_ = chosen > 0 ? std::min(chosen, tank_) : usual_;
         kg_ = menu::garage_car_weight(rt, slot);
         const W slider = find(pane, {"Weight", "slider"});
         if (!slider) return;
         on(slider, "onValueChanged", {});
         on(slider, "onStepChanged", {});
-        help(slider, "The litres the car starts a race with. A lighter car is quicker, and stops sooner for fuel.");
+        help(slider, "The litres the car starts a race with. The laps are an estimate: leave one or two in hand.");
         text(find(slider, {"popup", "min"}), "1 L");
         text(find(slider, {"popup", "max"}), std::to_string(tank_) + " L");
         const W total = find(pane, {"Position", "slider"});
@@ -176,6 +200,8 @@ private:
         const int fuel = int(std::lround(float(litres_) * 0.74f)); // (the sim's kilograms a litre)
         const std::string all = std::to_string(kg_ + fuel) + " kg";
         text(slider->child("label"), litres);
+        if (plan_.lap_litres > 0)
+            text(find(pane, {"Weight", "Name", "label"}), "Fuel: " + laps_text(plan_.laps_on(litres_)) + (plan_.laps > 0 ? " (race: " + std::to_string(plan_.laps) + ")" : ""));
         text(find(slider, {"popup", "pinch", "value"}), litres);
         if (total) text(total->child("label"), all);
     }
@@ -192,6 +218,8 @@ private:
     bool open_ = false, fresh_ = false, estimated_ = false;
     int answer_ = 0; // the dialog's: 1 OK, -1 Cancel
     int tank_ = 0, litres_ = 0, kg_ = 0;
+    int usual_ = 0; // the load when nothing is chosen
+    sim::StartLoad plan_;
 };
 
 } // namespace gt4r

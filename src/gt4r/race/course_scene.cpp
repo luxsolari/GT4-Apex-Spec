@@ -234,7 +234,13 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
     if (adjust) adjust(m, label);
     // (what is drawn in the race's view, where lamps may be lit)
     const bool maps = keep && !gtm1 && ctx.surface_maps();
-    if (maps) add_surface_maps(m, label.ends_with("/scenery") ? glow_runs(label.substr(0, label.find('/')), layout_folder()) : std::vector<GlowRun>{});
+    if (maps) {
+        const bool scenery = label.ends_with("/scenery");
+        const std::string course = label.substr(0, label.find('/'));
+        const std::optional<std::vector<std::string>> baked = scenery ? baked_lights(course, layout_folder()) : std::nullopt;
+        add_surface_maps(m, scenery ? glow_runs(course, layout_folder()) : std::vector<GlowRun>{}, baked ? color_scale_ / stored_color_scale(color_scale_) : 0.0f,
+                         baked.value_or(std::vector<std::string>{}));
+    }
     std::unique_ptr<render::GpuModel> gpu;
     if (!m.meshes.empty()) gpu = std::make_unique<render::GpuModel>(ctx, m, keep);
     clut_animations_.add(gpu.get(), std::move(clut_sets));

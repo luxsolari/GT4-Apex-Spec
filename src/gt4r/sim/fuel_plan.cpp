@@ -30,4 +30,16 @@ float fuel_distance_left(int laps, u32 minutes, int crossings, float d, float la
 
 float fuel_for(float metres, float per_metre, float margin) { return metres * per_metre * margin + 1.0f; }
 
+StartLoad start_load(float ps, float kg, u8 rate_byte, float multiplier, float lap, int laps, u32 minutes, int tank) {
+    constexpr float kMargin = 1.33f;
+    StartLoad out;
+    out.litres = tank;
+    const float per_metre = fuel_per_metre_measured(ps, kg, rate_byte, multiplier);
+    if (!(lap > 0) || !(per_metre > 0)) return out;
+    out.lap_litres = per_metre * lap;
+    out.laps = minutes ? int(std::ceil(float(minutes) * 60.0f * 70.0f / lap)) : std::max(laps, 0);
+    if (out.laps > 0) out.litres = std::clamp(int(std::ceil(std::min(fuel_for((float(out.laps) + 0.5f) * lap, per_metre, kMargin), 255.0f))), std::min(1, tank), tank);
+    return out;
+}
+
 } // namespace gt4r::sim
