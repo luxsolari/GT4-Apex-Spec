@@ -34,6 +34,7 @@
 #include "gt4r/menu/game_bspec.h"
 #include "gt4r/sim/ai/bspec_skill.h"
 #include "gt4r/sim/ai/pit_tire_change.h"
+#include "gt4r/sim/ai/start_strategy.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/course_ahead.h"
@@ -257,6 +258,7 @@ struct RaceWorld::Impl {
     gt3r::race::CarLampGlows car_lamps;
     gt3r::race::CarLampGlows car_lamps_lit; // a daytime race's: the cars lit whatever the course (CarVisual::lamp_level)
     std::vector<gt3r::race::CarLampGlows::Car> glow_cars;
+    std::vector<gt3r::race::CarLampSet> glow_sets; // under full lighting: each car's lamps without a lit lens
     std::vector<std::pair<const gt3r::race::Occluder*, gt3r::render::Mat4>> glow_bodies; // the drawn cars' bodies, world to body
     // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
     std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
@@ -802,6 +804,7 @@ constexpr float kTodGlow = 1.8f;
 // glows are that much stronger again.
 float night_share(const race::TimeLook& l) { return std::clamp((0.8f - l.gamma[0]) / 0.35f, 0.0f, 1.0f); }
 constexpr float kNightGlow = 2.0f; // times, in full dark
+constexpr float kBareTailGlow = 3.0f; // a running tail lamp's glow where the body has no lit lens under it, of the others'
 constexpr float kLampsOn = 0.25f;   // the hour's lamp level (TimeLook::lamps) from which the cars' lamps are lit
 constexpr float kTodThrow = 3.5f; // times a night course's headlamps (by eye, from the driver's seat)
 constexpr float kNightDim = 0.82f; // taken off the unlit picture in full dark, before the lamps
@@ -871,6 +874,86 @@ bool RaceWorld::rules_count_fuel() const {
            race::course_start(*app_.db(), setup_.course).fuel;
 }
 
+std::optional<RaceWorld::RaceWear> RaceWorld::race_wear(const sim::Program& program, bool loose) const {
+    std::optional<RaceWear> out;
+    const race::Consumption consumption = race::Consumption::from(setup_.options);
+    const bool wear_allowed = race::course_start(*app_.db(), setup_.course).fuel;
+    const auto battle = [&](int level) {
+        const std::array<u8, 9> wear = net::lan_wear(program, level);
+        out.emplace();
+        std::copy(wear.begin(), wear.end(), out->block.begin() + 0x2C);
+    };
+    if (setup_.lan_wear >= 0) { // (a battle between machines: 0x354F30 in place of the event's)
+        battle(wear_allowed ? setup_.lan_wear : 0); // (vf26: no wear's rules on a course without pits or a loose one)
+    } else if (setup_.event_row.size() >= 0x74) { // the event's tire wear (the rule block's +0x2C .. +0x34, 0x35E108)
+        const bool forced = tire_wear_forced(setup_.tire_wear);
+        std::vector<u8> row = setup_.event_row;
+        if (forced && wear_allowed) race::force_wear_curve(row);
+        out.emplace();
+        sim::rules::event_wear_bytes(row.data(), out->block.data());
+        // (vf26 sets the wear's rules on a course that counts fuel alone)
+        if (!wear_allowed && !app_.db()->prologue()) out->block.fill(0);
+        out->second = !loose;
+        out->scale = forced && consumption.tires < 0 ? tire_wear_multiplier(setup_.tire_wear) : 1.0f;
+    }
+    if (consumption.tires == 0) out.emplace();
+    else if (consumption.tires > 0 && !(out && sim::rules::wear_rules(sim::rules::wear_rules_block(out->block.data(), out->second, program).data()).tread_on)) battle(1);
+    return out;
+}
+
+void RaceWorld::choose_starts() {
+    if (playing_ || !setup_.read_start_fuel || setup_.fuel_rules < sim::kFuelRulesTires || setup_.rail || !app_.disc() || !app_.db()) return;
+    if (setup_.conductor != race::Conductor::Other || setup_.pace.solo || setup_.entries.size() <= size_t(setup_.players)) return;
+    // (a race begun again chooses again, from the tires the cars were given)
+    if (given_.size() != setup_.entries.size()) {
+        given_.clear();
+        for (const WorldEntry& e : setup_.entries) given_.push_back(e.equipment);
+    }
+    try {
+        const sim::Program program = sim::Program::load(*app_.disc());
+        if (!program.known() || app_.db()->prologue()) return;
+        const sim::FileReader read = [v = app_.vfs()](const std::string& p) { return v->read(p); };
+        const std::optional<sim::CourseRow> course = sim::course_row(*app_.db(), setup_.course);
+        const race::Consumption consumption = race::Consumption::from(setup_.options);
+        sim::ai::StartRace r;
+        r.course_kind = course ? course->kind : 0;
+        const std::optional<RaceWear> wear = race_wear(program, r.course_kind == 2 || r.course_kind == 3);
+        if (!wear) return;
+        sim::rules::WearRules rules = sim::rules::wear_rules(sim::rules::wear_rules_block(wear->block.data(), wear->second, program).data());
+        sim::rules::scale_wear_thresholds(rules, wear->scale);
+        r.curve = sim::ai::wear_curve(rules);
+        r.wear_rate = consumption.tires < 0 ? 1.0f : float(consumption.tires) * 0.5f;
+        r.wears = rules.tread_on && r.wear_rate > 0;
+        if (!r.wears) { // (nothing to weigh: the tires they were given)
+            for (size_t i = size_t(setup_.players); i < given_.size(); ++i) setup_.entries[i].equipment = given_[i];
+            return;
+        }
+        const std::optional<course::AiData> lines = sim::ai::Field::read(read, setup_.course);
+        r.laps = setup_.laps, r.minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000), r.lap = course_->road().length;
+        r.lines = lines ? &*lines : nullptr;
+        r.fuel = consumption.fuel >= 0 ? consumption.fuel > 0 : rules_count_fuel();
+        r.fuel_rate = consumption.fuel >= 0 ? float(consumption.fuel) * 0.5f
+                      : fuel_usage_forced(setup_.fuel_usage) ? fuel_usage_multiplier(setup_.fuel_usage) : 1.0f;
+        r.fill_rate = float(setup_.behavior ? u8(setup_.behavior->refuel_dl_s) : program.b(0x620E25)) * 0.1f;
+        r.allowed = sim::allowed_tires(setup_.event_row.size() > 0x4A ? setup_.event_row[0x4A] : 0);
+        for (size_t i = size_t(setup_.players); i < setup_.entries.size(); ++i) {
+            if (i < overrides_.size() && overrides_[i]) continue;
+            WorldEntry& e = setup_.entries[i];
+            sim::Equipment eq;
+            if (given_[i]) eq = *given_[i];
+            else if (!sim::stock_car(*app_.db(), program, e.label, eq)) continue;
+            else eq.set_b(0x18, 0xFF); // (its paint the race's choice, as without equipment)
+            e.equipment = given_[i];
+            const sim::ai::StartChoice c = sim::ai::choose_start(*app_.db(), program, read, eq, e.tank_litres, i, r);
+            if (c.kind >= 0) e.equipment = eq;
+            if (c.litres && !e.start_litres) e.start_litres = u8(c.litres); // (a load chosen for the race is every car's)
+            LOG_INFO("Drive: car %zu chose %s tires and %d L, a stop after %d laps (0: none)", i, race::tire_compound(sim::tire_kind(*app_.db(), eq, 0)), e.start_litres, c.stint);
+        }
+    } catch (const std::exception& e) {
+        LOG_WARN("Drive: the opponents' own tires: %s", e.what());
+    }
+}
+
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
@@ -889,12 +972,14 @@ void RaceWorld::build_simulation() {
         setup_.tanks_set = true;
     }
     // (the start fuel, read again each build: the settings may have changed it since the last run)
+    const int fuel_rate = race::Consumption::from(setup_.options).fuel;
+    const bool burns = fuel_rate >= 0 ? fuel_rate > 0 : rules_count_fuel();
     if (!playing_ && setup_.read_start_fuel)
         for (size_t i = 0; i < setup_.entries.size(); ++i) {
             WorldEntry& e = setup_.entries[i];
             const race::Conditions chosen{0, 0, setup_.fuel_load};
-            // (no fuel burned: every tank is empty and weighs nothing, rules::fuel_start)
-            if (race::Consumption::from(setup_.options).fuel == 0) {
+            // (no fuel burned, by the chosen rate or the race's own rules: every tank is empty and weighs nothing, rules::fuel_start)
+            if (!burns) {
                 e.start_litres = 0;
                 continue;
             }
@@ -907,6 +992,7 @@ void RaceWorld::build_simulation() {
     if (!playing_ && !setup_.read_start_fuel && setup_.fuel_load)
         for (WorldEntry& e : setup_.entries)
             if (const int litres = race::Conditions{0, 0, setup_.fuel_load}.litres(e.tank_litres)) e.start_litres = u8(litres);
+    choose_starts();
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
     sim_ = nullptr;
@@ -995,6 +1081,13 @@ void RaceWorld::build_simulation() {
             session_ = std::make_unique<sim::Session>(*app_.db(), program, session_road_, entries,
                                                       sim::course_row(*app_.db(), setup_.course), &options);
             session_->set_loose_chase(setup_.spec_ii && setup_.spec_ii->loose_chase);
+            if (!noted_ && !counts_fuel_) {
+                float most = 0;
+                for (size_t i = 0; i < entries.size(); ++i) most = std::max(most, session_->fuel(i));
+                LOG_INFO("Drive: this race counts no fuel: every car starts on %.0f L", double(most));
+            } else if (!noted_ && consumption.fuel < 0) {
+                LOG_INFO("Drive: this race counts fuel by its own rules (consumption Original)");
+            }
             for (size_t i = 0; i < entries.size() && !noted_; ++i)
                 if (entries[i].plan_fuel && session_->tank(i) > 0) LOG_INFO("Drive: car %zu: %.0f of %.0f L at the start", i, double(session_->fuel(i)), double(session_->tank(i)));
             if (!noted_)
@@ -1011,43 +1104,12 @@ void RaceWorld::build_simulation() {
                 // (Prologue's program has no rule that turns a 0 into 20, 0x3BC048: its single races' rows carry the 20)
                 session_->set_class_grip(setup_.event_grips || app_.db()->prologue() ? grip : sim::rules::single_race_class_grip(grip));
             }
-            if (setup_.event_row.size() >= 0x74) { // the event's tire wear (the rule block's +0x2C .. +0x34, 0x35E108)
-                u8 rule_block[0x80] = {};
-                const bool wear_allowed = race::course_start(*app_.db(), setup_.course).fuel;
-                const bool forced = tire_wear_forced(setup_.tire_wear);
-                std::vector<u8> forced_row;
-                const u8* row = setup_.event_row.data();
-                if (forced && wear_allowed) {
-                    forced_row = setup_.event_row;
-                    race::force_wear_curve(forced_row);
-                    row = forced_row.data();
-                }
-                sim::rules::event_wear_bytes(row, rule_block);
-                // (vf26 sets the wear's rules on a course that counts fuel alone)
-                if (!wear_allowed && !app_.db()->prologue()) std::memset(rule_block, 0, sizeof rule_block);
-                session_->set_wear_rules(rule_block, !session_->loose(), program,
-                                         forced && consumption.tires < 0 ? tire_wear_multiplier(setup_.tire_wear) : 1.0f);
-            }
-            if (setup_.lan_wear >= 0) { // (a battle between machines: 0x354F30 in place of the event's)
-                u8 rule_block[0x80] = {};
-                // (vf26: no wear's rules on a course without pits or a loose one)
-                const std::array<u8, 9> wear = net::lan_wear(program, race::course_start(*app_.db(), setup_.course).fuel ? setup_.lan_wear : 0);
-                std::copy(wear.begin(), wear.end(), rule_block + 0x2C);
-                session_->set_wear_rules(rule_block, false, program);
-                net::lan_boost(program, setup_.lan_boost, setup_.pace);
-            } else if (setup_.lan_boost > 0) // (ours: a custom race's catch-up, the event's wear kept)
+            if (const std::optional<RaceWear> wear = race_wear(program, session_->loose())) session_->set_wear_rules(wear->block.data(), wear->second, program, wear->scale);
+            if (setup_.lan_wear >= 0 || setup_.lan_boost > 0) // (a battle between machines; ours: a custom race's catch-up)
                 net::lan_boost(program, setup_.lan_boost, setup_.pace);
             if (setup_.lan_boost > 0)
                 LOG_INFO("Drive: catch-up %d: the cars behind hurried by up to %d %% (from %d m, fully at %d m)", setup_.lan_boost,
                          setup_.pace.fast_pct, setup_.pace.fast_start_m, setup_.pace.fast_full_10m * 10);
-            if (consumption.tires == 0 || (consumption.tires > 0 && !session_->wear_rules().tread_on)) {
-                u8 block[0x80]{};
-                if (consumption.tires > 0) {
-                    const auto wear = net::lan_wear(program, 1);
-                    std::copy(wear.begin(), wear.end(), block + 0x2C);
-                }
-                session_->set_wear_rules(block, false, program);
-            }
             session_->set_consumption_rates(consumption.tires, consumption.fuel);
             if (consumption.tires >= 0 || consumption.fuel >= 0)
                 LOG_INFO("Drive: consumption: tires %s, fuel %s (%zu cars)", race::Consumption::labels[race::Consumption::index(consumption.tires)],
@@ -1091,7 +1153,7 @@ void RaceWorld::build_simulation() {
                         sim::ai::add_tire_change(pit_hooks, *session_, *app_.db(), *program_, [vol](const std::string& path) -> std::optional<Bytes> {
                             const gt3r::Volume::Entry* e = vol->find(path);
                             return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-                        });
+                        }, setup_.fuel_rules >= sim::kFuelRulesTires ? sim::allowed_tires(setup_.event_row.size() > 0x4A ? setup_.event_row[0x4A] : 0) : u16(0));
                     }
                     // (an online race: what the stop does to a car run here outside its state, for the others: net/car_service.h)
                     {
@@ -1119,6 +1181,7 @@ void RaceWorld::build_simulation() {
                     pr.laps = setup_.laps;
                     pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
                     pr.strategy = pr.saving = setup_.fuel_rules >= sim::kFuelRulesStrategy;
+                    pr.own_tires = setup_.fuel_rules >= sim::kFuelRulesTires;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
                     pr.limit_minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000); // (the conductor's +0xF850)
                     pr.pit_menu = setup_.players < 2; // (a two-player battle has no pit menu: 0x32F028 makes none)
@@ -1443,6 +1506,7 @@ void RaceWorld::set_equipment(size_t car, const sim::Equipment& eq) {
         b.u32v(u32(u64(eq.grip_rear) >> 32));
     const LogScope log(*this, race::LogOp::SetEquipment, b);
     if (car < setup_.entries.size()) setup_.entries[car].equipment = eq;
+    if (car < given_.size()) given_[car] = eq;
 }
 
 void RaceWorld::set_condition(size_t entry, const std::optional<std::array<u8, 0x20>>& c) {
@@ -1607,8 +1671,10 @@ void RaceWorld::install_suspension(const WorldRecord& rec, const sim::suspend::R
         throw FormatError("suspend: the snapshot's drivers and pit stops are not the race's");
     sim::suspend::install_session(*session_, state.global, state.cars);
     if (field_) sim::suspend::install_field(*field_, *state.field);
-    if (pits_) sim::suspend::install_pits(*pits_, *state.pits);
+    if (pits_) sim::suspend::install_pits(*pits_, *state.pits), pits_->restore_tires();
+    if (pits_ && field_) pits_->tell_drivers(*field_); // (who saves, and the lane's traffic: told after each step)
     setup_ = std::move(next_setup);
+    given_.clear();
     choices_ = std::move(next_choices);
     commands_ = std::move(next_commands);
     computer_player_ = w.computer_player != 0;
@@ -1637,6 +1703,7 @@ void RaceWorld::adopt_record(const WorldRecord& r) {
     std::shared_ptr<audio::RacePlaylist> playlist = setup_.playlist;
     const std::optional<race::SpecIISwitches> spec_ii = setup_.spec_ii;
     setup_ = r.setup;
+    given_.clear();
     if (!setup_.playlist) setup_.playlist = std::move(playlist);
     setup_.spec_ii = spec_ii;
     overrides_ = r.overrides, choices_ = r.choices, computer_player_ = r.computer_player;
@@ -1779,7 +1846,8 @@ bool RaceWorld::load_live_state(const Saved& s) {
 void RaceWorld::put_back(const Saved& s) {
     *session_ = s.session;
     if (field_) *field_ = *s.field;
-    if (pits_) *pits_ = *s.pits;
+    if (pits_) *pits_ = *s.pits, pits_->restore_tires();
+    if (pits_ && field_) pits_->tell_drivers(*field_); // (who saves, and the lane's traffic: told after each step)
     setup_.entries = s.setup.entries, setup_.bspec_book = s.setup.bspec_book, setup_.bspec_course_marks = s.setup.bspec_course_marks;
     overrides_ = s.overrides, choices_ = s.choices, commands_ = s.commands, computer_player_ = s.computer_player;
     played_ = s.played, played_check_ = s.played_check;
@@ -2171,7 +2239,7 @@ void RaceWorld::step_pit_scene() {
         const sim::ai::PitCar& pc = pits_->car(i);
         c.stage = pits_->in_stretch(i, field_->lines().lap()) ? pit_stage(i) : 0;
         if (const int was = m.pit_scene->stage(i); was != c.stage)
-            LOG_INFO("Drive: car %zu's pit stop: stage %d to %d (service %03X, hold %03X)", i, was, c.stage, pc.service, pc.hold);
+            LOG_INFO("Drive: car %zu's pit stop, lap %d: stage %d to %d (service %03X, hold %03X)", i, session_->crossings(i), was, c.stage, pc.service, pc.hold);
         c.kind = u8(field_->kind(i));
         c.service = pc.service;
         c.refuelling = refuelling(i);
@@ -3312,25 +3380,32 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // (a time's sky has its own sun: the course's glare stays where the course had it)
     if (!tod || (tod->sun && !course_->has_time_skies())) m.sun.add(m.overlay, rect, pose.view, frustum, m.sun.params().visibility(pose.eye, pose.fovy(), hits, &hist));
     m.lamps.add(m.overlay, rect, pose.view, pose.eye, frustum, blocked, &proj, &hist, hdr_forward);
-    if (!hdr_forward || tod_on_) { // (full lighting draws no lamps of its own on a day course)
+    {
+        // Full lighting at night lights the lamps' lenses; only the lamps without one (most old cars' tail lamps) draw their glow.
+        const bool by_lens = hdr_forward && !tod_on_;
         if (gt3r::race::CarLampGlows& glows = m.car_lamps.active() ? m.car_lamps : m.car_lamps_lit; glows.active()) {
             // The cars' lamps (RaceCarModel::vf36: none at lamp level 0): at night every car's, by day the lit cars' (the pace
             // car's flashing lamps): the lights, the tail lamps, the brake lamps while braking.
             m.glow_cars.clear();
+            m.glow_sets.clear();
+            m.glow_sets.reserve(n); // (the cars below point into it)
             for (size_t i = 0; i < n; ++i) {
                 if (int(i) == hidden || car_visuals_[i]->lamp_level() == 0) continue;
                 gt3r::race::CarLampGlows::Car g;
-                g.lamps = &car_visuals_[i]->lamps();
+                g.lamps = by_lens ? &m.glow_sets.emplace_back(car_visuals_[i]->lamps_without_lens()) : &car_visuals_[i]->lamps();
+                if (g.lamps->empty()) continue;
                 g.model = car_visuals_[i]->body_matrix(cars[i]);
                 g.k = m.brake_ramp(i, cars[i]);
                 g.brake_now = cars[i].brake_lamps;
                 const std::optional<race::TimeLook> now = time_look();
-                g.running = o.cinema.tier3 && (now ? now->lamps > kLampsOn : night_) ? 1.0f : 0.0f;
+                g.running = o.cinema.tier3 && (now ? now->lamps > kLampsOn : night_) ? (by_lens ? kBareTailGlow : 1.0f) : 0.0f;
                 m.glow_cars.push_back(g);
             }
-            // A time of day's glows go over the graded picture: the night grade would take them down to a third.
-            if (tod_on_) m.lit.rect = rect;
-            glows.add(tod_on_ ? m.lit : m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, tod_on_ ? nullptr : &proj, &hist); // (no scene depth after the grade: rays)
+            // A time of day's glows, and those beside lit lenses, go over the graded picture: the night grade would take them
+            // down to a third.
+            const bool graded = tod_on_ || by_lens;
+            if (graded) m.lit.rect = rect;
+            glows.add(graded ? m.lit : m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, graded ? nullptr : &proj, &hist); // (no scene depth after the grade: rays)
         }
     }
     // The lamps along the course, over the graded picture as the cars' are: a small bright lens and a soft halo.

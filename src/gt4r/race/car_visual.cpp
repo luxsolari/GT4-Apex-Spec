@@ -1075,6 +1075,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
     // A mod .glb body uses shader lamp_emission rather than a second baked mesh for brake lamps,
     // so uploading only body_[0] avoids duplicating its geometry and textures in GPU memory.
+    std::array<std::vector<LensTriangle>, 2> lenses; // the lit lenses of the body with the brake off and on
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
         // With turned parts: the body without them, and each part alone.
         const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
@@ -1362,6 +1363,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             if (!opt.showroom_car.empty()) build_rim_cover(m, occluder_lod); // (the rims the body hides: rim_hidden)
         }
         // The band: a model of its own (the body's pictures it draws with), drawn at rest without a Motion.
+        if (const int covers = mark_lamp_covers(m); covers && brake == 0) LOG_INFO("Car %s: %d clear covers over its lamps", name.c_str(), covers);
+        lenses[size_t(brake)] = lit_lenses(m, 0);
+        if (own) lenses[1] = lenses[0]; // (one body: its brake lamps light by shader)
         if (moving_ && !moving_->band[size_t(brake)].meshes.empty()) {
             Moving::Band& band = moving_->band[size_t(brake)];
             scene::Model bm;
@@ -1807,6 +1811,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             lists[l]->push_back(r);
             lamp_colors_[l].push_back(r.rgb);
             lamp_powers_[l].push_back(float(d.rec.exponent));
+            lamp_lens_[l].push_back(lamp_has_lens(d.rec, lenses[l == 2 ? 1 : 0]));
             if (l == 0) lamp_flash_.push_back({d.flash, d.flash_phase});
         }
 }
@@ -1903,6 +1908,16 @@ void CarVisual::set_lamp_type_factor(float factor) {
     std::vector<gt3r::race::CarLampRecord>* const lists[3] = {&lamps_.head, &lamps_.tail, &lamps_.brake};
     for (size_t l = 0; l < 3; ++l)
         for (size_t i = 0; i < lists[l]->size() && i < lamp_powers_[l].size(); ++i) (*lists[l])[i].exponent = lamp_power(lamp_powers_[l][i], factor);
+}
+
+gt3r::race::CarLampSet CarVisual::lamps_without_lens() const {
+    gt3r::race::CarLampSet out;
+    const std::vector<gt3r::race::CarLampRecord>* const from[3] = {&lamps_.head, &lamps_.tail, &lamps_.brake};
+    std::vector<gt3r::race::CarLampRecord>* const to[3] = {&out.head, &out.tail, &out.brake};
+    for (size_t l = 0; l < 3; ++l)
+        for (size_t i = 0; i < from[l]->size() && i < lamp_lens_[l].size(); ++i)
+            if (!lamp_lens_[l][i]) to[l]->push_back((*from[l])[i]);
+    return out;
 }
 
 int lamp_power(float power, float factor) {

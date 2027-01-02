@@ -8619,6 +8619,8 @@ private:
             menu::QuickRow& row = w.rows[size_t(places[i])];
             row.car = race_->entry(i).label, row.paint = int(race_->entry(i).paint);
             row.tire = q.tire;
+            // (ours: an opponent's may be another: its own choice, or a custom race's)
+            if (const auto& eq = race_->entry(i).equipment; i > 0 && sequence_ == "single_race" && eq && app_.db() && !app_.db()->prologue()) row.tire = sim::tire_kind(*app_.db(), *eq, 0);
         }
         w.set("numberOfEntries", s32(n)); // (more than the page's six rows are shown in turn: menu/grid_rows.h)
         w.set("playerGridNumber", places[0]);

@@ -1,12 +1,13 @@
 // gt4tool strategy <disc> <course> <cars> <laps> [tires=2] [fuel=2] [rules=<revision>] [start=<L>] [kind=<0 .. 12>]
-//                  [speed=<percent>] [throttle=<percent>] [solo] [nopits] [hard] [detail]
+//                  [speed=<percent>] [throttle=<percent>] [solo] [nopits] [hard] [nochoice] [detail]
 //
 // A race of computer drivers with fuel and tire wear run headless, to compare their pit strategy between rule revisions
 // (sim/session.h kFuelRules*): each car's time, stops, start load and what it burnt. [cars]: labels joined by commas.
 // [tires] / [fuel]: the consumption rates in half units, as the game's options (2 is 1x; -1 none). [start]: every car's start
 // load. [kind]: the tires fitted. [speed] / [throttle]: the drivers' corner speeds, and by the older rules their throttle.
+// [nochoice]: from rules 3 on, the start on the tires given and the fuel for the whole race, as by rules 2.
 // [solo]: each car alone. [nopits]: no stops. [hard]: no saving.
-// [detail]: every lap's time, least front and rear grip, fuel and front tire kind at its end.
+// [detail]: every lap's time, least front and rear grip, fuel, front tire kind and the most worn front and rear tread at its end.
 
 #include "gt4r/net/lan_rules.h"
 #include "gt4r/race/fuel_tanks.h"
@@ -14,6 +15,7 @@
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/ai/pit_tire_change.h"
 #include "gt4r/sim/ai/run.h"
+#include "gt4r/sim/ai/start_strategy.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/fuel_plan.h"
 #include "gt4r/sim/session.h"
@@ -48,7 +50,7 @@ struct Setup {
     std::string course;
     int laps = 10, tires = 2, fuel = 2, start = 0, kind = -1, speed = 100, throttle = 100;
     u8 rules = sim::kFuelRulesCurrent;
-    bool detail = false, pits = true, hard = false;
+    bool detail = false, pits = true, hard = false, choose = true;
 };
 
 void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::shared_ptr<const course::Runway>& road, const std::vector<std::string>& cars,
@@ -65,6 +67,7 @@ void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::sha
         if (o.kind >= 0) {
             const auto parts = sim::fitting_parts(reader, db, e.equipment.part(sim::Equipment::Car));
             sim::PitTires fit = sim::pit_tires(db, program, e.equipment, parts);
+            sim::join_paved(fit, parts);
             if (sim::fit_chosen_tires(e.equipment, fit, u8(o.kind), u8(o.kind)) != 3) {
                 std::printf("%s: no tires of kind %d\n", cars[i].c_str(), o.kind);
                 return;
@@ -75,23 +78,37 @@ void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::sha
     }
     sim::Session::Options so;
     so.fuel_rules = o.rules, so.plan_laps = o.laps, so.plan_consumption = o.fuel >= 0 ? float(o.fuel) * 0.5f : 1.0f;
-    sim::Session session(db, program, road, entries, sim::course_row(db, o.course), &so);
-    if (o.tires >= 0) {
-        u8 block[0x80]{};
-        const auto wear = net::lan_wear(program, 1);
-        std::copy(wear.begin(), wear.end(), block + 0x2C);
-        session.set_wear_rules(block, false, program);
+    u8 block[0x80]{};
+    const auto wear = net::lan_wear(program, 1);
+    std::copy(wear.begin(), wear.end(), block + 0x2C);
+    std::vector<sim::ai::StartChoice> chosen(cars.size());
+    if (o.rules >= sim::kFuelRulesTires && o.choose) {
+        sim::ai::StartRace r;
+        const auto lines = sim::ai::Field::read(disc, o.course);
+        r.laps = o.laps, r.lap = road->length, r.lines = o.pits && lines ? &*lines : nullptr;
+        r.curve = sim::ai::wear_curve(sim::rules::wear_rules(sim::rules::wear_rules_block(block, false, program).data()));
+        r.wears = o.tires > 0, r.wear_rate = float(o.tires) * 0.5f;
+        r.fuel = o.fuel > 0, r.fuel_rate = so.plan_consumption, r.fill_rate = float(program.b(0x620E25)) * 0.1f;
+        for (size_t i = 0; i < cars.size(); ++i) {
+            chosen[i] = sim::ai::choose_start(db, program, reader, entries[i].equipment, entries[i].tank_litres, i, r);
+            if (!o.start) entries[i].start_litres = u8(chosen[i].litres);
+        }
     }
+    sim::Session session(db, program, road, entries, sim::course_row(db, o.course), &so);
+    if (o.tires >= 0) session.set_wear_rules(block, false, program);
     session.set_consumption_rates(o.tires, o.fuel);
     std::vector<size_t> all(cars.size());
     for (size_t i = 0; i < all.size(); ++i) all[i] = i;
     auto field = sim::ai::Field::open(disc, o.course, session, all);
     sim::ai::PitHooks hooks = sim::ai::session_pit_hooks(session);
-    sim::ai::add_tire_change(hooks, session, db, program, reader);
+    sim::ai::add_tire_change(hooks, session, db, program, reader, o.rules >= sim::kFuelRulesTires ? sim::allowed_tires(0) : u16(0));
     sim::ai::PitRace race;
     race.laps = o.laps, race.pits = o.pits;
     race.plan_fuel = o.rules >= sim::kFuelRulesTanks;
     race.strategy = o.rules >= sim::kFuelRulesStrategy, race.saving = race.strategy && !o.hard;
+    race.own_tires = o.rules >= sim::kFuelRulesTires;
+    std::vector<int> started(cars.size());
+    for (size_t i = 0; i < cars.size(); ++i) started[i] = hooks.tires(i).first;
     sim::ai::PitStops pits(*field, program, cars.size(), hooks, race);
     const size_t n = cars.size();
     std::vector<race::CarInput> in(n);
@@ -147,7 +164,7 @@ void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::sha
                 stops[i] = pits.stops(i);
                 std::snprintf(b, sizeof b, " [stop lap %d service %03X fuel %.1f", session.crossings(i), pits.car(i).service, double(f));
                 log[i] += b;
-                std::snprintf(b, sizeof b, " grip %.2f %.2f %.2f %.2f]", double(session.wear_grip(i, 0)), double(session.wear_grip(i, 1)),
+                std::snprintf(b, sizeof b, " fits %d grip %.2f %.2f %.2f %.2f]", int(pits.car(i).tire_front < 0xFE ? pits.car(i).tire_front : hooks.tires(i).first), double(session.wear_grip(i, 0)), double(session.wear_grip(i, 1)),
                               double(session.wear_grip(i, 2)), double(session.wear_grip(i, 3)));
                 log[i] += b;
             }
@@ -166,7 +183,8 @@ void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::sha
                 const float front = std::min(session.wear_grip(i, 0), session.wear_grip(i, 1)), rear = std::min(session.wear_grip(i, 2), session.wear_grip(i, 3));
                 const std::pair<int, int> t = hooks.tires(i);
                 if (o.detail && c > 1) {
-                    std::snprintf(b, sizeof b, " %d:%.2f/%.3f/%.3f/%.1f/%d", c - 1, session.time() - line[i], double(front), double(rear), double(f), t.first);
+                    std::snprintf(b, sizeof b, " %d:%.2f/%.3f/%.3f/%.1f/%d/%.4f/%.4f", c - 1, session.time() - line[i], double(front), double(rear), double(f), t.first,
+                                  double(std::max(session.tread(i, 0), session.tread(i, 1))), double(std::max(session.tread(i, 2), session.tread(i, 3))));
                     log[i] += b;
                 }
                 line[i] = session.time();
@@ -177,9 +195,9 @@ void run(Disc& disc, db::SpecDb& db, const sim::Program& program, const std::sha
     for (size_t i = 0; i < n; ++i) {
         const float burnt = session.fuel_burnt(i), driven = session.distance_total(i);
         const float est = sim::fuel_per_metre_estimate(sim::spec_figures(session.spec(i)).ps, session.spec(i).b(0x112), so.plan_consumption);
-        std::printf("%-22s %-24s ps %4.0f kg %5.0f time %8.2f stops %d load %5.1f tank %3.0f added %5.1f burnt %6.2f est/burnt %.2f least %5.1f%s\n",
+        std::printf("%-22s %-24s ps %4.0f kg %5.0f time %8.2f stops %d load %5.1f tank %3.0f added %5.1f burnt %6.2f est/burnt %.2f least %5.1f tires %d plan %d%s\n",
                     o.course.c_str(), cars[i].c_str(), double(sim::spec_figures(session.spec(i)).ps), double(session.gt4_record(i).chassis.mass.host()), finish[i],
-                    stops[i], double(load[i]), double(session.tank(i)), double(added[i]), double(burnt), double(burnt > 0 ? est * driven / burnt : 0), double(least_fuel[i]), log[i].c_str());
+                    stops[i], double(load[i]), double(session.tank(i)), double(added[i]), double(burnt), double(burnt > 0 ? est * driven / burnt : 0), double(least_fuel[i]), started[i], chosen[i].stint, log[i].c_str());
     }
 }
 
@@ -193,7 +211,7 @@ int cmd_strategy(Disc& disc, const Args& a) {
     o.course = a[0], o.laps = std::max(1, std::atoi(a[2].c_str()));
     o.tires = int(option(a, "tires", 2)), o.fuel = int(option(a, "fuel", 2)), o.start = int(option(a, "start", 0));
     o.kind = int(option(a, "kind", -1)), o.speed = int(option(a, "speed", 100)), o.throttle = int(option(a, "throttle", 100)), o.rules = u8(option(a, "rules", sim::kFuelRulesCurrent)), o.detail = flag(a, "detail"), o.pits = !flag(a, "nopits");
-    o.hard = flag(a, "hard");
+    o.hard = flag(a, "hard"), o.choose = !flag(a, "nochoice");
     std::vector<std::string> cars;
     for (size_t at = 0; at <= a[1].size();) {
         const size_t comma = std::min(a[1].find(',', at), a[1].size());

@@ -394,6 +394,9 @@ public:
     // tail lamps, the brake lamps), in the model's frame. `head`, `brake`, `tail`: the course's
     // strengths for each list.
     const gt3r::race::CarLampSet& lamps() const { return lamps_; }
+    // Those of them the body has no lit lens for (car_lamps.h lamp_has_lens), as they are now: full lighting, which lights
+    // the lenses, draws these lamps' glows.
+    gt3r::race::CarLampSet lamps_without_lens() const;
     // The lamps the road reflection's streaks are drawn for (RaceCarModel::vf37 0x391470; none at lamp level 0): the lit
     // list at full strength (a flashing lamp at its pattern's), the brake lamps while `brake_ramp` (the brake's four-frame
     // ramp) is above 0 (a fading lamp at that strength, the others at 1 while `braking`), the tail lamps at 0.3. Into `out`.
@@ -502,6 +505,7 @@ private:
     // The lamps' own colors and powers as the file has them, per list (head, tail, brake).
     std::vector<std::array<float, 3>> lamp_colors_[3];
     std::vector<float> lamp_powers_[3];
+    std::vector<bool> lamp_lens_[3]; // whether the body has a lit lens at each
     render::GpuContext* ctx_ = nullptr;
     gt3r::race::Occluder occluder_;
     gt3r::race::HoodCameraProfile hood_;

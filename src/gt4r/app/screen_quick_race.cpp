@@ -699,7 +699,7 @@ private:
             std::vector<std::pair<std::string, std::string>> kinds;
             for (const auto& [k, n] : kTireKinds) kinds.push_back({std::to_string(k), n});
             r.pick("Your tires", kinds, std::to_string(custom_.tire), [this](const std::string& v) { custom_.tire = std::atoi(v.c_str()), keep_custom(); });
-            r.choice("Opponents' tires", {"The same as yours", "Each its own kind"}, custom_.own_tires ? 1 : 0, [this](size_t i) { custom_.own_tires = i == 1, keep_custom(); });
+            r.choice("Opponents' tires", {"Of your tires' class", "Each its own class"}, custom_.own_tires ? 1 : 0, [this](size_t i) { custom_.own_tires = i == 1, keep_custom(); });
             const std::vector<std::string> rates(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
             r.choice("Tire wear", rates, size_t(race::Consumption::index(custom_.consumption.tires)),
                      [this](size_t i) { custom_.consumption.tires = race::Consumption::rates[i], keep_custom(); });

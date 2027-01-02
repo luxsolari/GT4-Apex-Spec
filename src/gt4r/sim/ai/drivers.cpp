@@ -1263,6 +1263,8 @@ float Field::pit_distance(size_t car) const {
     return s < lap * 0.5f ? s + lap : s;
 }
 
+bool Field::stands(size_t car) const { return std::fabs(session_->record(car).speed.host()) < 0.3f; }
+
 // Ours, after the decision: a car on the pit lane follows the one ahead along it, however the lane bends; any car in the pits
 // slows for what stands or drives in front of its nose.
 void Field::mind_pit_traffic(Driver& d) {

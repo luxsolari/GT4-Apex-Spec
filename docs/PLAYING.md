@@ -180,8 +180,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    *Qualifying* selects a neutral initial grid. The pre-race page opens first: choose its Qualifying button to drive
    as many laps as you like, then Exit in the pause menu to set the grid by best laps, or choose Start to race without qualifying.
    *Tires* opens its own page: *Your tires* (Arcade's choice, Comfort, Sports Hard to Soft, Racing Super Hard to Super
-   Soft; the dirt and snow courses keep their own), *Opponents' tires* (the same as yours, or each car its own: Racing
-   Hard on race cars, Sports Medium on road cars), and *Tire wear* and *Fuel consumption* (independent Original, Off,
+   Soft; the dirt and snow courses keep their own), *Opponents' tires* (of your tires' class, or each car its own class: racing tires
+   on race cars, sports on road cars; with tire wear each driver picks the compound within it, without wear they run yours,
+   or Racing Hard and Sports Medium), and *Tire wear* and *Fuel consumption* (independent Original, Off,
    0.5x, 1x, 2x, 3x, 4x, 5x or 10x rates; `tires` arcade or the kind's number, `opponent_tires` same, own,
    `tire_wear_rate` and `fuel_consumption_rate` in the saved race's section; an older `tire_wear` off/on/heavy value is
    migrated to Off/1x/2x).
@@ -317,11 +318,17 @@ The same Options pages, Arcade's Driving Options window, Quick race, the event c
   With fuel consumption off, or in a race whose own rules count none, every car runs with an empty tank and no fuel weight;
   this setting and the car's Fuel row are then grayed out.
 
-Opponents weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
+In races with tire wear, opponents choose the compound and the fuel they start on, each for its own car: by the race's length,
+the course's lap, the wear and fuel rates and the time a stop costs. A short race sees softer tires; a long one harder ones or
+more stops, and a lighter first load where a stop is planned anyway. They keep to their class of tire (road, sports or
+racing) and to what the event allows. Online, they start on the tires given.
+
+They plan again every lap by the wear, fuel use and lap times they really have, and a stop may put them on another compound
+of that class. They weigh each pit stop against the laps left: they stay out on worn tires near the end, keep good ones at a short
 fuel stop, and may ease off to save a stop. B-spec's own car keeps to your orders.
 
 A pit stop can put you on any road, sports or racing tires the event's rules allow, whatever class you are on; in Gran
-Turismo mode, those you own. Opponents stay with their own.
+Turismo mode, those you own. Opponents stay in their own class.
 
 With more than six cars the pit lane has a box for every second car, as far as it has room. Yours is kept for you; opponents take a
 free one, queue before the first when there is none, or stay out a lap longer if they can.

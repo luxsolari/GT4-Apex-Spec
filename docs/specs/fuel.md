@@ -60,7 +60,20 @@ A deliberate departure from the original, for opponents only (`sim/ai/pit_strate
 
 Measured with `gt4tool strategy` (headless races of computer drivers). Worn tires cost a lap's share of about `f² + 0.6 r² + 3 max(0, r - f - 0.1)` for the grip `f` and `r` the axles are short of: worn rear tires behind fresher front ones make the drivers spin. The lane costs some 11 s and the slow stretch, before the standing. Against revision 1, a car's race was 6.2 s shorter (standard error 2.2; 50 races on ten courses, 120 cars, none used to tune it) and 15.1 s shorter (3.9; 24 races on four more). Single races vary widely and some are slower.
 
-Tried and left out, gaining nothing beyond the noise: other tire kinds at a stop (-0.35 s, error 0.4) and stopping early behind a slower car (0.2 to 0.5 s slower).
+Tried and left out, gaining nothing beyond the noise: other tire kinds at a stop alone (-0.35 s, error 0.4; they came with revision 3's start) and stopping early behind a slower car (0.2 to 0.5 s slower).
+
+### Their own tires (revision 3)
+
+For opponents only, where the race wears tires (`sim/ai/start_strategy.*`, `plan_start`, `TireChoice`).
+
+- **Kinds:** those of the class the car was given (road 0..2, sports 3..5, racing 6..10), which the event allows and the car has parts of for both axles. Without wear the softest would always win, so nothing is chosen.
+- **A kind against another:** lap time goes with its grip (`mu`) to the power -0.22; wear with the record's rate and `mu` to the power -1.1.
+- **The start:** before the session is built, from estimates. Speed: `33.7 (PS / 300)^0.116 (kg / 1200)^-0.02 (mu / 1.3)^0.226` m/s. Tread worn a metre, times the record's rate: front `20 (PS / 300)^-0.157 (kg / 1200)^1.74 (mu / 1.3)^-1.08`, rear `17 (PS / 300)^0.75 (kg / 1200)^0.14 (mu / 1.3)^-0.93`. These are off by about half for one car in three, so every kind is judged by the mean of three races, with the wear 0.7, 1 and 1.45 times as fast. Kinds within a second and 0.1 % of the race are taken by turns, by the car's number.
+- **The load:** the longest first stint of those three races and a lap, with the margin of revision 2; the whole race's when one of them has no stop. More goes in where the stop would else stand longer than its tires take.
+- **At a stop:** the same plan as revision 2 over every kind, from the wear the car has shown. The kind chosen is fitted as the pit menu's.
+- The choice is written into the race's entries before the record takes them: replays and resumed races read it there. Online, the start is the host's as before; the stops choose.
+
+Measured as above, the figures above from 50 cars on six courses and three kinds. Against revision 2, each car alone on the course, both given the same tires to begin with: on Racing Super Soft a race was 90 s shorter (standard error 20; 7 races), on Sports Hard 6.6 s (1.9; 7), on Sports Medium or Racing Hard, near the best already, 4.9 s (2.3; 30 races, 149 cars, 81 of them faster). A single race swings by 10 to 20 s with a driver's spins.
 
 ## 5. Old recordings and the original-program checks
 

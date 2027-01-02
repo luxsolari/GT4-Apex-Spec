@@ -274,6 +274,7 @@ public:
     void set_pit_traffic(size_t car, bool minds, float at = 0, float speed = 0);
     // The course distance over the line in one count: the first half of the lap past the last.
     float pit_distance(size_t car) const;
+    bool stands(size_t car) const; // it is not moving
     // The suggested gear's speed (0x469E58, each step after the decision, for every driven car): the driver's target speed
     // (D +0x28; mode 4 the lesser of it and D +0x24) when the car is at or above it, else none (D +0x40 = -1). The gear is
     // the gearbox's lowest whose up-shift rpm less 500 (2,000 in first) reaches that speed (0x36BF68, the session's).

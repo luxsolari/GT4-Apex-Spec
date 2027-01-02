@@ -1,5 +1,39 @@
 # Journal
 
+## 2027-01-01 — Head and tail lamps that went dark under full lighting
+
+- Reported, with pictures of a B-Spec race at Hong Kong: the player's head and tail lamps vanish at some points. It was the car (the 1983 Civic 25i), not the player's place in the race: any car built like it did so.
+- Headlamps: full lighting adds a lamp's light from its lens, tested against a depth picture. A clear cover 1 to 7 cm in front of the lens wrote into that picture and hid the light; the test's small margin grows with distance, so it came back from afar. The game marks such covers (`mark_lamp_covers`, `scene::kLampCover`) and the engine leaves them out of that depth. They are drawn as before.
+- Tail lamps: 116 of the disc's 816 car files have tail lamps with no lit lens at all, only the glow the original draws over them, and full lighting drew no glows. Lamps without a lens now draw theirs (`lamps_without_lens`), after the night grade, a running tail lamp at 3 times a lensed one's glow.
+- Counted by the new disc test: 482 car files have a cover over a lamp (not each was dark: many lie closer than the margin); without a lens: head 31 cars, tail 116, brake 107.
+- Verified: stills of the Civic front and rear at 5 and 10 m before and after, and in a B-Spec race from six places; the Eclipse beside it looks as before. Supra, R31 Skyline, NSX and Cobra (bare tail lamps too) front and rear at 5 m. Tests `lamp_covers_and_lenses`, `car_lamp_lenses_disc`.
+- Open: a bare tail lamp is a glow over its picture, not a lit surface as the others' are. Not compared: braking against running at the new strength. Asked for next: every "light" texture emissive, which would cover these lenses too.
+- Files: `src/gt4r/race/car_lamps.*`, `src/gt4r/race/car_visual.*`, `src/gt4r/app/race_world.cpp`, `tests/test_car_lamps.cpp`; engine: `src/scene/model.h`, `src/render/cinema_pass.cpp`, `src/race/lamp_glows.h`.
+
+## 2027-01-01 — Fuel with consumption off, A-Spec and B-Spec
+
+- Reported: with consumption off, in A-Spec the player starts at the least and the opponents on a race's load; in B-Spec the other way round.
+- Found: no race in the game's log had it off. All ran on "Original", the event's own rules, and that event counts fuel: the player started on the load saved in the car's settings (1 L for the Civic, a full tank for a car with none saved), the opponents on their planned 4 to 7 L. The same in both modes.
+- Changed: a race that counts no fuel by its event's own rules now drops the settings' load too, as Off does. The log says at the start whether fuel counts and why.
+- Verified headless with six cars, A-Spec and B-Spec: Off gives every car 0 L (for all races, for one event, in a quick race); Original on an event without fuel rules 0 L for all; on one with them the player's own load and the opponents' plans.
+- Open: in free qualifying the opponents start on a full tank while the player uses the settings' load.
+- Files: `src/gt4r/app/race_world.cpp`.
+
+## 2027-01-01 — Pit boxes clear of the walls; opponents choose their own tires and fuel
+
+- Reported: on some circuits (Deep Forest) the car goes straight through the pit lane into the wall at its end, trying for a box in the wrong place. Asked for: opponents that choose their own tires and fuel by the race's length and lap times, not the player's compound.
+- The box: our added boxes were checked to lie on the lane, not that a car can get to them. With 24 or more cars the last one, always the player's, lay behind the wall where the bays end (24 cars: 690 wall contacts, no stop). `fit_pit_boxes` now wants 1.3 m to the walls along the way in and out, or what the course's own boxes have. Same fault on Deep Forest reversed, Midfield and a few more.
+- Two more faults in a full lane: a car past its turn-in when its neighbor's box filled drove on; and a car leaving stood behind the one served ahead of it, each waiting for the other, for good, with the whole lane behind them.
+- Strategy, rules revision 3 (`docs/specs/fuel.md` section 4): with tire wear on, each opponent picks the compound within its class and the fuel for the start by a plan of the whole race, and at stops the compound again from the wear it has shown. Gain against revision 2: 90 s a race where the player's choice was Racing Super Soft, 5 to 7 s where it was sensible.
+- Limits chosen: only within the class (road, sports, racing), so GT races keep their difficulty; nothing chosen without wear, where the softest always wins; online the start stays the host's.
+- A load for the planned first stint alone forced stops when the tires wore less than reckoned; it now covers the longest stint the estimate allows for.
+- The pre-race list showed the player's compound for every car; it shows each car's own. Quick race's *Opponents' tires* now reads "Of your tires' class" and "Each its own class".
+- Found on the way, older than this: a resumed race forgot for one step which drivers save fuel and what the pit traffic is, and so ran on a little differently. Fixed; `GT4R_SUSPEND_CHECK` passes before and after stops.
+- Replays: a race by an older revision keeps its rules, but the boxes have no revision: an old replay with more than six cars and stops on a circuit whose boxes moved may run differently.
+- Verified: a pad car's visit on 64 circuits with 20 and 32 cars (before the two lane fixes), then 81 visits into full lanes on Deep Forest, Midfield and Trial Mountain, and Kashiwa again. All stop at the box; none touches a wall on those three. The game: pre-race list seen, choices in the log, three suspend checks. Both suites, with this day's lamp and fuel work in: 700 run without a disc, 1171 with the Spec II disc; the failures are the two and the six known before.
+- Open: on about ten circuits with tight bays (Akasaka, Tsukuba, Kashiwa, Motegi East and others) the car still brushes a wall, most of them with the disc's own six boxes too. Not driven by hand. Not tried: a championship or an endurance race from start to end.
+- Files: `src/gt4r/sim/ai/{course_lines,pit_stops,pit_strategy,start_strategy,pit_tire_change,drivers}.*`, `src/gt4r/app/{race_world,screen_race,screen_quick_race}.cpp`, `tools/gt4tool/cmd_strategy.cpp`, `tests/test_{ai_pits,pit_strategy}.cpp`, `docs/specs/{fuel,physics}.md`, `docs/PLAYING.md`.
+
 ## 2027-01-01 — Tire treads: straight in the shops' drawings, off the sidewalls in the game
 
 - Reported: in the shops' drawings some grooves cut diagonally across the tire, most on Road and Sports Soft. Asked for too: better treads on the cars' tires, and ones that do not eat into the sidewalls.

@@ -35,9 +35,7 @@ PitHooks session_pit_hooks(Session& session) {
         return v;
     };
     h.wear_curve = [s] {
-        const auto& r = s->wear_rules();
-        return WearCurve{r.tread_neg.host(), r.tread_neg_loss.host(), r.tread_knee1.host(), r.tread_loss1.host(),
-                         r.tread_knee2.host(), r.tread_loss2.host(), r.tread_max.host(), r.tread_max_loss.host()};
+        return sim::ai::wear_curve(s->wear_rules());
     };
     h.new_tire = [s](size_t i, int w) { s->new_tire(i, w); };
     // 0x35B060 → 0x363560: the car's standing state where it is; at the next step its box's heading.
@@ -171,6 +169,8 @@ bool PitStops::lane_clear(size_t car, const Field& field) const {
         // One at the boxes just ahead, turning in or about to leave, goes first; then one that has just left.
         if (field.kind(j) != 2 && behind < 0 && behind > -18.0f && cars_[j].hold <= 2) return false;
         if (field.kind(j) == 3) continue;
+        // (one that left its box and stands behind this one waits for it in turn)
+        if (field.kind(j) == 4 && behind > 0 && cars_[j].box >= 0 && field.pit_distance(j) > line_.box_dist(cars_[j].box).host() + 2.0f && field.stands(j)) continue;
         if (behind > -8.0f && behind < 60.0f && !(cars_[j].box < 0 && field.kind(j) == 2 && behind > 20.0f)) return false;
     }
     return true;
@@ -226,6 +226,16 @@ std::optional<PitPlanInput> PitStops::outlook(size_t i, const Session& session, 
         }
         if (since > 0.4f * L) {
             in.tires = true;
+            if (race_.own_tires && hooks_.own_kinds && hooks_.tires) {
+                const std::vector<TireFigures>& kinds = hooks_.own_kinds(i);
+                const std::pair<int, int> on = hooks_.tires(i);
+                const auto fitted = std::find_if(kinds.begin(), kinds.end(), [&](const TireFigures& k) { return k.kind == on.first && k.kind == on.second; });
+                if (fitted != kinds.end()) {
+                    in.choices.push_back(tire_choice(*fitted, *fitted));
+                    for (const TireFigures& k : kinds)
+                        if (k.kind != fitted->kind) in.choices.push_back(tire_choice(k, *fitted));
+                }
+            }
             for (size_t a = 0; a < 2; ++a) in.lap_wear[a] = std::max(in.tread[a] - in.curve.least, 0.0f) / since * L;
         }
     }
@@ -237,8 +247,23 @@ u16 PitStops::planned_service(PitCar& c, const PitPlanInput& in) const {
     u16 service = u16((p.tires ? 0xC0 : 0) | (p.fuel ? 0x100 : 0));
     if (c.x64C == kStrayed && !p.stop) return 0;
     if (!service) service = 0xC0; // (asked in with nothing to gain, by an event's own plan: the program's tires)
+    // (the kind chosen for the stop, as the pit menu's: taken at its 645th step)
+    c.tire_front = c.tire_rear = 0xFF;
+    if (p.tires && p.kind >= 0 && p.kind != in.choices.front().kind) c.tire_front = c.tire_rear = u8(p.kind);
     c.x64C = p.fuel ? s16(std::clamp(pit_fill_litres(in, p) * 100.0f, 0.0f, 32000.0f)) : s16(0);
     return service;
+}
+
+void PitStops::restore_tires() {
+    if (!hooks_.set_tires) return;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        std::pair<int, int> on{-1, -1};
+        for (const StopRecord& r : records_[i]) { // (newest first)
+            if (on.first < 0) on.first = r.front;
+            if (on.second < 0) on.second = r.rear;
+        }
+        hooks_.set_tires(i, on.first, on.second);
+    }
 }
 
 bool PitStops::in_stretch(size_t car, float lap) const {
@@ -346,6 +371,12 @@ void PitStops::after(const Session& session, Field& field) {
         in.control = gt3r::s8(control), in.kind = u8(field.kind(i)), in.index = int(i);
         in.lap_state = lap_state;
         in.join = joins(i, field);
+        // (the car before its box left as this one was past the usual place: it turns in from where it is, not never)
+        if (traffic_ && field.kind(i) == 2 && c.box >= kLast && c.service) {
+            const F half = L * F(0.5f), from = last_d_[i] < half ? last_d_[i] + L : last_d_[i];
+            const float ahead = (line_.box_dist(c.box) - from).host() - 0.01f;
+            if (ahead < in.join.host() && ahead > 5.0f) in.join = F(ahead);
+        }
         // The collision body's hits this step (0x45CC08: +0x43C a wall or +0x440 a car; 0x45CC30: +0x43C).
         const collide::Body& body = session.body(i);
         in.contact = body.wall_hit != 0 || body.car_hit != 0;

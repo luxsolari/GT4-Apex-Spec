@@ -68,6 +68,10 @@ struct PitHooks {
     // rear, 3 both), at the 644th their base grips (sim/ai/pit_tire_change.h fills them from a session).
     std::function<void(size_t car, u8 front, u8 rear, u8 axles)> change_tires;
     std::function<void(size_t car, u8 axles)> retune_tires;
+    // Ours: the kinds a computer driver may choose from, the one it started on first (own_tire_kinds); and the kinds on the car
+    // told to the tires' owner (-1: those it started on), after a race is put back.
+    std::function<const std::vector<TireFigures>&(size_t car)> own_kinds;
+    std::function<void(size_t car, int front, int rear)> set_tires;
     std::function<WearCurve()> wear_curve; // ours, for the computer drivers' strategy: the race's tread wear curve
 };
 
@@ -93,6 +97,7 @@ struct PitRace {
     // Ours (from kFuelRulesStrategy on): the computer drivers weigh their stops by the race left (pit_strategy.h). Off: the
     // program's own rule. `saving`: one may lift off to save fuel and tires where that spares it a stop.
     bool strategy = false, saving = false;
+    bool own_tires = false; // from kFuelRulesTires on: they choose the tires a stop fits
 };
 
 class PitStops {
@@ -139,6 +144,8 @@ public:
     static constexpr s16 kSaving = -2; // PitCar::x64C of a computer driver that saves
     // The drivers that save told so (after() does each step; a restored race before its first).
     void tell_drivers(Field& field) const;
+    // After a race was put back: the tires on each car, by its stops' record, told to their owner.
+    void restore_tires();
 
     const PitCar& car(size_t i) const { return cars_[i]; }
     PitCar& car(size_t i) { return cars_[i]; }

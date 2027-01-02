@@ -821,6 +821,17 @@ private:
     void gloss_reflection(std::vector<gt3r::render::DrawItem>& items, size_t sky_end, const std::vector<std::array<float, 3>>& car_mirrors,
                           const gt3r::render::Vec3& eye) const;
     void build_simulation();
+    // The race's tire wear (Session::set_wear_rules): the event's row, a battle's or a chosen rate's. None: the session's own.
+    struct RaceWear {
+        std::array<u8, 0x80> block{};
+        bool second = false; // the second wear counts
+        float scale = 1.0f;
+    };
+    std::optional<RaceWear> race_wear(const sim::Program& program, bool loose) const;
+    // Ours: the tires and the fuel the computer drivers start on, of their own choosing (sim/ai/start_strategy.h), put into the
+    // set-up's entries before the race's record takes them.
+    void choose_starts();
+    std::vector<std::optional<sim::Equipment>> given_; // the entries' equipment before the last choice
     void arm_bspec(const sim::Program& program);
     // Every car at its nearest level in every view, the mirror and a wet road's reflection too: the free photo mode's, and
     // [video] car_detail = full's.

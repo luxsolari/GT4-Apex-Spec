@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 
 using namespace gt4r;
 
@@ -418,4 +419,81 @@ TEST(ai_pits_boxes_all_circuits_disc) {
     }
     std::printf("  %d circuits: %d with 10 boxes for 20 cars, %d with 16 for 32\n", circuits, full20, full32);
     CHECK(circuits >= 8);
+}
+
+// The player's own visit: a pad car drives onto the lane, its driver takes it to its box and out again.
+struct PlayerVisit {
+    int boxes = 0, box = 0, walls = 0;
+    bool stopped = false, out = false;
+    float off = 0; // metres beside its box at the stop
+    double seconds = 0;
+};
+// `busy`: every other car is asked in as well; `wait`: steps the player's stands at the start, to come later.
+static PlayerVisit player_visit(Disc* disc, const std::string& course, size_t cars, bool busy, int wait) {
+    std::vector<std::string> labels;
+    std::vector<size_t> computer;
+    for (size_t i = 0; i < cars; ++i) labels.push_back(i % 2 ? "nsx_r_02" : "lancer_evo8_gsr_03"), computer.push_back(i);
+    auto session = sim::Session::open(*disc, course, labels);
+    auto field = sim::ai::Field::open(*disc, course, *session, computer);
+    sim::ai::PitRace race;
+    race.pit_menu = false;
+    sim::ai::PitStops pits(*field, sim::Program::load(*disc), cars, sim::ai::session_pit_hooks(*session), race);
+    PlayerVisit v;
+    const auto& stop = field->lines().line(sim::ai::CourseLines::kPitStop);
+    v.boxes = field->lines().pit_boxes(), v.box = pits.car(0).box;
+    std::vector<race::CarInput> in(cars);
+    for (int k = 0; k < sim::Session::kHoldSteps; ++k) field->hold(in), session->hold_once(in);
+    for (size_t i = 0; i < (busy ? cars : 1); ++i) pits.request(i);
+    int entered = -1;
+    bool by_hand = false, touching = false;
+    const float mouth = stop[1].dist;
+    for (int step = 0; step < 60 * 420; ++step) {
+        pits.before(*field, in);
+        if (step < wait) session->set_pit_hold(0, 2);
+        field->step(*session, in);
+        pits.after(*session, *field);
+        const int kind = field->kind(0);
+        // His driver has him up to the lane's mouth, he crosses it himself.
+        if (kind == 2 && !by_hand && entered < 0 && field->pit_distance(0) > mouth - 3.0f) {
+            by_hand = true, field->set_control(0, 0), field->pit_return(0), pits.car(0) = {}, pits.car(0).box = gt3r::s8(v.box);
+            continue;
+        }
+        if (by_hand && kind == 0 && entered < 0) {
+            in[0].brake = 0;
+            if (field->pit_distance(0) > mouth + 200.0f) break;
+        }
+        if (by_hand && kind == 2 && entered < 0) entered = step;
+        if (entered < 0) continue;
+        if (kind < 2 || kind > 4) {
+            v.out = true, v.seconds = (step - entered) / 60.0;
+            break;
+        }
+        const bool wall = session->body(0).wall_hit != 0;
+        v.walls += wall && !touching, touching = wall;
+        if (!v.stopped && pits.car(0).hold > 0) {
+            v.stopped = true, v.box = pits.car(0).box;
+            const auto& b = stop[size_t(v.box)];
+            const auto& r = session->record(0);
+            v.off = std::hypot(r.pos.x.host() - b.x, r.pos.y.host() - b.y);
+        }
+    }
+    return v;
+}
+
+// Deep Forest's last box, the player's, lay behind the wall where the bays end; and in a full lane a car leaving and the one
+// served ahead of it waited for each other. GT4R_PIT_COURSE (a list) and GT4R_PIT_CARS: others.
+TEST(ai_pits_player_visit_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const char* courses = std::getenv("GT4R_PIT_COURSE"), *size = std::getenv("GT4R_PIT_CARS");
+    std::stringstream list(courses ? courses : "deepforest");
+    const size_t cars = size ? size_t(std::atoi(size)) : 24;
+    for (std::string course; std::getline(list, course, ',');)
+        for (const auto& [busy, wait] : {std::pair<bool, int>{false, 0}, {true, 900}}) {
+            const PlayerVisit v = player_visit(disc, course, cars, busy, wait);
+            std::printf("  %s, %zu cars%s: box %d of %d, %s, %.1f m off, %d walls, %.0f s\n", course.c_str(), cars, busy ? ", a full lane" : "", v.box - 2, v.boxes,
+                        !v.stopped ? "no stop" : v.out ? "out again" : "never out", v.off, v.walls, v.seconds);
+            CHECK(v.stopped && v.out && v.walls == 0 && v.off < 3.0f);
+        }
 }

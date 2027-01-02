@@ -146,6 +146,31 @@ bool CourseLines::fit_pit_boxes(int wanted, float spacing) {
     };
     float clear = 3.2f;
     for (size_t i = 3; i < tail; ++i) clear = std::min(clear, off_lane(source[i]) - 0.2f);
+    // The way from the lane into a box and out again: the least room to a wall along it (a divider between the lane and its bays
+    // ends short of them, or starts before the lane's end), up to `most`. Turning in starts 25 m before the box (PitInputs::join).
+    const auto way_room = [&](const LinePoint& p, float most) {
+        if (!has(kPitLane)) return most;
+        const auto free = [&](const Vec3& at, float r) {
+            RoadGround::WallHit wall;
+            return !ground_->nearest_wall(at, r, wall);
+        };
+        float room = most;
+        for (float along_lane : {-25.0f, 25.0f}) {
+            float at = p.dist + along_lane;
+            while (at >= lap_) at -= lap_;
+            F x, y, h;
+            if (!place(kPitLane, -1, F(at), x, y, h)) return 0.0f;
+            const float dx = x.host() - p.x, dy = y.host() - p.y, dh = h.host() - p.height;
+            const int steps = std::max(int(std::hypot(dx, dy) / 0.75f), 1);
+            for (int k = 1; k <= steps; ++k) {
+                const float t = float(k) / float(steps);
+                while (room > 0 && !free({p.x + dx * t, p.height + dh * t, -(p.y + dy * t)}, room)) room -= 0.1f;
+            }
+        }
+        return std::max(room, 0.0f);
+    };
+    float way = 1.3f; // (half a car and a little; the course's own boxes may have less)
+    for (size_t i = 3; i < tail; ++i) way = std::min(way, way_room(source[i], way));
     std::vector<LinePoint> boxes;
     LinePoint departure = source[tail];
     const auto put = [&](float from, int shape) {
@@ -171,7 +196,7 @@ bool CourseLines::fit_pit_boxes(int wanted, float spacing) {
                     RoadGround::WallHit wall;
                     if (ground_->nearest_wall(at, 0.2f, wall)) return false;
                 }
-            if (off_lane(p) < clear) return false;
+            if (off_lane(p) < clear || way_room(p, way) < way) return false;
             for (const auto& other : boxes)
                 if (std::hypot(p.x - other.x, p.y - other.y) < 7.5f) return false;
             boxes.push_back(p);

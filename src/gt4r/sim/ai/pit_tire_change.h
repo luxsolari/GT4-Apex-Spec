@@ -12,6 +12,7 @@ namespace gt4r::sim::ai {
 
 // Fills `hooks`' tire change from `session` (the cars' equipment and blocks), the database and the program, which must
 // outlive the hooks; `read` reads the database's files (the cars' fitting parts).
-void add_tire_change(PitHooks& hooks, Session& session, db::SpecDb& db, const Program& program, const FileReader& read);
+// `allowed`: the kinds the race lets on (allowed_tires), for the computer drivers' own choice; 0: they have none.
+void add_tire_change(PitHooks& hooks, Session& session, db::SpecDb& db, const Program& program, const FileReader& read, u16 allowed = 0);
 
 } // namespace gt4r::sim::ai
