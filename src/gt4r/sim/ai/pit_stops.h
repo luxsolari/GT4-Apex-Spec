@@ -98,6 +98,7 @@ struct PitRace {
     // Ours (from kFuelRulesStrategy on): the computer drivers weigh their stops by the race left (pit_strategy.h). Off: the
     // program's own rule. `saving`: one may lift off to save fuel and tires where that spares it a stop.
     bool strategy = false, saving = false;
+    bool soft_stop = false; // from kFuelRulesSoftStop on: braked down to the box, turned to it while jacked up
     bool crews = false; // from kFuelRulesCrews on: stops vary and go wrong (stop_work.h)
     Mishap force_mishap = Mishap::None; // (a check's: at every stop)
     bool own_tires = false; // from kFuelRulesTires on: they choose the tires a stop fits

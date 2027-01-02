@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <optional>
 
 namespace gt4r::race {
@@ -20,6 +22,7 @@ using render::Mat4;
 constexpr float kPi = 3.14159265f;
 // The program's own rounded headings.
 constexpr float kFromLeft = 1.57075f, kFromRight = 4.71224976f;
+float eased(float t) { return t * t * (3 - 2 * t); }
 constexpr float kScale = 0.939999998f; // the crew's size (0x3D1BE0)
 constexpr float kHub = 0.459999949f;   // the height the motions have a wheel's middle at
 
@@ -318,6 +321,8 @@ void PitScene::place(Stop& c, int stage) {
         c.phase = 2;
     } else if (c.phase == 2) {
         if (stage < 2) return;
+        c.from = c.place, c.step_in = n.booms ? 0.0f : 1.0f;
+        for (Man& m : c.men) m.from = m.pos;
         c.place.x = at.x, c.place.z = at.z;
         for (int w = 0; w < 4; ++w) c.spin[w] = n.spin[w];
         working_places(c);
@@ -361,6 +366,7 @@ void PitScene::step(std::span<const Car> cars, int shown, float dt, const std::f
             for (int s = 0; s <= c.stage; ++s) place(c, s);
         }
         place(c, c.stage);
+        c.step_in = std::min(c.step_in + dt / 0.9f, 1.0f);
         // Nobody at a wheel that is not changed, nobody with the fuel when none is wanted, nobody at all round a car on
         // its way out (0x35BD10); they go when the stage changes.
         if (c.stage == 1 && c.was != 0 && c.now.kind >= 2 && c.now.kind <= 4) {
@@ -570,7 +576,12 @@ float PitScene::hidden_share(const Stop& c, const menu::SkeletonMotion::Sequence
 }
 
 namespace {
-enum OwnShot { kLaneShot, kArriveShot, kHighShot, kFrontShot, kRearShot, kFillerShot, kTroubleShot, kReleaseShot, kLeaveShot };
+enum OwnShot { kLaneShot, kArriveShot, kHighShot, kFrontShot, kRearShot, kFillerShot, kTroubleShot, kReleaseShot, kLeaveShot,
+               kChaseShot, kRoofShot, kWheelShot, kCraneShot, kLongShot };
+// How a car is filmed down the lane: from beside it, from behind, from its roof, along its flank, from a crane, from its box.
+constexpr int kStyles[] = {kLaneShot, kChaseShot, kRoofShot, kWheelShot, kCraneShot, kLongShot};
+constexpr int kStyleCount = int(std::size(kStyles));
+bool aboard(int shot) { return shot == kRoofShot || shot == kWheelShot; }
 } // namespace
 
 // Ours: the view of the stop's moment. Down the lane with the car, its turning in from ahead of its box, the work from above and
@@ -581,7 +592,7 @@ int PitScene::own_shot(const Stop& c) const {
     const render::Vec3 d = n.position - n.box;
     const float away = std::sqrt(d.x * d.x + d.z * d.z);
     if (c.stage >= 5) return away < 1.3f ? kReleaseShot : kLeaveShot;
-    if (c.stage == 1) return n.has_box && away < 30 ? kArriveShot : kLaneShot;
+    if (c.stage == 1) return n.has_box && away < 13 ? kArriveShot : kLaneShot;
     if (c.stage == 2) return kArriveShot;
     if (n.release) return kReleaseShot;
     if (c.trouble_time < 1.0f) return c.trouble_wheel >= 0 ? kTroubleShot : kFillerShot;
@@ -622,6 +633,46 @@ bool PitScene::own_view(const Stop& c, int shot, int pick, float time, OwnView& 
         out.eye = about(0, {side * 2.3f, ahead < 0 ? 0.35f : 0.9f, ahead * 5.6f});
         out.target = about(0, {0, 0.2f, ahead < 0 ? -0.6f : -2.5f});
         out.angle = 44 * kPi / 180;
+        return true;
+    }
+    case kChaseShot: {
+        static constexpr float kEye[3][3] = {{0.7f, 1.55f, 6.4f}, {-0.7f, 1.55f, 6.4f}, {0.0f, 2.3f, 5.2f}};
+        if (pick >= 3) return false;
+        out.eye = about(0, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2]});
+        out.target = about(0, {0, 0.7f, -4});
+        out.angle = 46 * kPi / 180;
+        return true;
+    }
+    case kRoofShot:
+        // (over the driver's head, whatever the car's height)
+        if (pick >= 1) return false;
+        out.eye = about(0, {0, std::max(c.sizes.seat.y + 1.5f, 1.65f), std::min(c.sizes.seat.z, 0.6f)});
+        out.target = about(0, {0, 0.55f, -8});
+        out.angle = 50 * kPi / 180;
+        return true;
+    case kWheelShot: {
+        if (pick >= 2) return false;
+        const float side = pick == 0 ? in : lane, half = c.sizes.width * 0.5f;
+        out.eye = about(0, {side * (half + 0.5f), 0.8f, 1.5f});
+        out.target = about(0, {side * (half - 0.1f), 0.45f, -3});
+        out.angle = 50 * kPi / 180;
+        return true;
+    }
+    case kCraneShot: {
+        static constexpr float kEye[3][3] = {{2.4f, 6.6f, 9.0f}, {2.0f, 4.6f, -8.5f}, {1.5f, 4.2f, 8.0f}};
+        if (pick >= 3) return false;
+        out.eye = about(0, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2]});
+        out.target = about(0, {0, 0.2f, kEye[pick][2] > 0 ? -2.0f : 0.5f});
+        out.angle = 42 * kPi / 180;
+        return true;
+    }
+    case kLongShot: {
+        // A long lens by the box, opening as the car comes.
+        static constexpr float kEye[4][3] = {{5.2f, 1.7f, -9.5f}, {4.2f, 2.4f, -9.5f}, {6.2f, 2.0f, -8.0f}, {2.8f, 1.7f, -9.5f}};
+        if (pick >= 4 || !n.has_box) return false;
+        out.eye = about(1, {lane * kEye[pick][0], kEye[pick][1], kEye[pick][2]});
+        out.target = about(0, {0, 0.35f, 0});
+        out.angle = std::clamp(2 * std::atan(2.5f / std::max(render::length(out.target - out.eye), 1.0f)), 6 * kPi / 180, 42 * kPi / 180);
         return true;
     }
     case kArriveShot: {
@@ -700,16 +751,46 @@ bool PitScene::own_camera(Stop& c, float dt, OwnView& out) {
     };
     int shot = own_shot(c);
     c.own_time += dt;
+    if (c.stage == 1) {
+        // Each approach in its own way, never the last one's twice, and another after a few seconds of a long lane. By the car's
+        // place as it comes in, so that a race run again shows the same.
+        const float away = render::length(c.now.position - c.now.box);
+        const auto roll = [&](float v, u32 by) {
+            u32 h = 0;
+            std::memcpy(&h, &v, sizeof h);
+            h = (h ^ (h >> 15)) * by, h ^= h >> 13, h *= 0xC2B2AE35u;
+            return h ^ (h >> 16);
+        };
+        if (c.own_style < 0 || (c.own_time > 6.5f && away > 70 && shot == kLaneShot)) {
+            const int was = c.own_style < 0 ? c.last_style : c.own_style;
+            const u32 h = roll(c.now.position.x + c.now.position.z, 0x85EBCA6Bu);
+            c.own_style = was < 0 ? int(h % u32(kStyleCount)) : (was + 1 + int(h % u32(kStyleCount - 1))) % kStyleCount;
+            c.own_ride = (h >> 20) % 3 != 0;
+            if (const char* e = std::getenv("GT4R_PIT_APPROACH"); e && *e) c.own_style = std::clamp(std::atoi(e), 0, kStyleCount - 1), c.own_ride = true; // (a check's)
+        }
+        const int style = kStyles[c.own_style];
+        const bool rolling = render::dot(c.now.velocity, c.now.velocity) > 0.09f;
+        if (shot == kLaneShot) shot = style;
+        else if (rolling && style != kLaneShot && (c.own_ride || style == kLongShot)) shot = style;
+    } else if (c.own_style >= 0) {
+        c.last_style = c.own_style, c.own_style = -1;
+    }
     // Down a long lane another view every few seconds, and at once where a wall comes between.
-    const bool lane = shot == kLaneShot && c.own_shot == kLaneShot;
+    const bool lane = c.stage == 1 && shot != kArriveShot && shot == c.own_shot;
     bool cut = shot != c.own_shot;
-    if (!cut && c.own_pick >= 0) cut = !own_view(c, shot, c.own_pick, c.own_time, out) || (lane && (c.own_time > 5 || (c.own_time > 0.5f && !sees(out))));
+    if (!cut && c.own_pick >= 0) cut = !own_view(c, shot, c.own_pick, c.own_time, out) || (lane && ((shot == kLaneShot && c.own_time > 5) || (c.own_time > 0.5f && !aboard(shot) && !sees(out))));
     if (cut) {
         const int from = lane ? c.own_pick + 1 : 0, count = shot == kLaneShot ? 4 : 1;
         c.own_shot = shot, c.own_time = 0, c.own_pick = -1;
         for (int k = 0; k < 4 && c.own_pick < 0; ++k) {
             const int pick = count > 1 ? (from + k) % count : k;
-            if (own_view(c, shot, pick, 0, out) && sees(out)) c.own_pick = pick;
+            if (own_view(c, shot, pick, 0, out) && (aboard(shot) || sees(out))) c.own_pick = pick;
+        }
+        // (no such view here: from beside the car)
+        if (c.own_pick < 0 && c.stage == 1 && shot != kLaneShot && shot != kArriveShot) {
+            c.own_style = 0, c.own_shot = shot = kLaneShot;
+            for (int k = 0; k < 4 && c.own_pick < 0; ++k)
+                if (own_view(c, shot, k, 0, out) && sees(out)) c.own_pick = k;
         }
         ++c.shot.shot;
     }
@@ -864,7 +945,7 @@ bool PitScene::wheel_frame(const Stop& c, int k, int which, Mat4& out) const {
         const render::Vec3 h = c.parted_hub[k];
         at = c.parted * render::translate({h.x, h.y - kHub, h.z});
     } else {
-        at = render::translate(c.place) * render::rotate_y(c.heading) * render::translate({hub.x, 0, hub.z});
+        at = render::translate(c.from + (c.place - c.from) * eased(c.step_in)) * render::rotate_y(c.heading) * render::translate({hub.x, 0, hub.z});
     }
     const float half = c.sizes.tire_width[k / 2] * 0.5f;
     Mat4 node = render::translate({0, kHub, 0});
@@ -974,7 +1055,8 @@ void PitScene::add_hoses(std::vector<render::DrawItem>& items, const Stop& c, co
 void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel>& wheels, size_t car) {
     if (!active(car)) return;
     Stop& c = cars_[car];
-    const Mat4 root = render::translate(c.place) * render::rotate_y(c.heading);
+    const float in = eased(c.step_in);
+    const Mat4 root = render::translate(c.from + (c.place - c.from) * in) * render::rotate_y(c.heading);
     const int outfit = suits_.empty() ? 0 : std::max(outfits_[car], 0) + (light_kit_ ? kCrewOutfits : 0);
     const std::vector<std::unique_ptr<render::GpuModel>>* dress = outfit ? &dressed(outfit) : nullptr;
     std::array<render::Vec3, 4> guns;
@@ -982,7 +1064,7 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
     for (int k = 0; k < kMen; ++k) {
         const Man& m = c.men[size_t(k)];
         if (number(c, k) < 0 || m.idle) continue;
-        const Mat4 at = root * render::translate(m.pos) * render::rotate_y(m.heading) * render::scale({kScale, kScale, kScale});
+        const Mat4 at = root * render::translate(m.from + (m.pos - m.from) * in) * render::rotate_y(m.heading) * render::scale({kScale, kScale, kScale});
         const auto nodes = motions_[size_t(seq_[k].object)].nodes(pose_of(c, k), Mat4::identity());
         if (const auto it = nodes.find("gun"); k < 4 && it != nodes.end()) {
             const Mat4 g = at * it->second;

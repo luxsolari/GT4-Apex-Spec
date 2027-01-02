@@ -111,8 +111,9 @@ public:
     // The car's own wheels are off (the scene draws all of them).
     bool wheels_off(size_t car) const { return active(car) && cars_[car].stage == 3; }
     int stage(size_t car) const { return car < cars_.size() ? cars_[car].stage : 0; }
-    // Whether the car's crew is out: while the pit's camera is on it (0x3D25B0).
-    bool active(size_t car) const { return car < cars_.size() && cars_[car].stage > 0 && cars_[car].camera_number >= 5; }
+    // Whether the car's crew is out: while the pit's camera is on it (0x3D25B0); ours, whose views see the box from afar, from
+    // the car's coming onto the lane.
+    bool active(size_t car) const { return car < cars_.size() && cars_[car].stage > 0 && (cars_[car].camera_number >= 5 || (cars_[car].now.booms && cars_[car].stage < 5)); }
 
     // The pit's own camera for a car (the race's view gives way to it, 0x3FD620 -> CameraSys::CameraPitIn): from a second after
     // the car comes on the pit's stretch, down the lane, at the box and away from it (0x3D2788 -> 0x3CBCB0). As it was at the
@@ -133,6 +134,7 @@ public:
         float time = 0;
         render::Vec3 pos{0, 0, 0};
         float heading = 0;
+        render::Vec3 from{0, 0, 0};           // ours: where he stood until the car was in its box
         bool idle_next = false, idle = false; // +0x16C, +0x170: no work for him at this stop
         bool back = false;                    // ours: at a nut in trouble, his gun's turn run back
         bool done = false;                    // the tires' men: past their "tire_end"
@@ -150,6 +152,8 @@ private:
         render::Vec3 place{0, 0, 0};   // the crew's origin
         float heading = 0;
         std::array<Man, kMen> men;
+        render::Vec3 from{0, 0, 0};    // ours: the crew steps up to the car, 0 .. 1, from its places about the box
+        float step_in = 1;
         bool fuelled = false, was_refuelling = false;
         float spin[4] = {0, 0, 0, 0};
         render::Mat4 parted;           // the car's frame as it was when the work ended
@@ -167,6 +171,8 @@ private:
         int own_shot = -1, own_pick = 0;
         float own_time = 0, work_time = 0, trouble_time = 100;
         int trouble_wheel = -1;
+        int own_style = -1, last_style = -1; // how this approach is filmed, and the one before
+        bool own_ride = false;               // it stays with the car up to the box
         bool camera_set = false, camera_hidden = false; // (hidden: none of the entry's cameras sees the car)
         float cut_yaw = 0;             // the car's heading and place at the last cut
         render::Vec3 cut_at{0, 0, 0};

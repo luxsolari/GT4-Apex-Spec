@@ -51,8 +51,9 @@ class KeptStartGrid; // (sim/start_grid.h)
 // 3 their own choice of tires and fuel to start on, and of tires at a stop (sim/ai/start_strategy.h).
 // 4 pit stops that take a little more or less and go wrong at times (sim/ai/stop_work.h), and boxes closer together
 // (CourseLines::fit_pit_boxes); both outside online races only.
-inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1, kFuelRulesStrategy = 2, kFuelRulesTires = 3, kFuelRulesCrews = 4;
-inline constexpr u8 kFuelRulesCurrent = kFuelRulesCrews;
+// 5 a car brakes down to a walk before its box (Field::set_pit_box) and is turned to it as it is jacked up, there too.
+inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1, kFuelRulesStrategy = 2, kFuelRulesTires = 3, kFuelRulesCrews = 4, kFuelRulesSoftStop = 5;
+inline constexpr u8 kFuelRulesCurrent = kFuelRulesSoftStop;
 
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)

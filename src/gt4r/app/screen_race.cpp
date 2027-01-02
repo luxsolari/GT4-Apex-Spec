@@ -7248,7 +7248,7 @@ public:
             ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 255}); // (the monitor is the whole picture)
             RaceHud::fit_monitor(app.touch_control_bounds(), [&] { draw_monitor(ui); });
         }
-        if (pit_open_ && pit_ && hud_ && !results_shown() && !race_->replaying()) hud_->draw_movie(*pit_movie_, *pit_);
+        if (pit_open_ && setup_.hud && pit_ && hud_ && !results_shown() && !race_->replaying()) hud_->draw_movie(*pit_movie_, *pit_);
         if (!hidden && !paused_ && song_shown_ > 0) draw_song(app, ui, false);
         if (!paused_ && !export_setup_) draw_scrub(ui);
         if (!editor_ && !benchmark_ && !replay_paused_ && !scrubber_.picture_held()) {

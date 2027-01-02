@@ -1289,6 +1289,7 @@ void RaceWorld::build_simulation() {
                     pr.laps = setup_.laps;
                     pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
                     pr.strategy = pr.saving = setup_.fuel_rules >= sim::kFuelRulesStrategy;
+                    pr.soft_stop = own_pits() && setup_.fuel_rules >= sim::kFuelRulesSoftStop;
                     pr.crews = own_pits(), pr.force_mishap = setup_.force_mishap;
                     pr.own_tires = setup_.fuel_rules >= sim::kFuelRulesTires;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
@@ -2418,7 +2419,7 @@ void RaceWorld::step_pit_scene() {
         if (stage <= 0 || i >= setup_.entries.size()) continue;
         for (Impl::PitBox& b : m.pit_boxes) {
             if (b.point < 0 || b.point != pits_->car(i).box || b.light == 1) continue;
-            b.light = stage >= 5 ? 2 : 1, b.at_work = b.at_work || stage >= 2;
+            b.light = stage >= 5 ? 2 : 1, b.at_work = b.at_work || stage >= 2 || int(i) == m.pit_shown; // (the watched car's crew is out from the lane on)
             b.outfit = race::crew_outfit(setup_.entries[i].label, int(setup_.entries[i].paint));
         }
     }

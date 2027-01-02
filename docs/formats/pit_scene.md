@@ -172,12 +172,18 @@ Add `--keys "wait34,square,wait120"` to switch to Dive during the work. The crew
 - **Gantries and walls** (`gantry_fit`): tested against the course's scenery when a box is first drawn. A boom whose post would
   stand in a wall is carried by the wall (a longer beam, no post); bottles in a wall are left out.
   `gt4tool race <disc> pit-rigs all` measures every course with fields of 6 to 32 cars.
-- **The filming** (`PitScene::own_camera`), where there are gantries: the disc's places give way to views of ours. The lane: from
-  beside the car, ahead and behind in turn. The box: waiting for the car as it comes in. The work: a front wheel, the whole box
+- **The filming** (`PitScene::own_camera`), where there are gantries: the disc's places give way to views of ours. The lane: one
+  of six ways a stop, never the last one's twice: from beside the car (ahead and behind in turn), from behind, from its roof,
+  along its flank, from a crane, or through a long lens at its box. Picked by the car's place as it comes in, so a race run again
+  shows the same; another after 6.5 s of the first way in a long lane. The box: two times in three the view behind or aboard
+  stays with the car (the long lens always), else a cut 13 m before to one waiting there. `GT4R_PIT_APPROACH=0` .. `5` forces one. The work: a front wheel, the whole box
   from above, a rear wheel, then the filler and the whole box in turn while fuel still flows. Something gone wrong: that wheel,
   or the filler, a second long at least. The release: from 0x5A steps before the car is free, over the roof and ahead, so that
   the signal is seen to change (a pick of the disc's own, `pitcam_fuel_RL_seq`'s number 20). Away: from the box, the car driving
   off. Each view has several places; the first that sees the car past the scenery is taken, and where none does the disc's stands.
+- **The crew's coming out**: where there are gantries the watched car's crew and its hanging hoses are there from the car's coming
+  onto the lane. The disc's comes out with its camera at the box, which our views, seeing the box from afar, showed as a jump.
+  As the car stands the men step over to it in 0.9 s (`step_in`), not at once.
 - **The crew's pace and trouble** ([stops that vary](../specs/ai.md)): the four wheel men work at the crew's pace; at a stuck or
   crossed nut the man at that wheel goes back and forth over half a second of his work with the gun.
 - **The sign**: red with STOP and an arrow down, yellow with 1ST GEAR and an arrow up, each upright for the driver as the disc's.

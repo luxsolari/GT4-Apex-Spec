@@ -306,6 +306,11 @@ bool PitStops::in_stretch(size_t car, float lap) const {
 }
 
 void PitStops::tell_drivers(Field& field) const {
+    if (race_.soft_stop)
+        for (size_t i = 0; i < cars_.size(); ++i) {
+            const PitCar& c = cars_[i];
+            field.set_pit_box(i, field.kind(i) == 3 && c.hold == 0 && c.service ? int(c.box) : -1);
+        }
     if (traffic_)
         for (size_t i = 0; i < cars_.size(); ++i) {
             const PitCar& c = cars_[i];
@@ -478,7 +483,8 @@ void PitStops::after(const Session& session, Field& field) {
                 if (hooks_.place_in_box) hooks_.place_in_box(i, line_.box_heading(c.box));
                 break;
             case PitAction::Heading:
-                if (hooks_.face_box) hooks_.face_box(i, a.value);
+                // (ours: the hold turns it there by itself as it goes up, rules::attitude_hold)
+                if (hooks_.face_box && !race_.soft_stop) hooks_.face_box(i, a.value);
                 break;
             case PitAction::CountStop: count_stop(); break;
             case PitAction::Recount: // 0x35ADF0 checks the control source at the exit, after any driver change in the pits.

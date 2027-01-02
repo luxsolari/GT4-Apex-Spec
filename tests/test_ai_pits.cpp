@@ -293,12 +293,15 @@ static void full_field_pits(Disc* disc, const std::string& course, bool ours = f
         auto field = sim::ai::Field::open(*disc, course, *session, computer, pace);
         const sim::Program program = sim::Program::load(*disc);
         sim::ai::PitRace race;
-        race.pit_menu = false, race.crews = ours;
+        race.pit_menu = false, race.crews = ours, race.soft_stop = ours;
         sim::ai::PitStops pits(*field, program, kCars, sim::ai::session_pit_hooks(*session), race);
         std::vector<race::CarInput> in(kCars);
         for (int k = 0; k < sim::Session::kHoldSteps; ++k) field->hold(in), session->hold_once(in);
         std::vector<int> entered(kCars, -1), left(kCars, -1), reversed(kCars, 0), touching(kCars, 0);
         int touches = 0, at_entry = 0, shared = 0, back = 0;
+        std::vector<float> speed_before(kCars, 0), yaw_before(kCars, 0);
+        std::vector<int> held(kCars, 0);
+        float fastest_in = 0, sharpest = 0, askew = 0, widest = 0, crooked = 0; // at the box's point (m/s); while held, a step and at the end (rad)
         const bool trace = std::getenv("GT4R_PIT_TRACE") != nullptr;
         int step = 0;
         // Saved and resumed with the lane busy, the cars go on as they would have.
@@ -346,6 +349,14 @@ static void full_field_pits(Disc* disc, const std::string& course, bool ours = f
                 }
                 touching[i] = touch ? 30 : std::max(touching[i] - 1, 0);
                 if (in_pits && session->cars()[i].speed < -0.3f) ++reversed[i];
+                const float yaw = session->record(i).heading.host();
+                if (pits.car(i).hold > 0) {
+                    const auto& box = field->lines().line(sim::ai::CourseLines::kPitStop)[size_t(pits.car(i).box)];
+                    if (!held[i]) fastest_in = std::max(fastest_in, speed_before[i]), crooked = std::max(crooked, std::fabs(std::remainder(yaw - box.heading, 6.2831853f))), widest = std::max(widest, std::hypot(box.x - session->record(i).pos.x.host(), box.y - session->record(i).pos.y.host()));
+                    else sharpest = std::max(sharpest, std::fabs(std::remainder(yaw - yaw_before[i], 6.2831853f)));
+                    if (pits.car(i).hold == 0x285) askew = std::max(askew, std::fabs(std::remainder(yaw - box.heading, 6.2831853f)));
+                }
+                held[i] = pits.car(i).hold > 0, yaw_before[i] = yaw, speed_before[i] = session->cars()[i].speed;
                 if (pits.car(i).hold > 0)
                     for (size_t j = 0; j < i; ++j) shared += pits.car(j).hold > 0 && pits.car(j).box == pits.car(i).box;
             }
@@ -361,6 +372,9 @@ static void full_field_pits(Disc* disc, const std::string& course, bool ours = f
         std::printf("  %d boxes, %.1f m apart\n", field->lines().pit_boxes(), stop[4].dist - stop[3].dist);
         std::printf("  %s: %d of %zu served, %d back out by %.0f s, longest visit %.0f s; %d contacts (%d more turning off the track), %d steps reversing, %d steps sharing a box\n", course.c_str(), served, kCars, out,
                     step / 60.0, longest / 60.0, touches, at_entry, back, shared);
+        std::printf("  at the box at %.2f m/s, %.3f rad askew and %.2f m off at most, turned %.4f rad a step at most, %.4f off as the work begins\n", fastest_in, crooked, widest, sharpest, askew);
+        // (the program's own: 6.7 m/s to nothing, turned at once)
+        if (ours) CHECK(fastest_in < 1.5f && sharpest < 0.012f && askew < 0.01f);
         CHECK(resumed && served == int(kCars) && out == int(kCars));
         CHECK(field->lines().pit_boxes() == std::max(int(kCars / 2), ours ? 6 : 0));
         if (ours) CHECK(stop[4].dist - stop[3].dist < 13.0f);

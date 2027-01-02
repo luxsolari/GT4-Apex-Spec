@@ -776,6 +776,11 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
 - **Boxes closer together** (ours, `Pace::close_boxes`, from `sim::kFuelRulesCrews` on; older replays keep the above): 12, 10.5, 9
   or 7.75 m apart, the widest that fits, and for six cars and fewer too, with six boxes. Nearer the middle of the pits the lane
   is straight and the garages are there, so fewer gantries meet a wall. Not in an online race.
+- **Coming to the box** (ours, `PitRace::soft_stop`, `Field::brake_for_box`, from `sim::kFuelRulesSoftStop` on, not online): the
+  program's car passes its box at 24 km/h, stands the same step and is turned to the box's heading the next, which shows as a
+  jump. Ours brakes at 2.6 m/s2 down to 0.7 m/s at the box. Turning in past a car in the box before, it takes full lock in and
+  full lock back over the last 10.5 m. The rest (0.3 rad at most in the tests) is turned by the start hold as the car is jacked up
+  (`rules::attitude_hold`, 0.52 rad/s), done before the work begins.
 - **Stops that vary** (ours, `sim/ai/stop_work.*`, the same rules; player's and computer's cars alike, not online): each stop's
   work runs up to 9 % faster or slower than the program's. About one in seven with tires and fuel has trouble: a wheel nut stuck
   (1 to 4.5 s) or crossed (1 to 5.5 s), no fuel through the hose (1 to 4 s), or the car held in the box (0.6 to 2.5 s), short ones

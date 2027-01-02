@@ -1,5 +1,16 @@
 # Journal
 
+## 2027-01-02 — Pit stops: no jump at the box, the crew out from the start, approaches filmed six ways
+
+- Asked for after a playtest at Monaco: a better or varying approach camera (a chase view, an onboard one), no crew and gantry popping in just before the box, no jump just after the stop.
+- Found, the pop-in: the crew was drawn only with the disc's camera at the box; our views see the box from afar. Now drawn from the car's coming onto the lane (`PitScene::active`).
+- Found, the jump, four things at once: the program stops the car dead from 24 km/h, turns it to the box's heading in one step (up to 33 degrees past an occupied box), and there the men changed places and the coiled hoses vanished. Now the car brakes to 0.7 m/s, steers itself straight, the rest is turned while it is jacked up, and the men step over in 0.9 s. Under a new rules number (`kFuelRulesSoftStop`), so older replays run as they did; not online.
+- Filming: six ways down the lane, one a stop, never the last one's twice (`docs/formats/pit_scene.md`, "Ours").
+- Failures on the way: straightening alone left the cars standing in the lane, and 20-car fields jammed at Monaco and Trial Mountain; turning in by the box's axis from 18 m off ran a car into the wall at Hong Kong, where the lane bends (now from 10.5 m); the waiting crew hid the car when the cut to the box came at 30 m (now 13).
+- Verified: 20 and 6 cars sent in together at Deep Forest, Monaco, Hong Kong, Trial Mountain and Tsukuba: all served, no contact in the lane, no reversing, 0.84 m/s at most at the box. `full_field_pits` checks that speed, the turn a step and the heading as the work begins. Stills of whole approaches at Monaco (each way once), Deep Forest and Hong Kong. All suites: 741 run without a disc (13 failed checks), 1240 with the Spec II disc (22): the four tests known before.
+- Open: nothing driven by hand and no stop seen moving. At Hong Kong the man at a wheel covers part of the car for about half a second after the cut. At Deep Forest a car turning in past another stands up to 2.5 m from its box's middle (1.9 before). B-spec, split screen and replays not watched.
+- Files: `src/gt4r/race/pit_scene.*`, `src/gt4r/sim/ai/{drivers,pit_stops}.*`, `src/gt4r/sim/session.h`, `src/gt4r/app/{race_world,screen_race}.cpp`, `tests/test_ai_pits.cpp`.
+
 ## 2027-01-02 — Pit stops: closer boxes, new filming, a live clock, stops that go wrong
 
 - Asked for: the gantries checked on the other circuits, better camera angles through the whole pit sequence, a live pit stop timer, small variations and mishaps, and the boxes closer together.

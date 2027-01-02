@@ -40,6 +40,7 @@ struct Field::Driver {
     int save_speed = 100, save_throttle = 100; // Field::set_saving
     bool pit_traffic = false;                  // Field::set_pit_traffic
     float pit_at = 0, pit_at_speed = 0;
+    int pit_box = -1;                        // Field::set_pit_box
     int pace_percent() const { return save_speed == 100 ? profile.speed : profile.speed * save_speed / 100; }
 
     size_t car = 0;
@@ -1258,12 +1259,50 @@ void Field::set_pit_traffic(size_t car, bool minds, float at, float speed) {
     drivers_[car]->pit_traffic = minds, drivers_[car]->pit_at = at, drivers_[car]->pit_at_speed = speed;
 }
 
+void Field::set_pit_box(size_t car, int box) {
+    if (car < drivers_.size() && drivers_[car]) drivers_[car]->pit_box = box;
+}
+
 float Field::pit_distance(size_t car) const {
     const float lap = lines_.lap(), s = course_s(car).host();
     return s < lap * 0.5f ? s + lap : s;
 }
 
 bool Field::stands(size_t car) const { return std::fabs(session_->record(car).speed.host()) < 0.3f; }
+
+// The program's car passes its box at 24 km/h and is stopped dead there. Ours is down to a walk by then.
+void Field::brake_for_box(Driver& d) {
+    const std::vector<LinePoint>& stop = lines_.line(CourseLines::kPitStop);
+    if (d.pit_box < 0 || size_t(d.pit_box) >= stop.size() || d.kind != 3) return;
+    const LinePoint& box = stop[size_t(d.pit_box)];
+    constexpr float kBrake = 2.6f, kWalk = 0.7f; // m/s2, m/s
+    const float gap = box.dist - pit_distance(d.car), v = session_->record(d.car).speed.host();
+    if (gap < 0 || gap > 20.0f) return;
+    // With a car in the box before it turns in late, and the program's driver would stop askew and short of the box: full lock
+    // in, then full lock back.
+    constexpr float kTightest = 0.16f, kLock = 0.6f; // 1/m, rad
+    const ex::Car& c = session_->record(d.car);
+    const float off = std::remainder(box.heading - c.heading.host(), 6.2831853f);
+    const float aside = -(box.x - c.pos.x.host()) * std::cos(box.heading) - (box.y - c.pos.y.host()) * std::sin(box.heading); // (+ the box to the left)
+    const float back = off / std::max(gap - v * 0.2f, 0.4f); // (the wheels take a moment to come round)
+    float bend = 0;
+    const bool enough = std::fabs(aside) * kTightest <= 1 - std::cos(off) + std::fabs(std::sin(off)) * v * 0.2f * kTightest; // (turning back from here brings it in line)
+    if (std::fabs(off) > 0.02f && (std::fabs(back) > kTightest || (std::fabs(off) > 0.1f && (off < 0) == (aside > 0) && enough)))
+        bend = std::copysign(std::max(std::fabs(back), kTightest), off);
+    else if (std::fabs(aside) > 0.5f && std::fabs(aside) > gap * 0.35f && !enough && std::fabs(off) < 0.9f)
+        bend = std::copysign(0.2f, aside);
+    // (further off the lane may still bend, and the box's own axis runs into the wall)
+    if (bend != 0 && gap < 10.5f) d.steer = c.steer_cmd, steer_to(d, F(std::clamp(std::atan(c.p.wheelbase.host() * bend), -kLock, kLock))); // (from where the wheels are, not the decision's)
+    const float allowed = std::sqrt(kWalk * kWalk + 2 * kBrake * gap);
+    if (v > allowed) {
+        d.throttle = F(), d.reverse = false;
+        d.brake = F(std::clamp(0.22f + (v - allowed) * 0.8f, 0.0f, 1.0f));
+    } else if (v > allowed - 0.6f && v > kWalk) {
+        d.throttle = F(); // (rolling on to where it brakes)
+    } else if (kOne * F(0.3f) < d.throttle) {
+        d.throttle = F(0.3f);
+    }
+}
 
 // Ours, after the decision: a car on the pit lane follows the one ahead along it, however the lane bends; any car in the pits
 // slows for what stands or drives in front of its nose.
@@ -2195,7 +2234,7 @@ void Field::decide_car(size_t car, race::CarInput& in) {
     {
         const ex::Car& c = session_->record(d.car);
         if ((d.control != 0 || d.kind != 0) && c.race_hold == 0 && (c.hold != 0 || d.kind == 8)) idle(d);
-        else decide(d), mind_pit_traffic(d);
+        else decide(d), brake_for_box(d), mind_pit_traffic(d);
     }
     // The outputs into the controls (0x464F38): the throttle pedal slews to the wanted throttle by the step in the arcs.
     const ex::Car& c = session_->record(d.car);

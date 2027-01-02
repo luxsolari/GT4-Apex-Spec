@@ -273,6 +273,8 @@ public:
     // with its own box, do not), and passes the course distance `at` (0: none) at no more than `speed` m/s (PitStops: where a
     // car waits for a box, or turns in to one).
     void set_pit_traffic(size_t car, bool minds, float at = 0, float speed = 0);
+    // Ours: brakes down to a walk before `box` of the stop line (-1: none), and comes into it straight.
+    void set_pit_box(size_t car, int box);
     // The course distance over the line in one count: the first half of the lap past the last.
     float pit_distance(size_t car) const;
     bool stands(size_t car) const; // it is not moving
@@ -480,6 +482,7 @@ private:
     void blip(Driver& d, u32 count);
     gt3r::ee::F pedal(const Driver& d) const;
     void mind_pit_traffic(Driver& d);
+    void brake_for_box(Driver& d);
     void clear(Driver& d, const gt3r::sim::exact::Car& c);
     void idle(Driver& d);
     void stop(Driver& d, gt3r::ee::F steer);
