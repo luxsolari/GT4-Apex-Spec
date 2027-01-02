@@ -129,6 +129,9 @@ public:
     // (0x3D28A0 -> 0x377A60): one of five at random, 0 (in the car) where the car has no such place; -1 none now.
     int leaving_view(size_t car) const { return car < cars_.size() ? cars_[car].leaving_view : -1; }
 
+    // How much of a car its crew hides from an eye, 0 .. 1 (for checks).
+    float hidden_by_crew(size_t car, const render::Vec3& eye) const { return behind_crew(cars_[car], eye, cars_[car].now.position); }
+
     // A crew member of a car as it stands (for checks).
     struct Man {
         float time = 0;
@@ -217,6 +220,7 @@ private:
     int own_shot(const Stop& c) const;
     bool own_view(const Stop& c, int shot, int pick, float time, OwnView& out) const;
     bool own_camera(Stop& c, float dt, OwnView& out);
+    float behind_crew(const Stop& c, const render::Vec3& eye, const render::Vec3& car) const;
     bool camera_point(const Stop& c, int kind, const render::Vec3& v, bool direction, render::Vec3& out) const;
     menu::SkeletonMotion::Pose pose_of(const Stop& c, int k) const;
 

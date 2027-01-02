@@ -781,6 +781,11 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
   jump. Ours brakes at 2.6 m/s2 down to 0.7 m/s at the box. Turning in past a car in the box before, it takes full lock in and
   full lock back over the last 10.5 m. The rest (0.3 rad at most in the tests) is turned by the start hold as the car is jacked up
   (`rules::attitude_hold`, 0.52 rad/s), done before the work begins.
+- **Parking** (ours, `PitRace::parking`, from `sim::kFuelRulesParking` on, not online; replaces the turning in above, which began
+  9 m before the box at 6 m/s and ended up to 2.5 m beside it): a car slows to 5 m/s by 15 m before its box, from the lane on, and
+  steers there by two equal arcs that end on the box's axis, worked out anew each step (`parking_bend`). Past a car in the box
+  before it turns in from 2 m behind that one's middle, a lane's width beside it. 0.20 m from the middle at most in the tests. A
+  car is let go only once nobody is passing to a box further on, nor just let go behind it (`PitStops::lane_clear`).
 - **Stops that vary** (ours, `sim/ai/stop_work.*`, the same rules; player's and computer's cars alike, not online): each stop's
   work runs up to 9 % faster or slower than the program's. About one in seven with tires and fuel has trouble: a wheel nut stuck
   (1 to 4.5 s) or crossed (1 to 5.5 s), no fuel through the hose (1 to 4 s), or the car held in the box (0.6 to 2.5 s), short ones

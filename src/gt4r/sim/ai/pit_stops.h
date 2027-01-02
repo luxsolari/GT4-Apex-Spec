@@ -99,6 +99,7 @@ struct PitRace {
     // program's own rule. `saving`: one may lift off to save fuel and tires where that spares it a stop.
     bool strategy = false, saving = false;
     bool soft_stop = false; // from kFuelRulesSoftStop on: braked down to the box, turned to it while jacked up
+    bool parking = false;   // from kFuelRulesParking on, with soft_stop: the way into the box planned to end at its middle
     bool crews = false; // from kFuelRulesCrews on: stops vary and go wrong (stop_work.h)
     Mishap force_mishap = Mishap::None; // (a check's: at every stop)
     bool own_tires = false; // from kFuelRulesTires on: they choose the tires a stop fits

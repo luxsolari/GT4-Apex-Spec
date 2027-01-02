@@ -1290,6 +1290,7 @@ void RaceWorld::build_simulation() {
                     pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
                     pr.strategy = pr.saving = setup_.fuel_rules >= sim::kFuelRulesStrategy;
                     pr.soft_stop = own_pits() && setup_.fuel_rules >= sim::kFuelRulesSoftStop;
+                    pr.parking = own_pits() && setup_.fuel_rules >= sim::kFuelRulesParking;
                     pr.crews = own_pits(), pr.force_mishap = setup_.force_mishap;
                     pr.own_tires = setup_.fuel_rules >= sim::kFuelRulesTires;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)

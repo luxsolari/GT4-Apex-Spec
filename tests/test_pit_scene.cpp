@@ -365,6 +365,45 @@ TEST(pit_scene_camera_scenery_disc) {
 }
 
 // The crews' outfits (race/crew_outfits.h): the cloth takes its colors, the shine's weight and what is not cloth stay.
+// Ours: the view of a car turning into its box is one its waiting crew leaves clear.
+TEST(pit_scene_camera_crew_disc) {
+    using race::PitScene;
+    using gt3r::render::Vec3;
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        const gt3r::Volume::Entry* e = disc->volume().find("pit/pit_001");
+        if (!e) continue; // (Prologue, PAL)
+        for (const int side : {-1, 1})
+            for (const u16 flags : {u16(0), u16(0x10)})
+                for (int from = 0; from < 6; ++from) {
+                    PitScene scene(nullptr, disc->volume().read(*e));
+                    PitScene::CarSizes s;
+                    s.filler = {0.85f, 0.684f, 1.832f}, s.filler_axis = {-1, 0, 0}, s.known = true, s.flags = flags;
+                    scene.set_car(0, s);
+                    PitScene::Car c;
+                    c.has_box = c.booms = true, c.side = side, c.body = gt3r::render::Mat4::identity();
+                    c.hub[0] = {-0.762f, 0.02f, -1.332f}, c.hub[1] = {0.762f, 0.02f, -1.332f};
+                    c.hub[2] = {-0.767f, 0.02f, 1.332f}, c.hub[3] = {0.767f, 0.02f, 1.332f};
+                    c.stage = 1, c.kind = 3, c.service = 0x1C0;
+                    float hidden = 0, most = 0;
+                    int shown = 0;
+                    for (int i = 0; i < 600; ++i) {
+                        const float away = std::max(40.0f + float(from) * 3 - float(i) * 0.1f, 0.0f), t = std::clamp((away - 2) / 11, 0.0f, 1.0f);
+                        c.position = {-float(side) * 5 * t * t * (3 - 2 * t), 0.15f, away};
+                        c.velocity = {0, 0, away > 0 ? -6.0f : 0.0f};
+                        c.body.m[12] = c.position.x, c.body.m[13] = c.position.y, c.body.m[14] = c.position.z;
+                        scene.step({&c, 1}, 0, 1 / 60.0f, {});
+                        PitScene::CameraShot shot;
+                        if (away > 12 || !scene.camera(0, shot)) continue;
+                        const float h = scene.hidden_by_crew(0, shot.eye);
+                        hidden += h, most = std::max(most, h), ++shown;
+                    }
+                    std::printf("  garages %+d, flags %02X, way %d: %.3f hidden, %.2f at most, %d steps\n", side, flags, from, hidden / float(std::max(shown, 1)), most, shown);
+                    CHECK(shown > 100 && hidden / float(shown) < 0.12f);
+                }
+    }
+}
+
 TEST(crew_outfit_colors) {
     gt3r::scene::Texture t;
     t.width = t.height = 256;

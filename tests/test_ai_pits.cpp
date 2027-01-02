@@ -281,24 +281,24 @@ TEST(ai_pits_big_field_boxes) {
 // A field larger than the lane's boxes sent in on one lap: every car gets its service, no two cars share a box, and none runs
 // into another on the way in, standing or on the way out.
 // `ours`: the boxes closer together and stops that vary, in a field of `kCars` (sim::kFuelRulesCrews).
-static void full_field_pits(Disc* disc, const std::string& course, bool ours = false, size_t kCars = 20) {
+static void full_field_pits(Disc* disc, const std::string& course, bool ours = false, size_t kCars = 20, const char* only = nullptr) {
     {
         sim::ai::Pace pace;
         pace.close_boxes = ours;
         const std::vector<std::string> kinds{"lancer_evo8_gsr_03", "nsx_r_02", "ka_01", "s500_63"};
         std::vector<std::string> labels;
         std::vector<size_t> computer;
-        for (size_t i = 0; i < kCars; ++i) labels.push_back(kinds[i % 2]), computer.push_back(i);
+        for (size_t i = 0; i < kCars; ++i) labels.push_back(only ? only : kinds[i % 2]), computer.push_back(i);
         auto session = sim::Session::open(*disc, course, labels);
         auto field = sim::ai::Field::open(*disc, course, *session, computer, pace);
         const sim::Program program = sim::Program::load(*disc);
         sim::ai::PitRace race;
-        race.pit_menu = false, race.crews = ours, race.soft_stop = ours;
+        race.pit_menu = false, race.crews = ours, race.soft_stop = race.parking = ours;
         sim::ai::PitStops pits(*field, program, kCars, sim::ai::session_pit_hooks(*session), race);
         std::vector<race::CarInput> in(kCars);
         for (int k = 0; k < sim::Session::kHoldSteps; ++k) field->hold(in), session->hold_once(in);
         std::vector<int> entered(kCars, -1), left(kCars, -1), reversed(kCars, 0), touching(kCars, 0);
-        int touches = 0, at_entry = 0, shared = 0, back = 0;
+        int touches = 0, at_entry = 0, merging = 0, shared = 0, back = 0;
         std::vector<float> speed_before(kCars, 0), yaw_before(kCars, 0);
         std::vector<int> held(kCars, 0);
         float fastest_in = 0, sharpest = 0, askew = 0, widest = 0, crooked = 0; // at the box's point (m/s); while held, a step and at the end (rad)
@@ -340,7 +340,14 @@ static void full_field_pits(Disc* disc, const std::string& course, bool ours = f
                 const auto& body = session->body(i);
                 const bool touch = in_pits && body.car_hit != 0;
                 if (touch && !touching[i]) {
-                    ++(pits.in_stretch(i, field->lines().lap()) ? touches : at_entry); // (still at the race's speed there, off its line)
+                    // (one leaving beside a car of the race, nobody of the lane near: joining the track)
+                    bool race_near = false, lane_near = false;
+                    for (size_t j = 0; j < kCars; ++j) {
+                        const auto &a = session->record(i).pos, &b = session->record(j).pos;
+                        if (j != i && std::hypot(a.x.host() - b.x.host(), a.y.host() - b.y.host()) < 7.0f) (field->kind(j) >= 2 && field->kind(j) <= 4 ? lane_near : race_near) = true;
+                    }
+                    if (kind == 4 && race_near && !lane_near) ++merging;
+                    else ++(pits.in_stretch(i, field->lines().lap()) ? touches : at_entry); // (still at the race's speed there, off its line)
                     if (trace)
                         std::printf("    %6.2f s car %zu kind %d box %d at %.1f (%.1f km/h) touches car %d kind %d box %d at %.1f hold %d\n", step / 60.0, i, kind, int(pits.car(i).box),
                                     session->cars()[i].course_v, session->cars()[i].speed * 3.6, int(body.other), body.other >= 0 ? field->kind(size_t(body.other)) : -1,
@@ -370,11 +377,11 @@ static void full_field_pits(Disc* disc, const std::string& course, bool ours = f
         }
         const auto& stop = field->lines().line(sim::ai::CourseLines::kPitStop);
         std::printf("  %d boxes, %.1f m apart\n", field->lines().pit_boxes(), stop[4].dist - stop[3].dist);
-        std::printf("  %s: %d of %zu served, %d back out by %.0f s, longest visit %.0f s; %d contacts (%d more turning off the track), %d steps reversing, %d steps sharing a box\n", course.c_str(), served, kCars, out,
-                    step / 60.0, longest / 60.0, touches, at_entry, back, shared);
+        std::printf("  %s: %d of %zu served, %d back out by %.0f s, longest visit %.0f s; %d contacts (%d more turning off the track, %d joining it), %d steps reversing, %d steps sharing a box\n", course.c_str(), served, kCars, out,
+                    step / 60.0, longest / 60.0, touches, at_entry, merging, back, shared);
         std::printf("  at the box at %.2f m/s, %.3f rad askew and %.2f m off at most, turned %.4f rad a step at most, %.4f off as the work begins\n", fastest_in, crooked, widest, sharpest, askew);
         // (the program's own: 6.7 m/s to nothing, turned at once)
-        if (ours) CHECK(fastest_in < 1.5f && sharpest < 0.012f && askew < 0.01f);
+        if (ours) CHECK(fastest_in < 1.5f && sharpest < 0.012f && askew < 0.01f && widest < 0.5f);
         CHECK(resumed && served == int(kCars) && out == int(kCars));
         CHECK(field->lines().pit_boxes() == std::max(int(kCars / 2), ours ? 6 : 0));
         if (ours) CHECK(stop[4].dist - stop[3].dist < 13.0f);
@@ -411,6 +418,19 @@ TEST(ai_pits_close_boxes_six_disc) {
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const char* course = std::getenv("GT4R_PIT_COURSE");
     full_field_pits(disc, course ? course : "deepforest", true, 6);
+}
+
+// Other sizes of car, and one alone, which comes down the lane at its full speed.
+TEST(ai_pits_close_boxes_cars_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const char* course = std::getenv("GT4R_PIT_COURSE");
+    for (const char* car : {"civic_1500_25i_3d_83", "ram_1500_hemi_4cab_04", "s500_63"}) {
+        std::printf("  %s\n", car);
+        full_field_pits(disc, course ? course : "deepforest", true, 1, car);
+        full_field_pits(disc, course ? course : "deepforest", true, 6, car);
+    }
 }
 
 // Half as many boxes as cars on every circuit whose lane has room for them, apart from each other and clear of the lane.

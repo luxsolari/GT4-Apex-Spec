@@ -166,6 +166,8 @@ F PitStops::joins(size_t car, const Field& field) const {
     const F usual = PitInputs{}.join;
     const int box = cars_[car].box;
     if (!traffic_ || box <= kLast || !box_taken(car, box - 1, field)) return usual;
+    // (a lane's width beside that car it is well clear of it turning in from just behind it)
+    if (race_.parking) return F(std::clamp((line_.box_dist(box) - line_.box_dist(box - 1)).host() + 2.0f, 9.0f, usual.host()));
     const float past = (line_.box_dist(box) - line_.box_dist(box - 1)).host() - 4.0f; // (its nose at the other car's)
     return past < usual.host() ? F(std::max(past, 9.0f)) : usual;
 }
@@ -199,6 +201,10 @@ bool PitStops::lane_clear(size_t car, const Field& field) const {
         const float behind = own - field.pit_distance(j);
         // One at the boxes just ahead, turning in or about to leave, goes first; then one that has just left.
         if (field.kind(j) != 2 && behind < 0 && behind > -18.0f && cars_[j].hold <= 2) return false;
+        // (one on its way past this box to its own, which it starts for early, or just let go from one before)
+        if (race_.parking && field.kind(j) == 3 && cars_[j].hold == 0 && cars_[j].box >= 0 && behind > -8.0f && behind < 60.0f &&
+            (cars_[j].box > cars_[car].box || field.pit_distance(j) > line_.box_dist(cars_[j].box).host() - 0.2f))
+            return false;
         if (field.kind(j) == 3) continue;
         // (one that left its box and stands behind this one waits for it in turn)
         if (field.kind(j) == 4 && behind > 0 && cars_[j].box >= 0 && field.pit_distance(j) > line_.box_dist(cars_[j].box).host() + 2.0f && field.stands(j)) continue;
@@ -309,7 +315,7 @@ void PitStops::tell_drivers(Field& field) const {
     if (race_.soft_stop)
         for (size_t i = 0; i < cars_.size(); ++i) {
             const PitCar& c = cars_[i];
-            field.set_pit_box(i, field.kind(i) == 3 && c.hold == 0 && c.service ? int(c.box) : -1);
+            field.set_pit_box(i, (field.kind(i) == 3 || (race_.parking && field.kind(i) == 2)) && c.hold == 0 && c.service ? int(c.box) : -1, race_.parking);
         }
     if (traffic_)
         for (size_t i = 0; i < cars_.size(); ++i) {
@@ -320,7 +326,7 @@ void PitStops::tell_drivers(Field& field) const {
             }
             const F join = joins(i, field); // (slow enough to turn in where there is less room for it)
             const bool late = join < PitInputs{}.join && c.service;
-            field.set_pit_traffic(i, true, late ? (line_.box_dist(c.box) - join).host() : 0.0f, 6.0f);
+            field.set_pit_traffic(i, true, late ? (line_.box_dist(c.box) - join).host() : 0.0f, race_.parking ? 5.0f : 6.0f);
         }
     if (!race_.strategy) return;
     for (size_t i = 0; i < cars_.size(); ++i) {

@@ -176,7 +176,7 @@ Add `--keys "wait34,square,wait120"` to switch to Dive during the work. The crew
   of six ways a stop, never the last one's twice: from beside the car (ahead and behind in turn), from behind, from its roof,
   along its flank, from a crane, or through a long lens at its box. Picked by the car's place as it comes in, so a race run again
   shows the same; another after 6.5 s of the first way in a long lane. The box: two times in three the view behind or aboard
-  stays with the car (the long lens always), else a cut 13 m before to one waiting there. `GT4R_PIT_APPROACH=0` .. `5` forces one. The work: a front wheel, the whole box
+  stays with the car (the long lens until a man stands before the car), else a cut 13 m before to one waiting there: of eight places the first the crew leaves clear while the car rolls in, or the clearest (`behind_crew`). `GT4R_PIT_APPROACH=0` .. `5` forces one. The work: a front wheel, the whole box
   from above, a rear wheel, then the filler and the whole box in turn while fuel still flows. Something gone wrong: that wheel,
   or the filler, a second long at least. The release: from 0x5A steps before the car is free, over the roof and ahead, so that
   the signal is seen to change (a pick of the disc's own, `pitcam_fuel_RL_seq`'s number 20). Away: from the box, the car driving

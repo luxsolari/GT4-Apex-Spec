@@ -41,6 +41,7 @@ struct Field::Driver {
     bool pit_traffic = false;                  // Field::set_pit_traffic
     float pit_at = 0, pit_at_speed = 0;
     int pit_box = -1;                        // Field::set_pit_box
+    bool pit_planned = false;
     int pace_percent() const { return save_speed == 100 ? profile.speed : profile.speed * save_speed / 100; }
 
     size_t car = 0;
@@ -1259,8 +1260,8 @@ void Field::set_pit_traffic(size_t car, bool minds, float at, float speed) {
     drivers_[car]->pit_traffic = minds, drivers_[car]->pit_at = at, drivers_[car]->pit_at_speed = speed;
 }
 
-void Field::set_pit_box(size_t car, int box) {
-    if (car < drivers_.size() && drivers_[car]) drivers_[car]->pit_box = box;
+void Field::set_pit_box(size_t car, int box, bool planned) {
+    if (car < drivers_.size() && drivers_[car]) drivers_[car]->pit_box = box, drivers_[car]->pit_planned = planned;
 }
 
 float Field::pit_distance(size_t car) const {
@@ -1270,14 +1271,57 @@ float Field::pit_distance(size_t car) const {
 
 bool Field::stands(size_t car) const { return std::fabs(session_->record(car).speed.host()) < 0.3f; }
 
+namespace {
+// The bend (1/m, + toward the box's line) for a car `aside` metres off a line and turned `yaw` toward it, to be on it and along
+// it `ahead` metres on: one arc toward it, then the same back.
+float parking_bend(float aside, float yaw, float ahead) {
+    constexpr float kMost = 0.27f, kNear = 0.2f;
+    const float g = std::max(ahead, 0.3f), straight = std::clamp(std::sin(yaw) / g, -kMost, kMost);
+    const float back = g * std::tan(yaw * 0.5f); // (how far it still comes over turning straight from here)
+    if (yaw > 0 && aside < back) return -std::clamp((1 - std::cos(yaw)) / std::max(aside, 0.05f), std::fabs(straight), kMost);
+    if (aside - back < kNear) return -straight;
+    float lo = std::max(yaw, 0.0f), hi = 1.4f;
+    for (int i = 0; i < 16; ++i) { // (the heading between the arcs)
+        const float mid = (lo + hi) * 0.5f;
+        (aside * (2 * std::sin(mid) - std::sin(yaw)) > g * (1 + std::cos(yaw) - 2 * std::cos(mid)) ? lo : hi) = mid;
+    }
+    const float bend = (2 * std::sin(lo) - std::sin(yaw)) / g;
+    return bend > kMost * 1.3f && yaw > 0.1f ? -straight : std::clamp(bend, 0.0f, kMost); // (no room left for it)
+}
+} // namespace
+
 // The program's car passes its box at 24 km/h and is stopped dead there. Ours is down to a walk by then.
 void Field::brake_for_box(Driver& d) {
     const std::vector<LinePoint>& stop = lines_.line(CourseLines::kPitStop);
-    if (d.pit_box < 0 || size_t(d.pit_box) >= stop.size() || d.kind != 3) return;
+    if (d.pit_box < 0 || size_t(d.pit_box) >= stop.size() || (d.kind != 3 && !(d.pit_planned && d.kind == 2))) return;
     const LinePoint& box = stop[size_t(d.pit_box)];
     constexpr float kBrake = 2.6f, kWalk = 0.7f; // m/s2, m/s
     const float gap = box.dist - pit_distance(d.car), v = session_->record(d.car).speed.host();
-    if (gap < 0 || gap > 20.0f) return;
+    if (d.pit_planned && gap > 15.0f) {
+        // (to where the way in is planned at the speed for it, from the lane's or a lone car's faster one)
+        const float allowed = std::sqrt(5.0f * 5.0f + 2 * 3.0f * (gap - 15.0f));
+        if (v > allowed) d.throttle = F(), d.reverse = false, d.brake = F(std::clamp(0.25f + (v - allowed) * 0.5f, 0.0f, 1.0f));
+        else if (v > allowed - 0.5f) d.throttle = F();
+        return;
+    }
+    if (gap < 0 || gap > 20.0f || d.kind != 3) return;
+    if (d.pit_planned) {
+        constexpr float kFrom = 15.0f, kGrip = 4.0f, kLag = 0.22f; // m, m/s2, and the seconds the wheels take to come round
+        const ex::Car& c = session_->record(d.car);
+        const float dx = box.x - c.pos.x.host(), dy = box.y - c.pos.y.host(), sn = std::sin(box.heading), cs = std::cos(box.heading);
+        const float aside = -dx * cs - dy * sn, along = std::fabs(dx * sn - dy * cs), toward = aside < 0 ? -1.0f : 1.0f;
+        float allowed = std::sqrt(kWalk * kWalk + 2 * kBrake * gap);
+        if (along < kFrom) {
+            const float yaw = std::remainder(c.heading.host() - box.heading, 6.2831853f) * toward;
+            const float bend = parking_bend(std::fabs(aside), yaw, along - v * kLag);
+            d.steer = c.steer_cmd, steer_to(d, F(std::clamp(std::atan(c.p.wheelbase.host() * bend * toward), -0.6f, 0.6f)));
+            allowed = std::min(allowed, std::sqrt(kGrip / std::max(std::fabs(bend), 0.05f)));
+        }
+        if (v > allowed) d.throttle = F(), d.reverse = false, d.brake = F(std::clamp(0.22f + (v - allowed) * 0.8f, 0.0f, 1.0f));
+        else if (v > allowed - 0.6f && v > kWalk) d.throttle = F();
+        else if (kOne * F(0.3f) < d.throttle) d.throttle = F(0.3f);
+        return;
+    }
     // With a car in the box before it turns in late, and the program's driver would stop askew and short of the box: full lock
     // in, then full lock back.
     constexpr float kTightest = 0.16f, kLock = 0.6f; // 1/m, rad

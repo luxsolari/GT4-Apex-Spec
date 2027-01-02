@@ -1,5 +1,28 @@
 # Journal
 
+## 2027-01-02 — Pit stops: the crew out of the picture's way, cars in the middle of their box
+
+- Asked for: the two things left open below, the crew covering the car after the cut to the box (Hong Kong) and cars standing off their box's middle (Deep Forest).
+- Found, the camera: not Hong Kong alone. Our view at the box was tested against the scenery, never the crew; measured, the men hid nearly half of the car for the first two seconds at all five circuits. Now `PitScene::behind_crew` weighs each view over the way in, and the first clear one is taken (eight views, the first one tried changes with the approach's way). The long lens cuts away once a man stands before the car. Two views from above were tried and dropped: the gantry's beam crossed the car.
+- Found, the parking: the miss was all sideways, and not from the occupied box as first thought: turning in began 9 m before the box at 21 km/h, too tight for the 6 m across. Now from 14 m, at 18 km/h, by two planned arcs (`parking_bend`). Under a new rules number (`kFuelRulesParking`), so replays made with the one below run as they did; not online.
+- Found on the way: a car alone in the lane came to its turn at 72 km/h and swung over the box's line, seen in the game only, since the tests had no lone car. Two cars could be let go into each other: one passing to a box further on, and one just let go behind, were not looked at (`lane_clear`).
+- Verified: 20 and 6 cars, and a Civic, a Dodge RAM and a Honda S500 alone and as six, at Deep Forest, Monaco, Hong Kong, Trial Mountain and Tsukuba: all served, no contact in the lane, no reversing, 0.20 m from the middle at most (2.5 before). The crew hides none of a lone Civic in the game at all five. Stills of whole arrivals at Deep Forest and Hong Kong. New tests `ai_pits_close_boxes_cars`, `pit_scene_camera_crew`; `full_field_pits` checks the distance from the middle. All suites: 741 run without a disc (13 failed checks), 1242 with the Spec II disc (22): the four tests known before.
+- The field test now counts a contact with a car of the race while joining the track apart, and prints it: one at Tsukuba with 20 cars, in the first corner, 230 m past the boxes.
+- Open: no stop seen moving. B-spec, split screen and replays not watched.
+- Files: `src/gt4r/race/pit_scene.*`, `src/gt4r/sim/ai/{drivers,pit_stops}.*`, `src/gt4r/sim/session.h`, `src/gt4r/app/race_world.cpp`, `tests/test_{ai_pits,pit_scene}.cpp`.
+
+## 2027-01-02 — Monaco remaster: research and measurements, nothing built yet
+
+- Asked for: Monaco (`montecarlo`) closer to the 2006 circuit and more urban, remade in Blender, before it gets its lights for the day/night cycle.
+- Measured against OpenStreetMap's circuit (relation 148194, of today; fitted without the worst quarter): median 7 m apart, 20 m at p95, 34 m at most. The game's map is about 2 % larger. Heights span 43 m against a published 44.
+- Where it differs, as Lux named them: the pit lane (beside the main straight on the disc; since 2004 behind a pit building, on the harbour side), Sainte-Dévote (about 30 m), Rascasse, the hotel hairpin. Measured too: the second swimming pool chicane (30 m) and Mirabeau (20 m).
+- Not 2006, so to be left out of today's map: Tabac and the pool as changed in 2015. The hairpin's inner curb was lowered for 2007.
+- Pipeline: the course goes through Blender 5.3.1 and comes back byte for byte, with its drivers' file (`blender_course_round_trip.py`, `course-import`).
+- A scenery of our own takes the place of all of the disc's: no moving crowds or start signals, no lamp glows, no visibility lists. Replay cameras and the map stay the base's.
+- License: OpenStreetMap's data is ODbL (credit, share-alike); this repository is MIT. What is made from building outlines needs a decision before it is published. Disc geometry stays out of Git.
+- Verified: numbers from scripts on the exported .glb and the drawn overlay. No road, scenery or mod made; nothing driven.
+- Open: disc scenery bent to the real shape and added to, or a city from scratch; 2006 widths and run-off (no source found gives them).
+
 ## 2027-01-02 — Pit stops: no jump at the box, the crew out from the start, approaches filmed six ways
 
 - Asked for after a playtest at Monaco: a better or varying approach camera (a chase view, an onboard one), no crew and gantry popping in just before the box, no jump just after the stop.
